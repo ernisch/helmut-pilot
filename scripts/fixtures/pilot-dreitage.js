@@ -57,7 +57,10 @@ function vorbereiten(basis) {
     : { ...basis.mandat, state: "Hessen" };
   const mandat = { ...grundprofil, party: "SPD", faction: "SPD",
     relevantMinistries: ["Bundesministerium für Arbeit und Soziales"] };
-  const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
+  // Die eingefrorene Planprobe enthält 137 Google-Wege, die nicht mehr im Katalog stehen. Der Prüfstand öffnet die
+  // Rechteliste und antwortet selbst; sie halten hier die Last und den Google-Abrufcode prüfbar, bis Schritt D ihn entfernt.
+  const modell = require("./google-altbestand").mitAltbestand(require("../../lib/helmut/quellenarchitektur").buildFullModel(),
+    { status: "needs_review", activation_mode: "auto" });
   const { v1Sources } = require("../../lib/helmut/sources");
   const vorlagen = basis.katalog(false, false, false, paketerholung || pflichtquellen);
   const termine = vorlagen.retrievalPaths.filter(p => p.method === "structured_download");

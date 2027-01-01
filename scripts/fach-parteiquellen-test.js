@@ -34,17 +34,25 @@ assert(!S.resolveFachpakete({focusTopics:["Menschenrechte"]}).includes("fach-rec
 // Reine Quellenzuordnung, keine Kundenprofile, keine Aktivierung: derselbe
 // sachliche Auftrag unterscheidet sich ausschließlich im passenden Parteipaket.
 const common = { committees:["Gesundheit"], politische_ebene:"bundestag" };
+const parteiwege = [];
 for (const party of S.PARTEIPAKETE) {
   const resolved = R.resolveProfilePackages({...common, party:party.party});
   assert.deepEqual(resolved.required, ["bund-basis"]);
   assert.deepEqual(resolved.optional.filter((key) => S.PARTEIPAKETE.some((p)=>p.key===key)), [party.key]);
   assert(resolved.optional.includes("fach-gesundheit"));
-  const search = S.ZUSAETZLICHE_QUELLEN.find((s)=>s.id===`partei-${party.party}-originalsuche`);
-  assert.deepEqual(P.packageKeysForSource(search), [party.key]);
-  assert.equal(search.evidenceRole,"direct_interest");
-  assert.equal(search.priority,80);
-  assert.equal(search.partyPackageOnly,true);
+  // Eigene Direktwege der Partei und ihrer Fraktion liegen nur im passenden Parteipaket.
+  for (const direkt of S.ZUSAETZLICHE_QUELLEN.filter((s)=>[`partei-${party.party}-direkt-rss`, `fraction-${party.party}-direkt-rss`].includes(s.id))) {
+    parteiwege.push(direkt.id);
+    assert.deepEqual(P.packageKeysForSource(direkt), [party.key]);
+    assert.equal(direkt.evidenceRole,"direct_interest");
+    assert.equal(direkt.priority,80);
+    assert.equal(direkt.partyPackageOnly,true);
+  }
 }
+// Die Google-Suchen nach Parteioriginalen sind entfernt. Es bleiben genau sechs Direktwege.
+assert.deepEqual(parteiwege.sort(), ["fraction-gruene-direkt-rss", "fraction-spd-direkt-rss", "partei-cdu-direkt-rss",
+  "partei-csu-direkt-rss", "partei-fdp-direkt-rss", "partei-spd-direkt-rss"]);
+assert(!S.ZUSAETZLICHE_QUELLEN.some((s)=>/originalsuche/.test(s.id) || /news\.google\.com/.test(JSON.stringify([s.url, s.rssUrl, s.rssUrls]))));
 for (const value of ["fraktionslos","parteilos"]) {
   assert.deepEqual(S.resolveParteipakete({partei:value}), []);
   assert.deepEqual(R.resolveProfilePackages({...common,partei:value}).optionalMissing, []);
@@ -75,12 +83,8 @@ const fwPackage = P.PACKAGE_DEFINITIONS.find((p) => p.key === fwKey);
 assert.equal(fwPackage.status, "prepared");
 assert.equal(fwPackage.is_base, false);
 assert.deepEqual(fwPackage.required_evidence_roles, ["direct_interest"]);
-const fwSource = S.ZUSAETZLICHE_QUELLEN.find((s) => s.id === "partei-freie-waehler-originalsuche");
-assert.equal(new URL(fwSource.url).searchParams.get("q"), "site:freiewaehler.eu");
-assert.equal(fwSource.verification.feedParsed, false);
-assert.equal(fwSource.verification.status, "search_fallback_unverified");
-assert.equal(fwSource.verification.issuerVerification.url, "https://www.freiewaehler.eu/impressum/");
-assert.equal(fwSource.verification.issuerVerification.httpStatus, 200);
+// Ohne belegten Direktfeed hat das Paket keinen Weg; die Parteizuordnung bleibt trotzdem gültig.
+assert(!S.ZUSAETZLICHE_QUELLEN.some((s) => s.packageKeys.includes(fwKey)));
 assert(!E.FRACTIONS.some((f) => f.id.includes("freie-waehler")), "Keine erfundene Bundestagsfraktion");
 for (const party of E.PARTIES) {
   for (const alias of party.aliases) {
@@ -122,14 +126,13 @@ assert.deepEqual(S.ZUSAETZLICHE_QUELLEN.filter(s => s.active).map(s => s.id).sor
 assert.equal(S.ZUSAETZLICHE_QUELLEN.find((s)=>s.id==='partei-csu-direkt-rss').active, false, "CSU hat keinen Text und bleibt vorbereitet");
 assert.equal(S.ZUSAETZLICHE_QUELLEN.find((s)=>s.id==='partei-csu-direkt-rss').verification.freshnessStatus,'older_than_30_days');
 
-// Neuer Direktweg nur vorbereitet: derselbe Destatis-Herausgeber wie beim
-// unveraenderten Soziales-Suchweg; belegtes Wirtschafts-, Digital- und Sozialangebot.
+// Direktweg nur vorbereitet, unabhaengig von Nachbarwegen und ihrer Reihenfolge; belegtes Wirtschafts-, Digital- und Sozialangebot.
 const C = require("../lib/helmut/quellenarchitektur/catalog"), model = require("../lib/helmut/quellenarchitektur/model");
 const { v1Sources } = require("../lib/helmut/sources");
 const { buildRelationalCrawlPlan } = require("../lib/helmut/quellenarchitektur/source-mode");
 
 // Vier synthetische Mandate der 21. Wahlperiode. Die Quellrolle folgt dem
-// registrierten Herausgeber. Eine allgemeine Fraktionssuche bleibt Discovery.
+// registrierten Herausgeber. Ohne Direktfeed der Partei steht kein Parteiweg im Katalog.
 const bundestagsfaelle = [
   {
     party: "CDU", faction: "CDU/CSU", state: "Nordrhein-Westfalen", committees: ["Wirtschaft"],
@@ -145,13 +148,13 @@ const bundestagsfaelle = [
   {
     party: "Bündnis 90/Die Grünen", faction: "Bündnis 90/Die Grünen", state: "Berlin", focusTopics: ["Klimapolitik"],
     partyKey: "gruene", factionKey: "gruene", packageKey: "partei-gruene-bund", fachKey: "fach-umwelt-klimaschutz-naturschutz-nukleare-sicherheit",
-    partySource: "partei-gruene-originalsuche", partyMethod: "googlenews_search",
+    partySource: null,
     factionRss: "https://www.gruene-bundestag.de/pressemitteilungen-rss-feed.xml"
   },
   {
     party: "Die Linke", faction: "Die Linke", state: "Sachsen", committees: ["Wohnen"],
     partyKey: "linke", factionKey: "linke", packageKey: "die-linke-bund", fachKey: "fach-wohnen-stadtentwicklung-bauwesen-kommunen",
-    partySource: "die-linke", partyMethod: "googlenews_search",
+    partySource: null,
     factionRss: "https://www.dielinkebt.de/presse/pressemitteilungen/feed.rss"
   }
 ];
@@ -169,16 +172,18 @@ for (const fall of bundestagsfaelle) {
   assert.deepEqual(resolved.optional.filter((key) => S.PARTEIPAKETE.some((p) => p.key === key)), [packageKey]);
   assert(resolved.optional.includes(fachKey), fachKey);
 
-  const partyPath = bundesKatalog.retrievalPaths.find((p) => p.legacy_source_id === fall.partySource);
-  const partyPublisher = bundesKatalog.publishers.find((p) => p.id === partyPath.publisher_id);
-  assert.equal(partyPublisher.entity_id, `party-${partyKey}`);
-  assert.equal(partyPublisher.publisher_type, "party");
-  assert.equal(partyPath.method, fall.partyMethod);
-  assert.deepEqual(bundesKatalog.packagePaths.filter((p) => p.retrieval_path_id === partyPath.id).map((p) => p.package_id), [`pkg-${packageKey}`]);
-
-  const discovery = bundesKatalog.retrievalPaths.find((p) => p.legacy_source_id === `fraction-${factionKey}`);
-  assert.equal(discovery.method, "googlenews_search");
-  assert.equal(bundesKatalog.publishers.find((p) => p.id === discovery.publisher_id).publisher_type, "aggregator");
+  if (fall.partySource) {
+    const partyPath = bundesKatalog.retrievalPaths.find((p) => p.legacy_source_id === fall.partySource);
+    const partyPublisher = bundesKatalog.publishers.find((p) => p.id === partyPath.publisher_id);
+    assert.equal(partyPublisher.entity_id, `party-${partyKey}`);
+    assert.equal(partyPublisher.publisher_type, "party");
+    assert.equal(partyPath.method, fall.partyMethod);
+    assert.deepEqual(bundesKatalog.packagePaths.filter((p) => p.retrieval_path_id === partyPath.id).map((p) => p.package_id), [`pkg-${packageKey}`]);
+  } else {
+    const eigene = bundesKatalog.publishers.filter((p) => p.entity_id === `party-${partyKey}`).map((p) => p.id);
+    assert(!bundesKatalog.retrievalPaths.some((p) => eigene.includes(p.publisher_id)), partyKey);
+  }
+  assert(!bundesKatalog.retrievalPaths.some((p) => p.legacy_source_id === `fraction-${factionKey}`), "keine Fraktionssuche");
   const directId = factionKey === "linke" ? "linksfraktion" : `fraction-${factionKey}-direkt-rss`;
   const direct = bundesKatalog.retrievalPaths.find((p) => p.legacy_source_id === directId);
   assert.equal(direct?.url, fall.factionRss, factionKey);
@@ -302,10 +307,10 @@ assert.equal(destatis.verification.httpStatus, 200);
 assert.equal(destatis.verification.itemCount, 10);
 assert.equal(destatis.verification.latestPublishedAt, "2026-11-13T08:00:00+01:00");
 assert.equal(destatis.verification.status, "technically_verified_text_excerpts");
-const soziales = v1Sources.find((s) => s.id === "news-destatis-soziales");
-assert(soziales);
-const beforeDestatis = C.buildCatalog({ sources: [soziales] });
-for (const sources of [[soziales, destatis], [destatis, soziales]]) {
+const nachbar = S.ZUSAETZLICHE_QUELLEN.find((s) => s.id === "fach-rki-rss");
+assert(nachbar);
+const beforeDestatis = C.buildCatalog({ sources: [nachbar] });
+for (const sources of [[nachbar, destatis], [destatis, nachbar]]) {
   const mapped = C.buildCatalog({ sources });
   assert.equal(mapped.publishers.filter((p) => p.canonical_domain === "destatis.de").length, 1);
   const publisher = mapped.publishers.find((p) => p.canonical_domain === "destatis.de");
@@ -325,7 +330,7 @@ for (const sources of [[soziales, destatis], [destatis, soziales]]) {
       { package_id: "pkg-fach-digitales-staatsmodernisierung", retrieval_path_id: path.id },
       { package_id: "pkg-arbeit-und-soziales", retrieval_path_id: path.id }]);
   assert.equal(mapped.packages.find((p) => p.key === "fach-wirtschaft-energie").status, "prepared");
-  assert.deepEqual(mapped.retrievalPaths.find((p) => p.legacy_source_id === soziales.id), beforeDestatis.retrievalPaths.find((p) => p.legacy_source_id === soziales.id));
+  assert.deepEqual(mapped.retrievalPaths.find((p) => p.legacy_source_id === nachbar.id), beforeDestatis.retrievalPaths.find((p) => p.legacy_source_id === nachbar.id));
 }
 for (const [id, role] of [["swp", "data_source"], ["dji", "data_source"], ["rki", "data_source"],
   ["dlf-wirtschaft", "journalistic"], ["dlf-wissen", "journalistic"], ["g-ba", "official_primary"], ["uba", "official_primary"]])

@@ -37,7 +37,7 @@ const seed = buildLandesmodulSeed();
   const code = N.pruefeBerlinNeutralitaet(N.codeBestand());
   check("1a Code-Abbild: berlin-basis ist neutral (0 Verstoesse)", code.neutral && code.verstoesse.length === 0,
     code.verstoesse.map((v) => v.weg).join(","));
-  check("1b Code-Abbild: alle 12 Berliner Paketzuordnungen sind eingestuft (Staatskanzlei im LPD-Feedweg aufgegangen)", code.geprueftePaketzuordnungen === 12);
+  check("1b Code-Abbild: alle 10 Berliner Paketzuordnungen sind eingestuft (ohne die zwei entfernten Google-Wege)", code.geprueftePaketzuordnungen === 10);
   check("1c Keine Zuordnung bleibt 'unklar' (kein stilles Gruen)", code.unklar.length === 0, JSON.stringify(code.unklar));
 
   // Der Kern: dieselbe Funktion, angewandt auf den GEMESSENEN Datenbankbestand, muss den
@@ -84,10 +84,10 @@ const seed = buildLandesmodulSeed();
     verletzt.neutral === false && verletzt.verstoesse.some((v) => v.weg === "rp-be-partei_pilot"));
 
   // Ein NICHT-is_base-Paket darf Parteiquellen tragen — sonst waere das Parteipaket unmoeglich.
-  check("1p die-linke-berlin traegt genau die 3 Partei-/Fraktions-/Personenwege",
+  check("1p die-linke-berlin traegt genau Partei- und Fraktionsweg; eine Personensuche steht nicht im Katalog",
     gleich(N.codeBestand().packagePaths.filter((pp) => pp.package_id === "pkg-die-linke-berlin")
       .map((pp) => pp.retrieval_path_id).sort(),
-      ["rp-be-fraktion_pilot", "rp-be-partei_pilot", "rp-be-person_pilot"]));
+      ["rp-be-fraktion_pilot", "rp-be-partei_pilot"]));
   check("1q die-linke-berlin ist NICHT is_base (kein Mandat erhaelt es zwingend)",
     PACKAGE_DEFINITIONS.find((p) => p.key === "die-linke-berlin").is_base === false);
 }
@@ -387,7 +387,7 @@ const seed = buildLandesmodulSeed();
   const seedDir = path.join(__dirname, "..", "supabase", "seeds");
   const rbText = fs.readFileSync(path.join(seedDir, "20260726_berlin_aktivierung_rollback.sql"), "utf8");
   const rbVollText = fs.readFileSync(path.join(seedDir, "20260726_berlin_aktivierung_rollback_vollstaendig.sql"), "utf8");
-  const basisWegeAlle = B.berlinWegeAusSeed().map((w) => w.id).filter((id) => !B.UMHAENGUNG.wege.includes(id));
+  const basisWegeAlle = [...B.berlinWegeAusSeed().map((w) => w.id), ...B.ALTWEGE_IN_DATENBANK].filter((id) => !B.UMHAENGUNG.wege.includes(id));
   check("6o Rollback Stufe 1 setzt ALLE 9 Basispaket-Wege zurueck, nicht nur die 3 aktivierten",
     basisWegeAlle.length === 9 && basisWegeAlle.every((id) => rbText.includes(`'${id}'`)),
     basisWegeAlle.filter((id) => !rbText.includes(`'${id}'`)).join(","));

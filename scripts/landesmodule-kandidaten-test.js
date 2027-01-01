@@ -24,8 +24,8 @@ console.log("== Klassenabdeckung (alle 15 Klassen im Modul) ==");
 check("Berlin enthält alle 15 Pflichtklassen", LANDESMODUL_PFLICHTKLASSEN.every((c) => beByKlasse[c]) && be.length === 15);
 check("Brandenburg enthält alle 15 Pflichtklassen", LANDESMODUL_PFLICHTKLASSEN.every((c) => bbByKlasse[c]) && new Set(bb.map((candidate) => candidate.klasse)).size === 15);
 check("keine unbekannte Klasse (nur die 15 Pflichtklassen)", alle.every((c) => LANDESMODUL_PFLICHTKLASSEN.includes(c.klasse)));
-check("Berlin: 15 Klassen mit Kandidat besetzt, 0 unbesetzt", be.filter((c) => c.readiness !== "unbesetzt").length === 15);
-check("Brandenburg: 14 Kandidaten + 2 unbesetzt (MAZ/LR getrennt)", bb.filter((c) => c.readiness !== "unbesetzt").length === 14 && bb.filter((c) => c.readiness === "unbesetzt").length === 2);
+check("Berlin: 13 Klassen mit Kandidat besetzt, 2 unbesetzt", be.filter((c) => c.readiness !== "unbesetzt").length === 13 && be.length === 15);
+check("Brandenburg: 6 Kandidaten + 9 unbesetzt", bb.filter((c) => c.readiness !== "unbesetzt").length === 6 && bb.filter((c) => c.readiness === "unbesetzt").length === 9);
 
 console.log("== Reifegrad (Kandidat != einsatzbereit) ==");
 const sum = k.candidateSummary();
@@ -35,8 +35,8 @@ check("candidateSummary: einsatzbereit === 0", sum.einsatzbereit === 0);
 check("candidateSummary: status 'prepared'", sum.status === "prepared");
 check("JEDER besetzte Kandidat ist Reifegrad 'kandidat' (nichts verifiziert/bereit/aktiv)", besetzt.every((c) => c.readiness === "kandidat"));
 check("Reifegrad-Skala geordnet: unbesetzt < kandidat < verifiziert < bereit < aktiv", k.READINESS_RANG.unbesetzt < k.READINESS_RANG.kandidat && k.READINESS_RANG.kandidat < k.READINESS_RANG.verifiziert && k.READINESS_RANG.verifiziert < k.READINESS_RANG.bereit && k.READINESS_RANG.bereit < k.READINESS_RANG.aktiv);
-check("readinessByGeography: Berlin 15 Kandidat / 0 einsatzbereit", k.readinessByGeography()["geo-land-berlin"].kandidat === 15 && k.readinessByGeography()["geo-land-berlin"].einsatzbereit === 0);
-check("readinessByGeography: Brandenburg 13 Kandidatenklassen / 2 unbesetzt / 0 einsatzbereit", (() => { const r = k.readinessByGeography()["geo-land-brandenburg"]; return r.kandidat === 13 && r.besetzt === 14 && r.unbesetzt === 2 && r.einsatzbereit === 0; })());
+check("readinessByGeography: Berlin 13 Kandidat / 2 unbesetzt / 0 einsatzbereit", k.readinessByGeography()["geo-land-berlin"].kandidat === 13 && k.readinessByGeography()["geo-land-berlin"].unbesetzt === 2 && k.readinessByGeography()["geo-land-berlin"].einsatzbereit === 0);
+check("readinessByGeography: Brandenburg 6 Kandidatenklassen / 9 unbesetzt / 0 einsatzbereit", (() => { const r = k.readinessByGeography()["geo-land-brandenburg"]; return r.kandidat === 6 && r.besetzt === 6 && r.unbesetzt === 9 && r.einsatzbereit === 0; })());
 check("KEIN Kandidat trägt Aktiv-/Enabled-Flag", alle.every((c) => !("active" in c) && !("enabled" in c) && !("activation_mode" in c)));
 
 console.log("== Korrektur 1: KEIN Partei-/Personen-Ersatz in Brandenburg ==");
@@ -46,18 +46,20 @@ check("BB fraktion_pilot/person_pilot recommendation = 'offen'", bbByKlasse.frak
 check("KEIN besetzter BB-Pilot (_pilot) nennt SPD als Ersatz", !bb.some((c) => c.readiness !== "unbesetzt" && c.klasse.endsWith("_pilot") && /\bspd\b/i.test(c.publisher || "")));
 check("KEINE Ersatzperson (Lüttmann/Björn) in einem besetzten BB-Eintrag", bb.every((c) => c.readiness === "unbesetzt" || !/lüttmann|luettmann|björn|bjoern/i.test(c.publisher || "")));
 check("BB partei_pilot = Die Linke Brandenburg (Partei darf beobachtet werden)", bbByKlasse.partei_pilot.readiness === "kandidat" && /die linke/i.test(bbByKlasse.partei_pilot.publisher));
-check("BB landesfraktionen nennt die 4 realen Fraktionen SPD/AfD/CDU/BSW (allgemeines Paket)", ["SPD","AfD","CDU","BSW"].every((f) => bbByKlasse.landesfraktionen.publisher.includes(f)) && bbByKlasse.landesfraktionen.readiness === "kandidat");
+check("BB landesfraktionen ist offen und nennt die 4 realen Fraktionen SPD/AfD/CDU/BSW", ["SPD","AfD","CDU","BSW"].every((f) => bbByKlasse.landesfraktionen.note.includes(f)) && bbByKlasse.landesfraktionen.readiness === "unbesetzt");
 // Berlin behaelt die saubere Die-Linke-Pilotlinie (Linke sitzt im Abgeordnetenhaus)
 check("Berlin partei_pilot = Die Linke Berlin", /die linke/i.test(beByKlasse.partei_pilot.publisher));
 check("Berlin fraktion_pilot = Linksfraktion (besetzt)", /linksfraktion/i.test(beByKlasse.fraktion_pilot.publisher) && beByKlasse.fraktion_pilot.readiness === "kandidat");
-check("Berlin person_pilot besetzt (Tobias Schulze, Linke)", /tobias schulze/i.test(beByKlasse.person_pilot.publisher));
+check("keine Person steht im geteilten Kandidatenkatalog", beByKlasse.person_pilot.readiness === "unbesetzt" && bbByKlasse.person_pilot.readiness === "unbesetzt");
+check("kein Kandidat laeuft ueber Google News; jede offene Klasse nennt ihren Grund", alle.every((c) => c.method !== "googlenews_search" && !/news\.google\.com/.test(c.url || ""))
+  && unbesetzt.every((c) => /^UNBESETZT: .{20,}/.test(c.note)));
 
 console.log("== Ehrlichkeit (Recherche-Vorbehalt) — nur besetzte ==");
 check("JEDER besetzte Kandidat: verifyBeforeActivation=true (byte-genau prüfen)", besetzt.every((c) => c.verifyBeforeActivation === true));
 check("UNBESETZTE Klassen: verifyBeforeActivation=false (nichts zu verifizieren)", unbesetzt.every((c) => c.verifyBeforeActivation === false));
 check("UNBESETZTE Klassen: method/cost/url/publisher/domain konsequent null", unbesetzt.every((c) => c.method === null && c.cost === null && c.url === null && c.publisher === null && c.domain === null));
 check("jeder besetzte Kandidat hat konkrete URL + Methode + Herausgeber", besetzt.every((c) => /^https?:\/\//.test(c.url) && c.method && c.publisher));
-const validMethods = ["rss", "api", "opendata_xml", "api_xml", "googlenews_search", "html"];
+const validMethods = ["rss", "api", "opendata_xml", "api_xml", "html"];
 check("nur bekannte Abrufmethoden (besetzte)", besetzt.every((c) => validMethods.includes(c.method)));
 check("nur bekannte Empfehlungswerte (besetzt: empfohlen/mit_einschraenkung; unbesetzt: offen)", besetzt.every((c) => ["empfohlen", "mit_einschraenkung"].includes(c.recommendation)) && unbesetzt.every((c) => c.recommendation === "offen"));
 
@@ -70,18 +72,18 @@ check("Dedup-Hinweise dokumentiert (rbb, Open-Data-Korpus, Landespressedienst)",
 console.log("== Abgelehnte Kandidaten (mit Grund) ==");
 check("mind. 5 abgelehnte Kandidaten mit Grund", k.ABGELEHNTE_KANDIDATEN.length >= 5 && k.ABGELEHNTE_KANDIDATEN.every((a) => a.grund && a.kandidat && a.klasse));
 check("MAZ-Direkt-RSS abgelehnt (Paywall/kein Feed)", k.ABGELEHNTE_KANDIDATEN.some((a) => /MAZ/i.test(a.kandidat) && /paywall|kein.*feed|rss/i.test(a.grund)));
-check("BB regionale_leitmedien nutzt googlenews (MAZ-Ersatz)", bbByKlasse.regionale_leitmedien.method === "googlenews_search");
+check("BB regionale_leitmedien bleibt ohne erlaubten Feed unbesetzt", bbByKlasse.regionale_leitmedien.readiness === "unbesetzt");
 check("SPD-Fraktion als BB-Pilot-Ersatz ABGELEHNT (kein Partei-Ersatz)", k.ABGELEHNTE_KANDIDATEN.some((a) => /spd-fraktion/i.test(a.kandidat) && a.klasse === "fraktion_pilot"));
 check("SPD-Person (Lüttmann) als BB-Pilot-Ersatz ABGELEHNT (kein Personen-Ersatz)", k.ABGELEHNTE_KANDIDATEN.some((a) => a.klasse === "person_pilot" && /spd|lüttmann|luettmann/i.test(a.kandidat)));
 check("linksfraktion-brandenburg als aktive Fraktion abgelehnt (Linke nicht im Landtag 8. WP)", k.ABGELEHNTE_KANDIDATEN.some((a) => /linksfraktion.brandenburg/i.test(a.kandidat) && /8\. WP|nicht.*Landtag/i.test(a.grund)));
 check("GVBl/BRAVORS als eigener Feed abgelehnt (kein RSS)", k.ABGELEHNTE_KANDIDATEN.some((a) => /gvbl|bravors|gesetze\.berlin/i.test(a.kandidat)));
 
 console.log("== Empfehlungslage (technisch geprüft, nur besetzte) ==");
-check("Berlin: 8 empfohlen + 7 mit_einschraenkung (technische Prüfung)", sum.berlin.empfohlen === 8 && sum.berlin.mitEinschraenkung === 7);
-check("Brandenburg: 7 empfohlen + 7 mit_einschraenkung", sum.brandenburg.empfohlen === 7 && sum.brandenburg.mitEinschraenkung === 7);
-check("Brandenburg Kandidatenabdeckung 13/15 (2 Pilotklassen unbesetzt)", sum.brandenburg.klassenAbgedeckt === 13 && sum.brandenburg.unbesetzt === 2);
-check("Brandenburg klassenFehlend = genau die 2 unbesetzten Pilotklassen", sum.brandenburg.klassenFehlend.length === 2 && sum.brandenburg.klassenFehlend.includes("fraktion_pilot") && sum.brandenburg.klassenFehlend.includes("person_pilot"));
-check("Berlin klassenFehlend leer (alle 15 besetzt)", sum.berlin.klassenFehlend.length === 0);
+check("Berlin: 8 empfohlen + 5 mit_einschraenkung (technische Prüfung)", sum.berlin.empfohlen === 8 && sum.berlin.mitEinschraenkung === 5);
+check("Brandenburg: 4 empfohlen + 2 mit_einschraenkung", sum.brandenburg.empfohlen === 4 && sum.brandenburg.mitEinschraenkung === 2);
+check("Brandenburg Kandidatenabdeckung 6/15 (9 Klassen unbesetzt)", sum.brandenburg.klassenAbgedeckt === 6 && sum.brandenburg.unbesetzt === 9);
+check("Brandenburg klassenFehlend = genau die 9 unbesetzten Klassen", sum.brandenburg.klassenFehlend.length === 9 && bb.filter((c) => c.readiness === "unbesetzt").every((c) => sum.brandenburg.klassenFehlend.includes(c.klasse)) && sum.brandenburg.klassenFehlend.includes("fraktion_pilot") && sum.brandenburg.klassenFehlend.includes("person_pilot"));
+check("Berlin klassenFehlend = Landesfraktionen und Person", sum.berlin.klassenFehlend.join() === "landesfraktionen,person_pilot");
 check("Reifegrad-Rollup: keine 'unknown' (alle readiness-Werte gültig)", sum.berlin.readiness.unknown === 0 && sum.brandenburg.readiness.unknown === 0);
 check("landReadiness.hoechsteStufe = 'kandidat' (besetzte vorhanden)", k.landReadiness(bb).hoechsteStufe === "kandidat" && k.landReadiness(be).hoechsteStufe === "kandidat");
 check("landReadiness leere Liste -> hoechsteStufe 'unbesetzt' (nicht 'kandidat')", k.landReadiness([]).hoechsteStufe === "unbesetzt");
@@ -91,8 +93,8 @@ console.log("== Technische Prüfung (Sprint-9-Vertiefung) ==");
 check("jeder besetzte Kandidat trägt evidenceRole + produktnutzen + stabileAdresse", besetzt.every((c) => ["official_primary","direct_interest","journalistic","data_source","aggregator"].includes(c.evidenceRole) && ["hoch","mittel","niedrig"].includes(c.produktnutzen) && typeof c.stabileAdresse === "boolean"));
 check("URL-KORREKTUR Brandenburg: exportWP8.xml (8. WP), NICHT exportWP1.xml", ["plenum","drucksachen","schriftliche_anfragen","gesetzgebung"].every((kl) => /exportWP8\.xml$/.test(bbByKlasse[kl].url)) && !bb.some((c) => /exportWP1\.xml/.test(c.url || "")));
 check("URL-PRÄZISIERUNG Berlin: PARDOK-API mit belegten Endpunkten", ["plenum","ausschuesse","drucksachen","schriftliche_anfragen","gesetzgebung"].every((kl) => /^https:\/\/pardok\.parlament-berlin\.de\/api\/v1\/(plenarprotokoll|ausschussprotokolle|drucksache|vorgang)$/.test(beByKlasse[kl].url)));
-// R3: die geratenen Direktfeeds (RBm-Feed, bbo_rss) waren real defekt (404/HTML) -> klar
-// abgegrenzter googlenews-Ersatz. Kein bbo_rss/rbmskzl mehr in den Wegen.
+// R3: die geratenen Direktfeeds (RBm-Feed, bbo_rss) waren real defekt (404/HTML).
+// Kein bbo_rss/rbmskzl mehr in den Wegen.
 check("R3: keine geratenen Direktfeeds mehr (kein bbo_rss/rbmskzl)", !alle.some((c) => /bbo_rss|rbmskzl/.test(c.url || "")));
 check("Paket B Berlin Staatskanzlei: amtlicher LPD-Feed (method rss, KEIN Dispatch-Name, KEIN Google)", /^https:\/\/www\.berlin\.de\/presse\/pressemitteilungen\/index\/feed\?page=1$/.test(beByKlasse.staatskanzlei.url) && beByKlasse.staatskanzlei.method === "rss");
 check("Paket B: landesregierung/staatskanzlei/ministerien teilen EINE Feedadresse; Dispatch berlin_lpd_feed erkennt sie", (() => {
@@ -104,7 +106,7 @@ check("Paket B: landesregierung/staatskanzlei/ministerien teilen EINE Feedadress
     && !sm.istBerlinerLpdFeedPath({ ...pfad, url: "https://www.berlin.de/presse/pressemitteilungen/index/feed?page=1&institutions[]=x" })
     && !sm.istBerlinerLpdFeedPath({ ...pfad, id: "rp-be-plenum" }) && !sm.istBerlinerLpdFeedPath({ ...pfad, method: "googlenews_search" });
 })());
-check("R3 Brandenburg Landesregierung/Ministerien: googlenews-Ersatz (bbo_rss war real defekt)", /news\.google\.com/.test(bbByKlasse.landesregierung.url) && /news\.google\.com/.test(bbByKlasse.ministerien.url));
+check("Brandenburg Landesregierung/Staatskanzlei/Ministerien: offen statt Google-Ersatz (bbo_rss war real defekt)", ["landesregierung", "staatskanzlei", "ministerien"].every((kl) => bbByKlasse[kl].readiness === "unbesetzt"));
 check("abgelehnt: berlin.de/sen/ + fraktionen-Landing + OParl + exportWP1 dokumentiert", ["/sen/","das-parlament/fraktionen","OParl","exportWP1"].every((n) => k.ABGELEHNTE_KANDIDATEN.some((a) => (a.kandidat + a.grund).includes(n))));
 check("Berlin partei_pilot Domain dielinke.berlin OHNE www", beByKlasse.partei_pilot.domain === "dielinke.berlin");
 
@@ -113,7 +115,7 @@ const q = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen")
 const seed = q.buildLandesmodulSeed();
 check("Struktur status 'prepared', 0 aktive Abrufwege", seed.summary.status === "prepared" && seed.summary.aktiveAbrufwege === 0);
 check("ALLE Abrufwege status='needs_review' + activation_mode='manual' (technisch inaktiv)", seed.retrievalPaths.every((p) => p.status === "needs_review" && p.activation_mode === "manual"));
-check("Dedup: 21 Abrufwege (LPD-Feed deckt drei Regierungsklassen mit EINEM Weg)", seed.retrievalPaths.length === 21 && seed.retrievalPaths.length < 28);
+check("Dedup: 12 Abrufwege für 19 besetzte Klassen (LPD-Feed deckt drei Regierungsklassen mit EINEM Weg)", seed.retrievalPaths.length === 12 && besetzt.length === 19);
 check("rbb24 GLOBAL dedup: ein Abrufweg, zwei Paketreferenzen (BE+BB)", seed.summary.rbb24GlobalDedup && seed.packagePaths.filter((pp) => pp.retrieval_path_id === "rp-rbb24-politik").length === 2);
 check("Berlin PARDOK-API deckt alle 5 Parlamentsklassen ab (4 Wege)", (() => {
   const api = seed.retrievalPaths.filter((x) => x.id.startsWith("rp-be-") && x.method === "api");
@@ -126,28 +128,26 @@ check("Partei-/Fraktions-/Person-Pilot-Wege gehen NICHT ins Basispaket, sondern 
   const pilotPathIds = new Set(seed.retrievalPaths.filter((p) => /_pilot$/.test(p.legacy_source_id) || p.legacy_source_id.endsWith("-partei_pilot") || ["be-partei_pilot","be-fraktion_pilot","be-person_pilot","bb-partei_pilot"].includes(p.legacy_source_id)).map((p) => p.id));
   const basisPP = seed.packagePaths.filter((pp) => ["pkg-berlin-basis","pkg-brandenburg-basis"].includes(pp.package_id));
   const parteiPP = seed.packagePaths.filter((pp) => ["pkg-die-linke-berlin","pkg-die-linke-brandenburg"].includes(pp.package_id));
-  return !basisPP.some((pp) => pilotPathIds.has(pp.retrieval_path_id)) && parteiPP.length === 4 && parteiPP.every((pp) => pilotPathIds.has(pp.retrieval_path_id));
+  return !basisPP.some((pp) => pilotPathIds.has(pp.retrieval_path_id)) && parteiPP.length === 3 && parteiPP.every((pp) => pilotPathIds.has(pp.retrieval_path_id));
 })());
 check("berlin-basis/brandenburg-basis erhalten weiterhin alle NICHT-Pilot-Wege (Institutionen/Medien)", (() => {
   const basisCount = seed.packagePaths.filter((pp) => ["pkg-berlin-basis","pkg-brandenburg-basis"].includes(pp.package_id)).length;
-  return basisCount === 18; // 22 Zuordnungen gesamt - 4 Pilotklassen-Zuordnungen
+  return basisCount === 10; // 13 Zuordnungen gesamt - 3 Pilotklassen-Zuordnungen
 })());
 check("politische Ebene 'land' + Geografie je Abrufweg gesetzt", seed.pathExpectedLevels.every((l) => l.level === "land") && seed.pathExpectedGeographies.every((g) => ["geo-land-berlin","geo-land-brandenburg"].includes(g.geography_id)));
-check("neue Entitäten Landespartei/Fraktion/Person (nicht Bundes-Duplikate)", seed.entities.some((e) => e.id === "party-linke-berlin") && seed.entities.some((e) => e.id === "person-tobias-schulze") && seed.entities.some((e) => e.id === "party-linke-brandenburg"));
+check("neue Entitäten Landespartei/Fraktion (nicht Bundes-Duplikate), keine Person", seed.entities.some((e) => e.id === "party-linke-berlin") && seed.entities.some((e) => e.id === "group-agh-linke") && !seed.entities.some((e) => e.entity_type === "person") && seed.entities.some((e) => e.id === "party-linke-brandenburg"));
 
 console.log("== Defekte Bundeswege — Reparaturen ==");
 const rep = require("../lib/helmut/quellenarchitektur/seeds/bundeswege-reparaturen");
 const rs = rep.reparaturSummary();
-check("6 defekte Bundeswege dokumentiert", rep.BUNDESWEG_REPARATUREN.length === 6);
-// 9B ENDSTAND (R3, echter Abruf): ALLE 6 real geeignet -> repariert. bundestag/linksfraktion als
-// Direktfeed; bundesregierung/die-linke/ausschuss/dgb als googlenews-Ersatz (Direktweg real defekt).
-check("9B R3: alle 6 repariert, 0 reparatur_url_falsch, 0 bot_gesperrt, 0 dauerhaft_defekt", rs.repariert === 6 && rs.reparaturUrlFalsch === 0 && rs.botGesperrt === 0 && rs.dauerhaftDefekt === 0);
-check("9B R3: ALLE 4 kritischen Wege gelöst (4/4 repariert, alleKritischGeloest=true)", rs.kritischGesamt === 4 && rs.kritischRepariert === 4 && rs.kritischOffen === 0 && rs.alleKritischGeloest === true);
-check("alle 6 real getestet: verifiziert=true == bewertung 'repariert'", rep.BUNDESWEG_REPARATUREN.filter((r) => r.verifiziert).length === 6 && rep.BUNDESWEG_REPARATUREN.every((r) => (r.verifiziert === true) === (r.bewertung === "repariert")));
+check("3 reparierte Bundeswege dokumentiert, keiner ueber Google News", rep.BUNDESWEG_REPARATUREN.length === 3 && rep.BUNDESWEG_REPARATUREN.every((r) => r.reparaturMethod === "rss" && !/news\.google/.test(r.reparaturUrl)));
+// Alle drei laufen als Direktfeed; die drei Google-Ersatzwege sind entfernt (Abbauplan, Schritt B).
+check("9B R3: alle 3 repariert, 0 reparatur_url_falsch, 0 bot_gesperrt, 0 dauerhaft_defekt", rs.repariert === 3 && rs.reparaturUrlFalsch === 0 && rs.botGesperrt === 0 && rs.dauerhaftDefekt === 0);
+check("9B R3: ALLE 3 kritischen Wege gelöst (3/3 repariert, alleKritischGeloest=true)", rs.kritischGesamt === 3 && rs.kritischRepariert === 3 && rs.kritischOffen === 0 && rs.alleKritischGeloest === true);
+check("alle 3 real getestet: verifiziert=true == bewertung 'repariert'", rep.BUNDESWEG_REPARATUREN.filter((r) => r.verifiziert).length === 3 && rep.BUNDESWEG_REPARATUREN.every((r) => (r.verifiziert === true) === (r.bewertung === "repariert")));
 check("bundestag repariert (Direktfeed, real geeignet HTTP 200)", rep.BUNDESWEG_REPARATUREN.some((r) => r.legacy_source_id === "bundestag" && r.bewertung === "repariert" && r.reparaturMethod === "rss" && r.liveHttp === 200));
 check("bundesregierung: neu belegter amtlicher Direktfeed", rep.BUNDESWEG_REPARATUREN.some((r) => r.legacy_source_id === "bundesregierung" && r.bewertung === "repariert" && r.reparaturMethod === "rss" && r.reparaturUrl === "https://www.bundesregierung.de/service/rss/breg-de/1151242/feed.xml"));
 check("linksfraktion: dielinkebt.de repariert (NICHT veraltete linksfraktion.de)", rep.BUNDESWEG_REPARATUREN.some((r) => r.legacy_source_id === "linksfraktion" && /dielinkebt\.de/.test(r.reparaturUrl) && /linksfraktion\.de/.test(r.diagnose) && r.bewertung === "repariert"));
-check("ausschuss-arbeit-soziales -> googlenews_search Ersatz (repariert)", rep.BUNDESWEG_REPARATUREN.some((r) => r.legacy_source_id === "ausschuss-arbeit-soziales" && r.reparaturMethod === "googlenews_search" && r.bewertung === "repariert"));
 check("jede Reparatur: verifyBeforeActivation=true, angewendet=0", rep.BUNDESWEG_REPARATUREN.every((r) => r.verifyBeforeActivation === true) && rs.angewendet === 0);
 
 console.log(`\n== Ergebnis: ${pass} PASS, ${fail} FAIL ==`);

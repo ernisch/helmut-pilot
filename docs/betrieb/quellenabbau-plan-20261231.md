@@ -86,7 +86,7 @@ Aufträge, falsch gezählte Pflichtbereiche). Jeder PR mit unabhängiger Abnahme
 | PR | Ziel und Dateien | Zeilen | Tests | Risiko | Parallel |
 |---|---|---|---|---|---|
 | A | Sperre und Frist ohne Katalogkennung: `scalable-pipeline.js`, `relevanz-aufraeumen.js` | +80 | Altauftrag ohne Katalogeintrag, Frist | mittel | nein |
-| B | Google-Katalog: `sources.js`, `landesmodule-kandidaten/-verifikation/-quellen.js`, `fach-parteiquellen.js:226`, `bundeswege-reparaturen.js`, `radar-veroeffentlichungen.js`, Seeds | −1.500 | Seed-Drift, Pakete, Radar | mittel | mit C |
+| B (gebaut 01.01.2027, 164 Wege entfernt; Abnahme offen) | Google-Katalog: `sources.js`, `landesmodule-kandidaten/-verifikation/-quellen.js`, `fach-parteiquellen.js:226`, `bundeswege-reparaturen.js`, `radar-veroeffentlichungen.js`, Seeds | −1.500 | Seed-Drift, Pakete, Radar | mittel | mit C |
 | C | Google-Anzeigen: `client.js`, `server.js`, `v3_logik.js` | −120 | Admin, Browser | niedrig | mit B |
 | D | Google-Abruf: Gate umbenennen; `crawler.js:959–1230`, `storage.js:1586 ff.`, `scheduler.js`, `scalable-pipeline.js`, `worker-betrieb.js:403`, `anbieter-steuerung.js`, `oeffentliche-suchbegriffe.js`, `source-mode.js`, `source-demand.js`, `crawl-run-state.js` | −1.200 | Crawler, Abrufabstand, GDELT, Queue | **hoch** | nein |
 | E | Andere Quellen aus Katalog und Seeds | −1.500 | Wege-Test, Seed-Drift | mittel | nein |

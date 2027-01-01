@@ -218,7 +218,7 @@ async function catalogDecoupling() {
   check("Katalog: Verteidigungsprofil OHNE Partei-Fremdquellen (nur eigene Partei CDU zulaessig)",
     parteiQuellen.filter(fremdPartei).length === 0,
     `partei=${JSON.stringify(parteiQuellen.map((s) => `${s.id}:${s.party}`))}`);
-  check("Katalog: neutrale Basis vorhanden (Bundestag + Verteidigungsausschuss)", dIds.has("bundestag") && dSrc.some((s) => s.type === "committee"));
+  check("Katalog: neutrale Basis vorhanden (Bundestag), kein fremder Ausschuss", dIds.has("bundestag") && !dSrc.some((s) => s.ausschussKey && s.ausschussKey !== "verteidigung"));
   check("Katalog: Medien bleibt eigene Quellen-Kategorie (neben offiziell)", dSrc.some((s) => s.category === "medien") && dSrc.some((s) => s.category === "offiziell"));
 
   // (b) Sozialprofil (zentrale Fixture, als GESPEICHERTES Profil uebergeben):
@@ -228,8 +228,8 @@ async function catalogDecoupling() {
   const cSrc = await scheduler.getSourcesForProfile(social);
   const cIds = idset(cSrc);
   check("Katalog: Sozialprofil bekommt sozial-thematische Quellen", socialThemed(cSrc).length > 0);
-  check("Katalog: Sozialprofil bekommt BMAS + DGB (Profil traegt Arbeit und Soziales)", cIds.has("bmas") && cIds.has("dgb"));
-  check("Katalog: Sozialprofil bekommt regionale Quellen (Niedersachsen aus Profil)", themed(cSrc).some((s) => s.regional && /niedersachsen/i.test(s.name)));
+  check("Katalog: Sozialprofil bekommt BMAS (Profil traegt Arbeit und Soziales)", cIds.has("bmas"));
+  check("Katalog: Sozialprofil behaelt seine eigene Regionalsuche (Niedersachsen aus Profil)", cSrc.some((s) => s.id === `${testPoliticianOne.id}-news-region` && (s.queryTerms || []).includes("Niedersachsen")));
   // Gegenprobe: die NACKTE ID des Fixtures (ohne gespeichertes Profil) bekommt
   // NICHTS davon — beweist, dass die Quellen aus dem Profil kommen, nicht aus der ID.
   const bareId = scheduler.mergeProfileDefaults({ id: testPoliticianOne.id });

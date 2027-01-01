@@ -686,7 +686,7 @@ function sechsProfile() {
     const ids = plan.quellen.map((q) => q.id);
 
     check("2b.1 der relationale Plan wurde wirklich benutzt (mehr als der Testkatalog)",
-      plan.gesamt > 40 && ids.includes("bundesregierung") && M.retrievalPaths.length > 100, JSON.stringify({ gesamt: plan.gesamt, wege: M.retrievalPaths.length }));
+      plan.gesamt > 40 && ids.includes("bundesregierung") && M.retrievalPaths.length > 90, JSON.stringify({ gesamt: plan.gesamt, wege: M.retrievalPaths.length }));
     check("2b.2 Vollstaendigkeit: kein Weg eines aktiven Profils geht verloren",
       G.fehlendeQuellen({ profilQuellen, vereinigung: plan.quellen }).length === 0,
       JSON.stringify(G.fehlendeQuellen({ profilQuellen, vereinigung: plan.quellen }).slice(0, 10)));

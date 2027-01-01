@@ -14,11 +14,11 @@ const rollback = buildRollback(seed);
 const cls = klassifiziere(seed);
 
 // --- 1. Zeilenzahlen (Seed) ---
-check("4 neue Entitäten", seed.entities.length === 4);
-check("15 Herausgeber (MAZ und LR getrennt)", seed.publishers.length === 15);
-check("21 Abrufwege (Berliner Regierungsklassen teilen sich EINEN amtlichen LPD-Feedweg)", seed.retrievalPaths.length === 21);
-check("22 Paketzuordnungen", seed.packagePaths.length === 22);
-check("21 Ebenen + 22 Geografien (rbb für beide Länder)", seed.pathExpectedLevels.length === 21 && seed.pathExpectedGeographies.length === 22);
+check("3 neue Entitäten (keine Person im geteilten Katalog)", seed.entities.length === 3 && !seed.entities.some((e) => e.entity_type === "person"));
+check("8 Herausgeber", seed.publishers.length === 8);
+check("12 Abrufwege (Berliner Regierungsklassen teilen sich EINEN amtlichen LPD-Feedweg)", seed.retrievalPaths.length === 12);
+check("13 Paketzuordnungen", seed.packagePaths.length === 13);
+check("12 Ebenen + 13 Geografien (rbb für beide Länder)", seed.pathExpectedLevels.length === 12 && seed.pathExpectedGeographies.length === 13);
 
 // --- 2. Technisch INAKTIV (hart im SQL) ---
 check("KEIN 'auto'/'always_on'/'healthy' im SQL", !/'auto'|'always_on'|'healthy'/.test(sql));
@@ -40,7 +40,7 @@ check("begin + commit + notify pgrst", /begin;/.test(sql) && /commit;/.test(sql)
 
 // --- 5. Klassifikation ---
 const byKat = cls.reduce((m, c) => { m[c.kategorie] = (m[c.kategorie] || 0) + 1; return m; }, {});
-check("9 Google-News-Suchkandidaten (Berliner Regierungs- und Parlamentsmeldungsweg nicht mehr darunter)", byKat["Google-News-Ersatzweg"] === 9);
+check("kein Google-News-Weg, weder im Abbild noch im SQL", !byKat["Google-News-Ersatzweg"] && !/news\.google|googlenews/.test(sql + rollback));
 check("7 direkte Primärquellen (4x PARDOK-API + LPD-Feed + AGH-Meldungsfeed + Brandenburg Open-Data)", byKat["direkte Primärquelle"] === 7);
 check("2 journalistische Quellen (Tagesspiegel/rbb24)", byKat["journalistische Quelle"] === 2);
 check("3 Partei-/Fraktionsquellen", byKat["Partei-/Fraktionsquelle (Eigeninteresse)"] === 3);
@@ -51,8 +51,9 @@ check("genau 3 eingeschränkte Wege = die Bot-429-Parteifeeds", JSON.stringify(e
 check("eingeschränkte Wege sind NICHT aktivierbar", cls.filter((c) => c.eingeschraenkt).every((c) => c.aktivierbar === false));
 check("nur explizit geeignete Wege gelten im historischen Bericht als aktivierbar",
   cls.every((c) => c.aktivierbar === (c.urteil === "geeignet")));
-check("neuer LR-Suchkandidat ohne Altbeleg bleibt nicht aktivierbar",
-  cls.some((c) => c.id === "rp-bb-regionale-leitmedien-lr" && !c.urteil && c.aktivierbar === false));
+check("ein Weg ohne Beleg waere nicht aktivierbar",
+  klassifiziere({ ...seed, retrievalPaths: [{ ...seed.retrievalPaths[0], id: "rp-probe", legacy_source_id: "probe-ohne-beleg" }] })
+    .every((c) => !c.urteil && c.aktivierbar === false));
 
 // --- 7. Rollback vollständig + dependency-korrekt ---
 check("Rollback löscht path_expected_geographies + levels + package_paths + retrieval_paths + publishers + political_entities",

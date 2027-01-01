@@ -261,8 +261,9 @@ test("WP8-Landesmodul nutzt dieselbe DB-Methodenabbildung und bleibt bei echter 
   const bbOk = ok.packages.find((p) => p.key === "brandenburg-basis");
   assert.equal(bbOk.missingClasses.includes("drucksachen"), false);
   assert.equal(bbOk.missingClasses.includes("schriftliche_anfragen"), false);
-  assert.equal(ok.findings.some((f) => f.code === "pflichtklasse_fehlt"
-    && f.packageKey === "brandenburg-basis" && f.level === "fehler"), false);
+  // Ohne die entfernten Google-Suchen fehlen genau diese Klassen, und der Bericht sagt es.
+  assert.deepEqual([...bbOk.missingClasses].sort(), ["landesfraktionen", "landesregierung", "ministerien",
+    "regionale_leitmedien", "staatskanzlei"]);
   for (const [field, wert] of [
     ["url", "https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP9.xml"],
     ["parser", "rss-regex"],
@@ -273,6 +274,7 @@ test("WP8-Landesmodul nutzt dieselbe DB-Methodenabbildung und bleibt bei echter 
     const bb = bad.packages.find((p) => p.key === "brandenburg-basis");
     assert(bb.missingClasses.includes("drucksachen"));
     assert(bb.missingClasses.includes("schriftliche_anfragen"));
+    assert(bb.missingClasses.length > bbOk.missingClasses.length);
     assert(bad.findings.some((f) => f.code === "pflichtklasse_fehlt"
       && f.packageKey === "brandenburg-basis" && f.level === "fehler"));
   }
