@@ -298,6 +298,12 @@ test("Die wörtliche Überschrift ist aus und wird dann nicht einmal gelesen", a
   A.ok(w.abfragen.every(u => !/title/.test(u.search)));
   const an = await w.lese(MANDAT_A, { ueberschrift: true });
   A.equal(an[0].ueberschrift, "GEHEIME ÜBERSCHRIFT 1");
+  // Auch eine früher ungekürzt gespeicherte Überschrift erscheint nur als kurzer Auszug. Die Ablage bleibt, wie sie ist.
+  const lang = "Erfundene lange Überschrift ".repeat(9).trim();
+  w.docs[0].title = lang;
+  const [gekuerzt] = await w.lese(MANDAT_A, { ueberschrift: true });
+  A.ok(gekuerzt.ueberschrift.length <= 160 && gekuerzt.ueberschrift.endsWith("…") && lang.startsWith(gekuerzt.ueberschrift.slice(0, -1)));
+  A.equal(gekuerzt.documentId, an[0].documentId); A.equal(w.docs[0].title, lang);
 });
 
 test("Kein Abruf, leerer Beleg und leeres Profil sind ehrlich leer, ein Lesefehler meldet die Lücke", async () => {

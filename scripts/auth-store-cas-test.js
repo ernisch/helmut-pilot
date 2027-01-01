@@ -154,6 +154,19 @@ async function check(name, run) {
       assert.deepEqual(blob.systemErrors, [{ id: "peer" }]);
       assert.equal(calls.filter((c) => c.method === "PATCH").length, 2);
     });
+    await check("Zugang entziehen, Konto loeschen und Tagestermine ueberstehen eine parallele Aenderung", async () => {
+      const buero = await accounts.createUser(user(1, { role: "referent", politicianId: undefined }));
+      await accounts.addAssignment(buero.id, "local-2");
+      for (const schritt of [() => accounts.addDailyInput({ politicianId: "local-2", title: "Termin" }),
+        () => accounts.removeDailyInput(blob.dailyInputs[0].id, "local-2"),
+        () => accounts.removeAssignment(buero.id, "local-2"), () => accounts.deleteUser(buero.id, "andere-verwaltung")]) {
+        conflictOnce = true;
+        await schritt();
+        assert.equal(conflictOnce, false);
+        assert.deepEqual(blob.systemErrors, [{ id: "peer" }]);
+      }
+      assert.deepEqual([blob.users, blob.assignments, blob.dailyInputs].map(x => x.length), [0, 0, 0]);
+    });
     await check("Laufprotokoll bewahrt bei CAS Konflikt den fremden Stand und seinen eigenen Beleg", async () => {
       conflictOnce = true;
       const result = await storage.recordProcessRun({ process: "briefing-lage", runId: "lauf-cas",
