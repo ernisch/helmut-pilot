@@ -1,4 +1,4 @@
-# Quellenrechte, Stand 31.12.2026
+# Quellenrechte, Stand 01.01.2027
 
 Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterleitungen des Crawlers laufen durch
 `pruefeAbruf`. Anbieter ohne Eintrag werden nicht abgerufen. Keine Rechtsberatung.
@@ -197,3 +197,34 @@ Die Anzeigeregel steht an einer Stelle: `lib/helmut/quellenrechte-anzeige.js`.
 - **Verwaltung:** Der Datenstand nennt drei Anzahlen: aus gesperrten Quellen, ohne Textfreigabe, mit unbelegter Textherkunft. Kunden sehen davon nichts.
 - **Rückweg:** Die Änderung zurücknehmen. Es gibt keine Migration und keine Datenänderung. Erhält ein Herausgeber eine Freigabe in der Liste, erscheinen
   seine Vorgänge ohne weitere Änderung wieder.
+
+## Nachtrag 01.01.2027: Pressemitteilungen der Bundesregierung, Originale gelesen am 01.01.2027
+
+Code: `lib/helmut/quellen-bundesregierung-govdata.js`. In Production gibt es den Weg noch nicht. Die Migration
+`20270101120000_bundesregierung_mitteilungen.sql` legt ihn an (nicht angewendet).
+
+- **Recht (`bundesregierung.de/service/opendata/`, `frei`):** Der
+  [Datensatz auf GovData](https://www.govdata.de/ckan/api/3/action/package_show?id=bundesregierung--pressemitteilungen) steht unter der
+  [Datenlizenz Deutschland, Namensnennung 2.0](https://www.govdata.de/dl-de/by-2-0), die Datei selbst ist als amtliches Werk markiert. Die Lizenz
+  erlaubt geschäftliche Nutzung und Bearbeitung mit Quellenvermerk und Hinweis auf Änderungen. Am Beleg stehen Herausgeber, Original, Lizenz mit
+  Adresse, Datensatz und der Hinweis auf Kürzung. `robots.txt` sperrt den Pfad nicht und nennt keinen Abstand.
+- **Auszug:** höchstens 1.200 Zeichen bis zum letzten ganzen Satz, wie bei den anderen freien Quellen. Mit den früheren 240 Zeichen blieben 107 von
+  640 Mitteilungen ohne Text, mit 1.200 sind es 3. Trägt ein Text einen eigenen Rechtevorbehalt, bleiben Überschrift, Datum und Link. In der
+  gelesenen Datei kam das nicht vor.
+- **Verhältnis zum RSS-Feed (`titel`):** Die Datei ergänzt ihn und ersetzt ihn nicht. Am 01.01.2027 um 13:23 UTC nannte der Feed 20 Artikel vom selben Tag, keiner
+  davon stand in der Datei. Die Datei enthält nur Pressemitteilungen, der Feed auch Kabinettsthemen und Erklärseiten. Kommt dieselbe Adresse aus
+  beiden, gilt die Textfassung. Es entsteht ein Auftrag mit Text und kein Eingangsfehler (`quellen-breg-text-nach-titel-test.js`).
+  Ausnahme: Nennt der Feed später eine andere Überschrift, ist der Text der Datei überholt. Dann bleibt die neuere Überschrift stehen, bis die Datei nachzieht.
+- **Korrekturen:** Ändert die Datei Text, Überschrift oder Datum einer Mitteilung, ersetzt die neue Fassung die gespeicherte. Auszug, Auswertung und
+  Lizenzbeleg gehören damit immer zusammen.
+- **Pflichtbereich „Mitteilungen der Bundesregierung“ bleibt offen:** Er hängt am RSS-Feed, und dessen Artikel gelten ohne Text als nicht gelesen.
+  Trüge die Datei diesen Bereich, gälte er schon mit einer ausgewerteten Pressemitteilung als versorgt, auch wenn alle Kabinettsthemen ungelesen sind.
+  Von den 45 neuesten Mitteilungen stammen viele vom Kulturstaatsminister oder betreffen Gespräche des Kanzlers. Deshalb bleibt die Klasse `amtliche_daten`.
+- **Aktualität:** Die neueste Mitteilung war vom 28.12.2026. Ob die Datei nachhängt oder seitdem keine erschien, ist mit einem Abruf nicht zu unterscheiden.
+  Pausen von mehr als vier Tagen gab es seit Mai 2025 neunzehnmal. Einen Zeitstempel für die Erstellung nennt die Datei nicht.
+- **Menge:** je Abruf die 12 neuesten, im Mittel rund eine Mitteilung am Tag (640 seit dem 07.05.2025). Überschriften über 300 Zeichen fallen weg (3 von 640).
+- **Reden (`reden-1584988.xml`), nicht aufgenommen:** Lizenz und amtliches Werk sind auf GovData genauso angegeben. Das Format ist anders: kein `pubDate`,
+  dafür `start` und `ort`. Es bräuchte eigene Kennung, Datumsregel und Anzeige. Die neueste Rede war vom 14.12.2026 und damit älter als das
+  14-Tage-Fenster. Das ist ein eigener Folgeschritt.
+- **Einschalten, nur mit Freigabe:** erst den Programmstand ausrollen, die Sperre `20261230210000` muss vorher angewendet sein, dann die Migration.
+  Der Rückweg löscht nur den Weg mit genau den eigenen Werten.
