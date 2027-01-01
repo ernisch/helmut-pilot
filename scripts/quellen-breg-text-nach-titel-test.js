@@ -190,6 +190,9 @@ test("Gegenprobe: Ohne gültigen Lizenzbeleg, von fremder Quelle oder als älter
     ["ohne Text", { summary: null }, {}], ["andere Adresse", {}, { url: adresse(2467002) }], ["später gefunden", {}, { retrieved_at: iso(JETZT) }]])
     A.equal(loest(n, a), false, name);
   A.equal(B.loestGespeicherteFassungAb({ ...alt, retrieved_at: iso(JETZT) }, neu), false, "RSS löst die Datei nie ab");
+  // 15 Minuten sind die belegte Feed-Toleranz. Erst danach macht eine andere Überschrift den Dateitext überholt.
+  const andererTitel = minuten => loest({}, { title: "Neuer Zuschnitt der Beispielregionen", published_at: iso(Date.parse(neu.published_at) + minuten * 60000) });
+  A.equal(andererTitel(15), true, "anderer Titel, 15 Minuten"); A.equal(andererTitel(16), false, "anderer Titel, 16 Minuten");
   // Ein veränderter Beleg kommt gar nicht erst in die Ablage.
   const [item] = await C.crawlSource(DATEN, { fetchUrl: async url => ({ body: xmlDatei([NR, TITEL, ERSCHIENEN]), finalUrl: url }) });
   await A.rejects(async () => S.persistiereRohdokumenteWarteschlange([{ ...item, content: "Ein untergeschobener Text ohne passenden Beleg zu den Beispielregionen.", summary: undefined }], { tagesauswahl: true }),

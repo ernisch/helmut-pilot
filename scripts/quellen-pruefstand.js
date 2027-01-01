@@ -327,7 +327,8 @@ function kundenstand(stand, zeitMs, tag, profil) {
         belegSichtbar: Boolean(kopf?.primaryItem?.sourceUrl && html.briefing.includes(kopf.primaryItem.sourceUrl)),
         mandatsbezugSichtbar: html.briefing.includes("betrifft Ihren Hauptausschuss Arbeit und Soziales") } : {}) },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
-      sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
+      sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url),
+      ...(paketerholung && !siebentage ? { ueberweisung: paketerholung.sichtUeberweisung(html.lage) } : {}) },
     radar: { vorhanden: Boolean(radar), status: radar?.status ?? null,
       letzterBeleg: radar?.lastUpdated ?? null, sichtbareSignale: fachinhalt.radar,
       sichtbaresAusschussoriginal: (radar?.environment?.committees || []).some(i =>

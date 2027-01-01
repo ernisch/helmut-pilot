@@ -173,5 +173,73 @@ test("Nur eine Überweisung ab dem Dokumentdatum zählt", () => {
   const doc = dokument({ ueberwiesen: "2026-09-10" }), anlass = profile => V.tagesAnlass([doc], morgen("2026-09-11"), fenster("2026-09-11"), {}, profile);
   A.equal(anlass(profil).nurErfasst, undefined, "Eigene Ausschussarbeit ist mehr als eine Erfassung");
   A.equal(anlass({ ...profil, committee: GES, committees: [GES] }).nurErfasst, true);
+  A.equal(anlass({ ...profil, committee: "", committees: [], deputyCommittees: [AUS] }).nurErfasst, true, "Stellvertretung allein ist nur erfasst");
 });
-console.log(`${anzahl}/${anzahl} Gruppen bestanden; kein Abruf, kein Modell.`);
+
+const SATZ = "Laut Bundestag wurde die Vorlage am 10.09.2026 an den Ausschuss für Arbeit und Soziales überwiesen.";
+const L = require("../lib/helmut/lage"), T = require("../lib/helmut/tagespaket-auslieferung"), E = require("../lib/helmut/lage-quellenbeleg");
+const FACH = "Der Sachstand zur Tarifbindung fällt in das Fachgebiet des Ausschusses für Arbeit und Soziales.";
+// Der Kundenleser mit der gespeicherten Karte. `mitText` = zum Tag gibt es einen geprüften Lagetext mit Quellen.
+const gelesen = (doc, { profile = profil, mitText = true, karte = {} } = {}) => {
+  const gespeichert = JSON.parse(JSON.stringify({ vorgangId: "vg-1", displayTitle: ko.headline, displaySummary: TEXT, sources: [L.mapSource(doc)], ...karte }));
+  const lage = { paragraphs: [], vorgaenge: [gespeichert] };
+  T.bindeLageMandatsbezug(lage, mitText ? { quellen: E.baueEingabe([ko], { "vg-1": [doc] }, morgen("2026-09-11")) } : null, profile, mitText);
+  return lage.vorgaenge[0];
+};
+test("Die Lage nennt die Überweisung mit demselben Satz wie das Briefing, das Dokumentdatum bleibt", () => {
+  const doc = dokument({ datum: "2026-07-01", ueberwiesen: "2026-09-10" }), karte = gelesen(doc);
+  A.equal(karte.relevanz.satz, `${FACH} ${SATZ}`);
+  A(briefing(doc, "2026-09-11").items[0].whyItMatters.endsWith(SATZ));
+  A.equal(karte.sources[0].publishedAt, "2026-07-01"); A.equal(karte.sources[0].dateLabel, "1. Juli 2026");
+  A(karte.relevanz.belege.some(b => b.art === "haupt"), "Der Fachbezug bleibt belegt");
+  A.equal(gelesen(dokument()).relevanz.satz, FACH, "Ohne Überweisung bleibt alles wie bisher");
+  A.equal(gelesen(dokument({ datum: "2026-09-10", ueberwiesen: "2026-09-09" })).relevanz.satz, FACH, "Nicht vor dem Dokumentdatum");
+});
+test("An einem ruhigen Tag ohne Lagetext bleibt der Überweisungssatz der Grund, am Folgetag ist er keine Neuigkeit", () => {
+  const doc = dokument({ datum: "2026-07-01", ueberwiesen: "2026-09-10" });
+  A.deepEqual(gelesen(doc, { mitText: false }).relevanz, { belege: [], satz: SATZ });
+  A.equal(gelesen(dokument({ datum: "2026-07-01" }), { mitText: false }).relevanz, undefined);
+  A.equal(briefing(doc, "2026-09-11").items[0].aktuellerInformationsbeleg, true);
+  A(!briefing(doc, "2026-09-12").items.some(i => i.aktuellerInformationsbeleg));
+});
+test("Der Lagesatz entsteht nur aus dem lesenden Bundestagsmandat, nie aus einem gespeicherten Grund", () => {
+  const doc = dokument({ datum: "2026-07-01", ueberwiesen: "2026-09-10" }), fremd = { satz: `${FACH} ${SATZ}`, belege: [] };
+  const gesundheit = { ...profil, committee: GES, committees: [GES], focusTopics: [], topics: [] };
+  for (const profile of [gesundheit, { ...profil, parliamentType: "Landtag", state: "Brandenburg" }]) for (const mitText of [true, false])
+    A(!/überwiesen/.test(gelesen(doc, { profile, mitText, karte: { relevanz: fremd } })?.relevanz?.satz || ""), `${profile.parliamentType} ${mitText}`);
+  const neutral = L.mapSource(dokument({ datum: "2026-07-01", ziele: [{ ausschuss: AUS, federfuehrung: true, datum: "2026-09-03" }, { ausschuss: GES, federfuehrung: false, datum: "2026-09-10" }] }));
+  A.deepEqual(neutral.ueberweisungLautDIP, { datum: "2026-09-10", dokumentdatum: "2026-07-01", ausschuesse: [`${AUS} (federführend) am 2026-09-03`, GES] }, "Die Quelle nennt alle Ausschüsse und kein Profil");
+  A.equal(Q.eigeneUeberweisungAusQuellen([neutral], profil).datum, "2026-09-03"); A.equal(Q.eigeneUeberweisungAusQuellen([neutral], gesundheit).datum, "2026-09-10");
+  A.equal(Q.eigeneUeberweisungAusQuellen([neutral], null), null);
+});
+test("Ein wiederholter alter Grund verschwindet auch mit angehängtem Überweisungssatz", () => {
+  const doc = dokument({ datum: "2026-07-01", ueberwiesen: "2026-09-10" }), relevanz = { satz: `${FACH} ${SATZ}`, belege: [] };
+  for (const whyRelevant of [FACH, relevanz.satz]) A.equal(gelesen(doc, { karte: { relevanz, whyRelevant } }).whyRelevant, undefined);
+  for (const whyRelevant of ["Eigene Einordnung.", ""]) A.equal(gelesen(doc, { karte: { relevanz, whyRelevant } }).whyRelevant, whyRelevant);
+});
+
+// Die Tagesansicht am Nachmittag nimmt die Karten direkt aus dem Neuaufbau, ohne den Paketleser.
+async function neuaufbau() {
+  const storage = require("../lib/helmut/storage"), ai = require("../lib/helmut/ai");
+  const tag = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  const jetzt = new Date(Date.now() - 3600000).toISOString();
+  const kos = ["21/7601", "21/7602"].map((nummer, i) => ({ nummer, ...ko, id: "ko-vg-" + i, vorgang_id: "vg-" + i, created_at: jetzt, updated_at: jetzt }));
+  const docs = () => Object.fromEntries(kos.map((k, i) => [k.vorgang_id, [dokument({ nummer: k.nummer, datum: tag(100),
+    ueberwiesen: tag(3), ausschuss: i ? GES : AUS, erfasst: jetzt })]]));
+  const lies = async profile => {
+    const quellen = docs();
+    Object.assign(storage, { v3StoreReady: () => true, listKnowledgeObjects: async () => kos, listMatchingResults: async () => [],
+      getSourcesForVorgang: async id => quellen[id], getRenderedBriefingV3: async () => null });
+    storage.listAktuelleLageQuellen = require("./fixtures/lage-quellenmetadaten")(kos, id => storage.getSourcesForVorgang(id));
+    ai.generateLageBriefing = () => A.fail("Kein Modellaufruf für den Überweisungssatz");
+    return (await L.buildLageBriefing(profile, { cacheOnly: true })).vorgaenge;
+  };
+  const [karten, fremde] = [await lies(profil), await lies({ ...profil, parliamentType: "Landtag", state: "Brandenburg" })];
+  const satz = id => karten.find(k => k.vorgangId === id)?.relevanz.satz;
+  A.equal(satz("vg-0"), `${FACH} ${SATZ.replace("10.09.2026", tag(3).split("-").reverse().join("."))}`);
+  A.equal(satz("vg-1"), FACH, "Überweisung an einen fremden Ausschuss");
+  A(!JSON.stringify(fremde.map(k => k.relevanz)).includes("überwiesen"));
+  anzahl++; console.log("PASS Der Neuaufbau der Lage trägt denselben Satz ohne Modellaufruf");
+}
+neuaufbau().then(() => console.log(`${anzahl}/${anzahl} Gruppen bestanden; kein Abruf, kein Modell.`),
+  fehler => { console.error(fehler); process.exitCode = 1; });
