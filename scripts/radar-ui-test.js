@@ -108,11 +108,15 @@ const dipUrl = n => `https://dserver.bundestag.de/btd/21/088/210885${n}.pdf`;
 api.setBriefing({ engine: "v3", currentRadarState: { ...state, environment: {}, articles: [], mentions: [1, 2].map(n => ({
   ...state.mentions[0], id: "m" + n, sourceUrl: dipUrl(n), dipBeratungsstaende: [{ version: 1, vorgangId: "34226" + n, artikelUrl: dipUrl(n),
     originalUrl: `https://dip.bundestag.de/vorgang/-/34226${n}`, folgestand: "unbekannt", titel: "Testvorgang", stand: "Überwiesen",
-    schritte: [], gelesenAm: null, positionenVollstaendig: true }] })) } });
+    schritte: [], gelesenAm: n === 1 ? null : "2026-07-11T05:00:00.000Z", positionenVollstaendig: true }] })) } });
 const dipRadar = api.render(), dipAnzahl = text => dipRadar.split(text).length - 1;
 check("Zwei DIP-Karten: jede mit eigenem Stand, der allgemeine Vorbehalt einmal je Seite",
   dipAnzahl("Beratungsstand laut DIP: Überwiesen.") === 2 && dipAnzahl("Spätere Änderungen sind nicht bestätigt.") === 1
-  && dipAnzahl("Kein gespeicherter Abrufbeleg") === 0 && dipAnzahl("Deutscher Bundestag/Bundesrat – DIP") === 2);
+  && dipAnzahl("Deutscher Bundestag/Bundesrat – DIP") === 2);
+const dipKarten = dipRadar.split("data-dip-beratungsstand").slice(1);
+check("Der fehlende Abrufbeleg steht in Kurzform nur an der betroffenen DIP-Karte",
+  dipAnzahl("Kein gespeicherter Abrufbeleg") === 1 && dipAnzahl("Ohne genannte Abrufzeit") === 0
+  && dipKarten[0].includes("Kein gespeicherter Abrufbeleg.") && dipKarten[1].includes("Zuletzt abgerufen: 2026-07-11"));
 api.setBriefing({ engine: "v3", currentRadarState: state });
 
 // 1) Radar rendert (nicht Leerzustand).

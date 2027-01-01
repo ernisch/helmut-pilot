@@ -7505,11 +7505,12 @@ function renderRadarPresseRow(h) {
   const tag = radarTime(h.gefundenAm), zeit = tag && `${tag}, ${formatBerlinTimeOnly(new Date(h.gefundenAm))} Uhr`;
   // `ueberschrift` liefert der Server nur, solange PRESSE_UEBERSCHRIFT_ANZEIGEN eingeschaltet ist.
   // Ohne sie nennt die Zeile Medium und Suche. Dass HELMUT nichts ausgewertet hat, steht einmal über der Liste.
-  const titel = h.ueberschrift || `${h.sourceName}: Treffer zu „${h.suche}“`;
+  const medium = h.sourceName || "Presse", suche = h.suche ? `Passt zu Ihrer Suche: ${h.suche}` : "";
+  const titel = h.ueberschrift || (suche ? `${medium}: Treffer zu „${h.suche}“` : `Artikel bei ${medium}`);
   return `<div class="radar2-item radar2-item--direkt">${radarRowWrap(radarItemHref(h), `
     <div class="radar2-row-body">
       <h3 class="radar2-row-title">${escapeHtml(titel)}</h3>
-      <div class="radar2-row-meta"><span class="radar2-row-sub">${escapeHtml([h.ueberschrift ? `${h.sourceName} · Passt zu Ihrer Suche: ${h.suche}` : "",
+      <div class="radar2-row-meta"><span class="radar2-row-sub">${escapeHtml([...(h.ueberschrift ? [medium, suche] : []),
         zeit ? `Gefunden: ${zeit}` : ""].filter(Boolean).join(" · "))}</span></div>
     </div>
   `)}</div>`;
@@ -11124,7 +11125,7 @@ function mitDipSeitenhinweis(render) {
   const aussen = dipSeite, seite = dipSeite = { hinweis: false };
   try {
     const html = render();
-    return seite.hinweis ? `${html}<p class="source-notice" data-dip-seitenhinweis>Zu den Beratungsständen aus DIP: Angaben für diese Anzeige ausgewählt und gegliedert. Spätere Änderungen sind nicht bestätigt. Ohne genannte Abrufzeit ist kein Abrufbeleg gespeichert.</p>` : html;
+    return seite.hinweis ? `${html}<p class="source-notice" data-dip-seitenhinweis>Zu den Beratungsständen aus DIP: Angaben für diese Anzeige ausgewählt und gegliedert. Spätere Änderungen sind nicht bestätigt.</p>` : html;
   } finally { dipSeite = aussen; }
 }
 
@@ -11148,7 +11149,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
       || s.originalUrl!==`https://dip.bundestag.de/vorgang/-/${s.vorgangId}` || s.folgestand!=="unbekannt"
       || typeof s.titel!=="string" || typeof s.stand!=="string" || !Array.isArray(s.schritte) || s.schritte.length>12
       || s.gelesenAm!==null && (typeof s.gelesenAm !== "string" || !Number.isFinite(Date.parse(s.gelesenAm)))) return "";
-    const read=s.gelesenAm ? ` Zuletzt abgerufen: ${s.gelesenAm}.` : dipSeite ? "" : " Kein gespeicherter Abrufbeleg vorhanden.";
+    const read=s.gelesenAm ? ` Zuletzt abgerufen: ${s.gelesenAm}.` : dipSeite ? " Kein gespeicherter Abrufbeleg." : " Kein gespeicherter Abrufbeleg vorhanden.";
     const dates=[s.dokumentdatum ? `Dokumentstand: ${s.dokumentdatum}` : "",
       s.aktualisiert ? `DIP-Aktualisierung: ${s.aktualisiert}` : ""].filter(Boolean).join(" · ");
     const verkuendungen = Array.isArray(s.verkuendungen) && s.verkuendungen.length <= 4 && s.gelesenAm

@@ -370,6 +370,12 @@ test("Die App zeigt Medium, Suche, Fundzeit, Link und Kennzeichnung, die Übersc
   A.match(html, /keine neuen ausgewerteten Hinweise/); A.doesNotMatch(html, /Neueste Quelle/);
   const mitTitel = zeige([hinweis(1, "thema", { ueberschrift: "Wörtlicher <b>Titel</b>" })]);
   A.match(mitTitel, /Wörtlicher &lt;b&gt;Titel&lt;\/b&gt;/); A.match(mitTitel, /DIE ZEIT · Passt zu Ihrer Suche: Bundespolitik · Gefunden: 31/);
+  // Ältere gespeicherte Hinweise tragen keine Suche.
+  for (const extra of [{ suche: undefined }, { suche: undefined, ueberschrift: "Titel" }, { suche: null, sourceName: undefined }]) {
+    const ohneSuche = zeige([hinweis(1, "thema", extra)]);
+    A.doesNotMatch(ohneSuche, /undefined|null|„“|Passt zu Ihrer Suche/); A.match(ohneSuche, /Gefunden: 31/);
+  }
+  A.match(zeige([hinweis(1, "thema", { suche: undefined })]), /<h3[^>]*>Artikel bei DIE ZEIT</);
   const ohne = zeige([]);
   A.doesNotMatch(ohne, /Presse-Hinweise|gdeltproject/); A.match(ohne, /gibt es keine neuen Hinweise/);
   // Vier Hinweise: drei in der Vorschau, der Rest über den vorhandenen Knopf.
