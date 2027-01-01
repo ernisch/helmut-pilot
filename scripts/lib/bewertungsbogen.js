@@ -73,10 +73,29 @@ function ueberholte(stand) {
   });
 }
 
-// Kein Termin der Ausgabe liegt vor dem Lesetag, kein Punkt ist durch einen anderen überholt.
+// Nennt die Karte einen kommenden Termin? Ohne Jahresangabe gilt im Zweifel ja, ein Geltungsbeginn zählt nie.
+const WOCHE_MS = 7 * 86400000;
+const MONATE = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
+const DATUM = new RegExp(`(?<!\\d)(\\d{1,2})\\.\\s*(?:(\\d{1,2})\\.|(${MONATE.join("|")}))\\s*(20\\d{2}|\\d{2}(?!\\d))?(?=([^.,;]{0,40}))`, "giu");
+const TERMINWORT = /anhörung|frist|beratung|berät|beraten|abstimm|sitzung|lesung|termin|stellungnahme|tagt/iu;
+function kommenderTermin(karte, tag) {
+  const text = [karte.summary, karte.whyItMatters, ...(karte.sources || []).map(q => q.summary)].join(" ");
+  return TERMINWORT.test(text) && [...text.matchAll(DATUM)].some(([, t, nr, name, jahr, danach]) => {
+    const monat = nr ? Number(nr) : MONATE.indexOf(name.toLowerCase()) + 1;
+    if (!(monat > 0 && monat < 13) || /in Kraft|gilt/u.test(danach)) return false;
+    return !jahr || `${jahr.padStart(4, "20")}-${String(monat).padStart(2, "0")}-${t.padStart(2, "0")}` >= tag;
+  });
+}
+// Kein Termin liegt vor dem Lesetag, nichts Älteres als eine Woche ist ohne kommenden Termin dringend,
+// kein Punkt ist durch einen anderen überholt.
 function frage5(stand, tag) {
   const anlaesse = [stand?.currentHelmutState?.tagesAnlass, ...(stand?.currentHelmutState?.items || []).map(i => i.tagesAnlass)].filter(Boolean);
-  return [...anlaesse.filter(a => a.termin && a.termin < tag).map(a => `Termin ${a.termin} liegt vor dem ${tag}`), ...ueberholte(stand)];
+  const grenze = new Date(Date.parse(tag) - WOCHE_MS).toISOString().slice(0, 10);
+  const erschienen = i => { const zeit = new Date(i.primarySource?.publishedAt || ""); return Number.isFinite(zeit.getTime()) && zeit.toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" }); };
+  return [...anlaesse.filter(a => a.termin && a.termin < tag).map(a => `Termin ${a.termin} liegt vor dem ${tag}`),
+    ...(stand?.items || []).filter(i => i.decision === "Sofort reagieren" && erschienen(i) && erschienen(i) < grenze
+      && !/überwiesen/u.test(i.whyItMatters || "") && !kommenderTermin(i, tag)).map(i => `„${i.title}“ ist dringend, obwohl älter als eine Woche`),
+    ...ueberholte(stand)];
 }
 
 // Der Bezug steht im Text oder als genannte Zuständigkeit an der Karte. `fachwoerter` nennt
