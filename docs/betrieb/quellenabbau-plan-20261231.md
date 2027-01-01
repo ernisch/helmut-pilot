@@ -107,6 +107,11 @@ D bei Bedarf teilen: Linkauflösung, dann Umbenennung.
 - **F (erledigt):** Alle lokalen Morgenvarianten prüfen wieder gegen die echte Pflichtliste. Die Pflichtabrufe liest
   `scripts/fixtures/pflichtabrufe.js` unabhängig vom Produkt aus der Testdatenbank.
 
+**Stand 02.01.2027, Schritt G:** Der Lesecode für die Berliner Senatswege, die Landtagspresse-Kette Brandenburg und den
+Abruf beim Medienservice Sachsen ist entfernt; `crawler.js` sperrt diese Wege ohne Abruf. Geblieben: die Leser
+gespeicherter Dokumente samt `brandenburg-landtag-presse-rss.js` und `brandenburg-landtag-presseartikel*.js`,
+`berlin-lpd-feed.js`, die Zuordnungen in `source-mode.js`, der Cutover-Operator und alle Katalogzeilen.
+
 ## 4. Pflichtbereiche nach dem Abbau
 
 **Umgesetzt am 01.01.2027 (Schritt F, vorgezogen, ohne Migration).** Pflicht ist ein Bereich nur, wenn die
