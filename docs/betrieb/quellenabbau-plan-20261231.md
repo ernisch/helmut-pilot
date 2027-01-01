@@ -56,6 +56,11 @@ Unklare Einordnung, vor Schritt E zu klären:
    (Z. 1129 tut das nur für Google).
 4. **Fristen:** Unbekannte Kennungen gelten 14 statt 3 Tage (`relevanz-aufraeumen.js:59`,
    `scalable-pipeline.js:3029`). Ohne Anpassung wächst die Warteschlange.
+
+   **Zu 3 und 4, Schritt A (01.01.2027):** Auch Google war betroffen: Ein Auftrag vom Vortag scheiterte ohne Katalogeintrag
+   schon am Tagesplan (`quellenbedarf-entfallen`), vor der Google-Prüfung. Jetzt entscheidet die Rechteliste vor dem
+   Tagesplan. Die Frist hält `lib/helmut/quellen-medienfrist.js` mit den Kennungen der heute gesperrten Medienquellen.
+   Diese Datei beim Entfernen der Katalogeinträge **nicht** kürzen; sie entfällt erst nach Schritt H.
 5. **Gespeicherte Dokumente:** Standleser (`artikelstand.js`, `berlin-artikelstand.js`, `brandenburg-*stand.js`,
    `berlin-sitzungskalender.js`) erst nach dem Datenbankschritt entfernen. `brandenburg-landtag-presseartikel*.js`
    liefert Hilfsfunktionen für bleibende Module.

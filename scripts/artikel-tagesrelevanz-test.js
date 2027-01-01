@@ -82,8 +82,9 @@ async function test(name, fn) {
         w.source.payload.quelle = quelle;
         // Der simulierte Novemberlauf liegt vor der späteren Rechtepause.
         // Auch die Rechteprüfung muss dieselbe virtuelle Uhr verwenden.
-        const echteUhr = Date.now;
-        try { Date.now = () => now; await w.run(); } finally { Date.now = echteUhr; }
+        // Beide Feeds sind heute gesperrt. Hier zählt nur die Priorität.
+        const echteUhr = Date.now, rechteZurueck = require("./fixtures/quellenrechte-offen")();
+        try { Date.now = () => now; await w.run(); } finally { Date.now = echteUhr; rechteZurueck(); }
         A.equal(w.jobs.length, 1);
         A.equal(w.jobs[0].priority, erwartet);
         A.deepEqual(w.forbidden, []);
