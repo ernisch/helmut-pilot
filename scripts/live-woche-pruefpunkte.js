@@ -21,9 +21,10 @@ const proTag = pruefe => W.tage.map(pruefe).filter(Boolean).join(" · ");
 const proMandat = (b, pruefe) => proTag(tag => { for (const id of ids) pruefe(b.tage[tag].gelesen[id], tag, id); });
 const anzahl = (b, tag, art) => b.modellarbeit.filter(m => m.tag === tag && (!art || m.art === art)).length;
 const ohneLage = (b, tag) => ids.filter(id => !b.tage[tag].gelesen[id].stand.lageBriefing?.paragraphs?.length);
-// Mandate, deren Lage die Mitteilung des Tages nicht nennt. Einziger bekannter Fall ist der Befund „Volle Auswahl“.
-const ohneMitteilung = (b, m) => ids.filter(id => !klartext(b.tage[m.tag].gelesen[id].html.lage).includes(m.satz));
-const VERDRAENGT = `${DI} ${ids[2]}`;
+// Seit #1970 zeigt der Radar fremde Presse als Hinweis: nur Überschrift, Medium, Link und Fundzeit, nie Text.
+const PRESSEFELDER = ["id", "documentId", "segment", "bereich", "suche", "sourceName", "sourceUrl", "gefundenAm", "ueberschrift"];
+const presseHinweise = t => t.stand.currentRadarState.presseHinweise || [];
+const ohnePresseteil = html => html.replace(/<section[^>]*data-radar-presse>[\s\S]*?<\/section>/, "");
 const STATISTIK = "amt-statistik-bbb-presse", REGION = ["Berlin", "Brandenburg"];
 const sieht = (b, m, id) => W.tage.some(tag => sicht(b.tage[tag].gelesen[id]).includes(m.satz));
 const RUHE_ALARM = "briefing-fachlich-unbrauchbar", RUHETAGE = W.tage.filter(tag => !W.dip.some(d => d.tag === tag));
@@ -86,14 +87,28 @@ const SIMULIERT = [
     for (const d of b.dokumente.filter(d => ids.some(id => d.quelle.startsWith(`${id}-news`)))) assert.equal(d.text, null, `Text an Pressefund: ${d.url}`);
     assert.equal(b.dokumente.filter(d => d.quelle.startsWith("bt-termine-")).length, 0, "Terminquelle als Artikel gespeichert");
     assert.deepEqual(b.spuren.text, [], "Gesperrter Text gespeichert");
-    const ueberschriften = Object.values(W.presse).flat().map(([, name]) => name);
+    const presse = Object.values(W.presse).flat(), ueberschriften = presse.map(([, name]) => name), { medium } = require("../lib/helmut/gdelt-hinweise");
+    const gezeigt = new Set();
     proMandat(b, (t, tag, id) => {
-      const html = sicht(t);
-      assert(!html.includes(P.SPERRTEXT), `${tag} ${id}: gesperrter Text sichtbar`);
-      for (const name of ueberschriften) assert(!html.includes(name), `${tag} ${id}: Presseüberschrift sichtbar: ${name}`);
+      const html = sicht(t), hinweise = presseHinweise(t), radar = klartext(t.html.radar), ort = `${tag} ${id}`;
+      assert(!html.includes(P.SPERRTEXT), `${ort}: gesperrter Text sichtbar`);
+      for (const h of hinweise) {
+        assert.deepEqual(Object.keys(h).filter(feld => !PRESSEFELDER.includes(feld)), [], `${ort}: Presse-Hinweis trägt mehr als Überschrift, Medium und Link`);
+        assert(presse.some(([url, name]) => url === h.sourceUrl && name === h.ueberschrift), `${ort}: Überschrift weicht ab: ${h.sourceUrl}`);
+        assert(h.sourceName && medium(h.sourceUrl), `${ort}: Presse-Hinweis ohne zugelassenes Medium: ${h.sourceUrl}`);
+      }
+      // Die Vorschau zeigt drei Hinweise, den Rest hinter dem vorhandenen Knopf. Jeder nennt Medium und Link.
+      const sichtbar = hinweise.filter(h => radar.includes(h.ueberschrift) && radar.includes(h.sourceName) && t.html.radar.includes(h.sourceUrl));
+      assert.equal(sichtbar.length, Math.min(3, hinweise.length), `${ort}: Sichtbare Presse-Hinweise`);
+      sichtbar.forEach(h => gezeigt.add(h.ueberschrift));
+      // Außerhalb dieses einen Radarteils bleibt jede Presseüberschrift unsichtbar, die eines gesperrten Anbieters überall.
+      const sonst = klartext([t.html.lage, t.html.briefing, ohnePresseteil(t.html.radar)].join(" "));
+      for (const [url, name] of presse) assert(!(medium(url) ? sonst : klartext(html)).includes(name), `${ort}: Presseüberschrift außerhalb der Presse-Hinweise: ${name}`);
     });
+    assert(gezeigt.size > 0, "Der Radar zeigt keinen einzigen Presse-Hinweis");
+    assert(presse.some(([url]) => !medium(url)), "Der gesperrte Anbieter fehlt im Szenario");
     assert.deepEqual(b.modellarbeit.filter(m => Object.values(W.presse).flat().some(([url]) => url === m.url)), [], "Modell hat eine Presseüberschrift ausgewertet");
-    return `${titel.length} Titelmeldungen und ${ueberschriften.length} Presseüberschriften ohne Text`;
+    return `${titel.length} Titelmeldungen und ${ueberschriften.length} Presseüberschriften ohne Text, ${gezeigt.size} davon im Radar`;
   }],
   ["Nichts ist doppelt", b => {
     // Die Abstimmungsliste ist ein Tagesstand mit genau einem Beleg je Tag, alles andere ein einmaliger Artikel.
@@ -112,8 +127,8 @@ const SIMULIERT = [
     const [d] = zeile(b, m.url), t = b.tage[m.tag].gelesen;
     assert.equal(d?.quelle, "bundesregierung-presse-govdata-rss", `Mitteilung fehlt: ${m.url}`);
     assert(d.text?.includes(m.satz), "Textauszug fehlt am Dokument");
-    const mit = ids.filter(id => `${m.tag} ${id}` !== VERDRAENGT || !ohneMitteilung(b, m).includes(id));
-    for (const id of mit) {
+    // Auch bei vollen zwölf Plätzen: Neues hat in der Lage reservierte Plätze (lib/helmut/lage-auswahl.js).
+    for (const id of ids) {
       assert(klartext(t[id].html.lage).includes(m.satz), `${m.tag} ${id}: Aussage fehlt in der Lage`);
       assert(t[id].html.lage.includes(m.url.replace("https://www.", "")), `${m.tag} ${id}: Link zum Original fehlt in der Lage`);
       assert(klartext(t[id].html.lage + t[id].html.briefing).includes(LIZENZ), `${m.tag} ${id}: Lizenzhinweis ist für den Kunden nicht sichtbar`);
@@ -126,8 +141,8 @@ const SIMULIERT = [
     return require("./fixtures/freie-quellen").meldungen(MI).map(m => {
       const [d, ...mehr] = zeile(b, m.url);
       assert(d && !mehr.length && d.quelle === m.quelle && d.text?.includes(m.satz), `${m.quelle}: Meldung mit Auszug nicht genau einmal gespeichert`);
-      // Das Amt für Statistik gehört zu den Regionalpaketen Berlin und Brandenburg. Beide Länder müssen es sehen.
-      if (m.quelle === STATISTIK) for (const x of W.mandate.filter(x => REGION.includes(x.state))) assert(sieht(b, m, x.id), `${m.quelle}: für ${x.state} nicht sichtbar`);
+      // Die Meldung des Amts für Statistik betrifft nur Berlin und Brandenburg. Beide Länder müssen sie sehen, ein anderes nicht.
+      if (m.quelle === STATISTIK) for (const x of W.mandate) assert.equal(sieht(b, m, x.id), REGION.includes(x.state), `${m.quelle}: für ${x.state} ${REGION.includes(x.state) ? "nicht " : ""}sichtbar`);
       return `${m.quelle}: gespeichert, sichtbar für ${W.mandate.filter(x => sieht(b, m, x.id)).map(x => x.state).join(" und ") || "kein Mandat"}`;
     }).join("; ");
   }],
@@ -236,7 +251,12 @@ const SIMULIERT = [
     ids.forEach((id, i) => {
       const andere = W.mandate.filter(m => m.id !== id).flatMap(m => [m.id, m.fullName]);
       proTag(tag => {
-        const t = b.tage[tag].gelesen[id], alles = JSON.stringify(t.stand) + JSON.stringify(t.start) + sicht(t);
+        const t = b.tage[tag].gelesen[id];
+        // Eine öffentliche Überschrift aus der eigenen Themensuche darf eine andere Person nennen. Genau diese Überschrift und
+        // ihr Link zählen nicht als Spur. Funde der Personensuche gehören immer nur dem eigenen Mandat.
+        const themenfunde = presseHinweise(t).filter(h => h.bereich !== "person" && Object.values(W.presse).flat().some(([url, name]) => url === h.sourceUrl && name === h.ueberschrift));
+        assert(presseHinweise(t).filter(h => h.bereich === "person").every(h => h.sourceUrl === W.PERSON[i].url), `${tag} ${id}: fremder Personenfund`);
+        const alles = themenfunde.flatMap(h => [h.ueberschrift, h.sourceUrl]).reduce((text, x) => text.replaceAll(x, ""), JSON.stringify(t.stand) + JSON.stringify(t.start) + sicht(t));
         assert(!andere.some(x => alles.includes(x)), `${tag} ${id}: Spur des anderen Mandats in der Ausgabe`);
       });
       const auftraege = b.mandatsauftraege.filter(j => j.mandat === id);
@@ -303,12 +323,6 @@ const BEFUNDE = [
     assert.equal(anzahl(b, LAGE.tag, "lage"), ids.length, "Wiederholung ohne Ergebnis");
     return `offen: ${ohneLage(b, LAGE.tag)[0]} hat am ${LAGE.tag} keinen Lagetext`;
   }],
-  ["Befund: Volle Auswahl verdrängt die Mitteilung des Tages aus der Lage", b => {
-    const m = W.mitteilungen.find(x => x.tag === DI), ohne = ohneMitteilung(b, m);
-    if (!ohne.length) return "behoben";
-    assert.deepEqual(ohne.map(id => `${DI} ${id}`), [VERDRAENGT], "Die Mitteilung fehlt bei einem weiteren Mandat");
-    return `offen: ${ohne[0]} sieht „${m.titel}“ am ${DI} nicht in der Lage`;
-  }],
   ["Befund: Geplante Ruhe gilt als veralteter Quellenlauf", b => {
     // Am Ausfalltag hält die Automatik nach dem Fehler wirklich an. Dort muss die Meldung kommen.
     assert(meldungen(b, S.ausfall.tag, "quellenlauf-veraltet").length, "Der echte Stillstand am Ausfalltag fehlt");
@@ -316,13 +330,6 @@ const BEFUNDE = [
     if (!tage.length) return "behoben";
     assert(b.ruhe["automatik-wartet"] > 0, "Die Meldung hat eine andere Ursache als wartende Tagesaufträge");
     return `offen: an ${tage.length} von ${W.tage.length} Tagen`;
-  }],
-  ["Befund: Landesmeldung erscheint auch in der Lage anderer Länder", b => {
-    const m = require("./fixtures/freie-quellen").meldungen(MI).find(x => x.quelle === STATISTIK), fremd = W.mandate.filter(x => !REGION.includes(x.state) && sieht(b, m, x.id));
-    if (!fremd.length) return "behoben";
-    for (const { id } of fremd) for (const tag of W.tage) for (const ansicht of ["briefing", "radar"])
-      assert(!(b.tage[tag].gelesen[id].html[ansicht] || "").includes(m.satz), `${tag} ${id}: Landesmeldung auch im ${ansicht}`);
-    return `offen: ${fremd.map(x => x.state).join(", ")} sieht eine Meldung nur über ${REGION.join(" und ")} (Aufnahme allein nach Fachgebiet)`;
   }],
   ["Befund: Ruhiger Tag mit vollständigem Paket gilt als unbrauchbares Briefing", b => {
     const tage = RUHETAGE.filter(tag => meldungen(b, tag, RUHE_ALARM).length > 0);
