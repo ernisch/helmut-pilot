@@ -232,3 +232,29 @@ Code: `lib/helmut/quellen-bundesregierung-govdata.js`. In Production gibt es den
   14-Tage-Fenster. Das ist ein eigener Folgeschritt.
 - **Einschalten, nur mit Freigabe:** erst den Programmstand ausrollen, die Sperre `20261230210000` muss vorher angewendet sein, dann die Migration.
   Der Rückweg löscht nur den Weg mit genau den eigenen Werten.
+
+## Nachtrag 01.01.2027: Gespeicherte Textauszüge leeren, Werkzeug (noch nicht ausgeführt)
+
+Datensparsamkeit: Was Abruf und Anzeige nicht mehr verwenden, soll auch nicht gespeichert bleiben. `scripts/textauszuege-leeren.js` leert Textauszüge
+von Anbietern ohne dokumentierte Textfreigabe. Es entscheidet mit derselben Rechteliste wie Abruf und Anzeige und führt keine eigene Anbieterliste.
+
+- **Was bleibt:** Zeile, Überschrift, Datum, Link, Quelle, Fundstellen, Verknüpfungen, Kennungen und Hashes. Ein Text bleibt, sobald die Adresse oder
+  eine Fundstelle frei ist. Lizenzen mit Vermerk gelten auf ihrem eigenen Weg. Termine und Tagesordnungen sind Tatsachen und bleiben.
+  Beiträge in offenen Aufträgen und Beiträge ohne Adresse werden übersprungen und gezählt.
+- **Drei Bereiche, je ein eigener Lauf:** `dokumente` leert das Textfeld. `fassungen` und `artikelkontext` löschen Archivkopien und Artikeltexte derselben
+  Beiträge als ganze Zeile, denn der Schlüssel einer Archivkopie ist der Hash ihres Inhalts. An einen Vorgang fest gebundene Kopien bleiben und werden gezählt.
+- **Probelauf ist der Standard:** `node scripts/textauszuege-leeren.js --bereich=dokumente`. Ausgabe nur Zahlen.
+- **Schreiben nur mit Freigabe des Betreibers:** `HELMUT_TEXTAUSZUEGE_LEEREN=on node scripts/textauszuege-leeren.js --bereich=dokumente --schreiben --max=200`.
+  Höchstens 1.000 je Lauf, in Blöcken von 25, bedingt auf den gelesenen Stand, mit Gegenprobe je Block. Exit 4 heißt: Grenze oder Konflikt, erneut starten.
+- **Aufruf am Server** (Umgebung der App, dort noch nicht erprobt): `sudo systemd-run --pipe --wait --collect -p User=deploy -p WorkingDirectory=/opt/helmut/app
+  -p EnvironmentFile=/etc/helmut/app.env /usr/bin/node scripts/textauszuege-leeren.js --bereich=dokumente`. Für das Schreiben zusätzlich
+  `-E HELMUT_TEXTAUSZUEGE_LEEREN=on` vor `/usr/bin/node` und am Ende `--schreiben --max=200`.
+- **Kein Rückweg:** Geleerter Text ist bewusst nicht wiederherstellbar. Es entsteht keine Kopie. Datenbanksicherungen enthalten den alten Stand bis zu ihrem Ablauf.
+- **Keine Folgearbeit:** Hashes und Kennungen hängen nicht am Textfeld. Es entsteht kein Auftrag und kein Modellaufruf; ein erneut gefundener Beitrag zählt
+  wie ein Fund, der nur eine Überschrift hat. Geprüft auf PostgreSQL 17.6 mit PostgREST 12.2.3.
+- **Nicht enthalten:** kurze Auszüge in fertigen Ausgaben (Mandatsdaten, die Anzeige bereinigt sie) und die höchstens 600 neuesten Einträge im gemeinsamen
+  Zwischenspeicher, der von selbst weiterrollt.
+- **Neue Texte:** Der Abruf speichert ohne Freigabe schon nur die Überschrift. Eine Lücke ist geschlossen: Verlinkt ein freier Feed auf einen nicht gelisteten
+  Anbieter oder auf eine Lizenz mit Vermerk, bleibt ebenfalls nur die Überschrift.
+- **Presse-Überschriften:** Aus der GDELT-Suche bleiben höchstens 160 Zeichen, an der Wortgrenze mit „…“ gekürzt, beim Einlesen und bei der Anzeige
+  älterer Einträge. Suchtreffer, Kennungen und gespeicherte Zeilen ändern sich nicht.
