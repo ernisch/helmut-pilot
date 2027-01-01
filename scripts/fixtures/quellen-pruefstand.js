@@ -347,6 +347,9 @@ function modellAntwort(schema, eingabe, tagesoriginal, tagesRegierungsfassung) {
     wer_ist_betroffen: "Das Bundeskabinett ist in der Überschrift genannt.",
     handlungsempfehlung: "Die parlamentarische Beratung beobachten."
   };
+  const ueberwiesen = process.argv[2] === "pilot-paketerholung" && require("./pilot-paketerholung").modellUeberweisung(quellen,
+    Object.fromEntries(Object.entries(basis).map(([k, v]) => [k, Array.isArray(v) ? [] : v])));
+  if (ueberwiesen) return ueberwiesen;
   if (quellen.length !== 1 || quellen[0].titel !== DIP_TITEL
     || quellen[0].herausgeber !== "DIP Bundestag") return basis;
   return {
@@ -576,6 +579,13 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
       `Deutscher Bundestag Drucksache 21/${drucksachennummer(original)}`,
       DIP_TITEL, "Antrag der Fraktion Beispiel", "Der Bundestag wolle beschliessen:",
       DIP_VORSCHLAG, "Begründung:", ...DIP_ANHOERUNG]) };
+    const ueberweisung = url.origin === new URL(DIP).origin && process.argv[2] === "pilot-paketerholung"
+      && require("./pilot-paketerholung").dipUeberweisung(url, tag);
+    if (ueberweisung) return ueberweisung;
+    // Ohne synthetische Überweisung sind beide Zusatzlisten vollständig gelesen und leer.
+    if (url.origin === new URL(DIP).origin && (url.pathname === "/api/v1/drucksache-text"
+      || (url.pathname === "/api/v1/vorgangsposition" && !url.searchParams.has("f.vorgang"))))
+      return { type: "application/json", body: JSON.stringify({ numFound: 0, documents: [], cursor: "" }) };
     if (url.origin === new URL(DIP).origin && url.pathname === "/api/v1/drucksache") {
       const nummer = url.searchParams.get("f.dokumentnummer");
       if (nummer && (abnahme || archivTage)) {

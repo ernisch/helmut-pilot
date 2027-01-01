@@ -24,6 +24,56 @@ const informationsbereiche = Object.freeze([
   "Ausschusstagesordnungen (Ausschuss für Digitales und Staatsmodernisierung)"
 ]);
 
+// Synthetische Vorlage vom September. Der Bundestag überweist sie am 10.12. an einen Ausschuss des
+// Mandats, DIP nennt das ab dem 11.12. Ihr Dokumentdatum bleibt alt, an beiden Tagen steht sie in DIP.
+const ueberwiesen = Object.freeze({
+  titel: "Pflegende Angehörige im Arbeitsrecht besser absichern", nummer: "21/8801", dokumentId: "880100", vorgangId: "880200",
+  datum: "2026-09-15", ueberwiesenAm: "2026-12-10", inDipAb: "2026-12-11", ausschuss: "Ausschuss für Arbeit und Soziales",
+  url: "https://dserver.bundestag.de/btd/21/088/2108801.pdf",
+  forderung: "Die Bundesregierung wird aufgefordert, pflegende Angehörige im Arbeitsrecht besser abzusichern.",
+  datumSichtbar: "15.09.2026",
+  satz: "Laut Bundestag wurde die Vorlage am 10.12.2026 an den Ausschuss für Arbeit und Soziales überwiesen."
+});
+const dipListe = documents => ({ type: "application/json", body: JSON.stringify({ numFound: documents.length, documents, cursor: "" }) });
+
+// Die DIP-Antworten zu dieser Vorlage, sonst null.
+function dipUeberweisung(url, tag) {
+  const u = ueberwiesen, aktualisiert = `${u.inDipAb}T00:10:00+01:00`, pfad = url.pathname.replace("/api/v1", "");
+  const fundstelle = { id: u.dokumentId, dokumentart: "Drucksache", dokumentnummer: u.nummer, herausgeber: "BT", datum: u.datum, pdf_url: u.url };
+  const drucksache = { id: Number(u.dokumentId), titel: u.titel, drucksachetyp: "Antrag", dokumentart: "Drucksache", datum: u.datum,
+    wahlperiode: 21, dokumentnummer: u.nummer, herausgeber: "BT", aktualisiert, urheber: [{ titel: "Fraktion Beispiel", einbringer: true }],
+    ressort: [], vorgangsbezug: [{ id: u.vorgangId, titel: u.titel, vorgangstyp: "Antrag" }], fundstelle };
+  if (pfad === "/vorgangsposition" && !url.searchParams.has("f.vorgang")) return dipListe(tag < u.inDipAb ? [] : [{
+    id: "880300", vorgangsposition: "Überweisung", zuordnung: "BT", gang: true, datum: u.ueberwiesenAm, vorgang_id: u.vorgangId,
+    titel: u.titel, aktualisiert, dokumentart: "Drucksache", fundstelle, ueberweisung: [{ ausschuss: u.ausschuss, federfuehrung: true }] }]);
+  if (pfad === "/vorgangsposition" && url.searchParams.get("f.vorgang") === u.vorgangId) return dipListe([]);
+  if (pfad === "/drucksache" && url.searchParams.getAll("f.dokumentnummer").includes(u.nummer)) return dipListe([drucksache]);
+  if (pfad === "/drucksache-text" && url.searchParams.getAll("f.id").includes(u.dokumentId)) return dipListe([{ ...drucksache,
+    text: [`Deutscher Bundestag Drucksache ${u.nummer}`, u.titel, "Antrag der Fraktion Beispiel", "Der Bundestag wolle beschließen:", u.forderung,
+      "Begründung:", "Viele Beschäftigte pflegen Angehörige und reduzieren dafür ihre Arbeitszeit. Der Kündigungsschutz soll für diese Zeit gelten."].join("\n\n") }]);
+  if (pfad === `/vorgang/${u.vorgangId}`) return { type: "application/json", body: JSON.stringify({ id: u.vorgangId, typ: "Vorgang",
+    titel: u.titel, vorgangstyp: "Antrag", wahlperiode: 21, datum: u.ueberwiesenAm, aktualisiert }) };
+  return null;
+}
+
+// Nur belegte Angaben der Vorlage, `leer` ist die leere Schemaantwort des Prüfstands.
+function modellUeberweisung(quellen, leer) {
+  if (quellen.length !== 1 || quellen[0].titel !== ueberwiesen.titel || quellen[0].herausgeber !== "DIP Bundestag") return null;
+  return { ...leer, headline: ueberwiesen.titel, display_title: ueberwiesen.titel, confidence_score: 80, source_document_count: 1,
+    status: "neu", zeitdruck: "keiner", decision_level: "bund", event_type: "antrag", was_ist_passiert: ueberwiesen.forderung,
+    warum_wichtig: "Der Antrag betrifft das Arbeitsrecht.", wer_ist_betroffen: "Pflegende Angehörige im Arbeitsrecht.",
+    handlungsempfehlung: "Die Beratung im Ausschuss beobachten." };
+}
+
+// Was der Kunde zur Vorlage sieht: Zeile in der Lageliste und Detailansicht, jeweils mit Grund und altem Dokumentdatum.
+function sichtUeberweisung(lageHtml) {
+  const zeile = (lageHtml.match(/<button class="ui-vorgang-row[\s\S]*?<\/button>/gu) || []).find(t => t.includes(ueberwiesen.titel)) || "";
+  const detail = lageHtml.split('<header class="vsheet-head">').slice(1).find(t => t.slice(0, t.indexOf("</header>")).includes(ueberwiesen.titel)) || "";
+  return { zeile: Boolean(zeile), detail: Boolean(detail),
+    grundInZeile: zeile.includes(ueberwiesen.satz), grundImDetail: detail.includes(ueberwiesen.satz),
+    dokumentdatum: zeile.includes(ueberwiesen.datumSichtbar) && detail.includes("15. September 2026") };
+}
+
 function sichereAnsichten(html, zeitMs) {
   const pfad = process.env.HELMUT_QUELLEN_PRUEFBERICHT;
   if (!pfad) return;
@@ -35,7 +85,7 @@ function sichereAnsichten(html, zeitMs) {
 ${teile.map(([name, text]) => `<section><h2>${name}</h2>${text}</section>`).join("\n")}</main></html>`, { flag: "wx", mode: 0o600 });
 }
 
-function pruefeTag(bericht, ersterTag, original, { lageTeilstand = false } = {}) {
+function pruefeTag(bericht, ersterTag, original, { lageTeilstand = false, mitUeberweisung = true } = {}) {
   const alle = bericht.kundenausgaben.map(a => a.kundenstart);
   const [vormittag, nachmittag] = alle;
   const plenum = bericht.quellen.find(q => q.quelle === "bt-termine-plenum");
@@ -83,6 +133,11 @@ function pruefeTag(bericht, ersterTag, original, { lageTeilstand = false } = {})
     gerenderteKundenansichten: alle.length === 4 && alle.every(a => a.lage.absaetze === 2 && a.lage.sichtbareVorgaenge
       && a.radar.sichtbaresAusschussoriginal && a.buero.quellengebunden && a.buero.sichtbareThemen === a.buero.themen
       && a.buero.sichtbarerLeerzustand === (a.buero.themen === 0)),
+    // Fehlt die Beobachtung, ist das ein Fehlschlag und kein übersprungener Prüfpunkt.
+    ...(mitUeberweisung ? {
+      ueberwieseneVorlageInDerLage: alle.length > 0 && alle.every(({ lage: { ueberweisung: u } }) => Boolean(u?.zeile && u.detail && u.dokumentdatum)),
+      ueberweisungssatzInDerLage: alle.length > 0 && alle.every(({ lage: { ueberweisung: u } }) => Boolean(u?.grundInZeile && u.grundImDetail))
+    } : {}),
     identischerPaketbeleg: bericht.kundenausgaben.every(a => a.paketHash === a.kundenstart?.paketHash),
     keineNeueEingangsstörung: bericht.eingangsfehler.length === 0,
     providergrenzen: bericht.originalReservierungen <= 16 && bericht.planluecken === 0
@@ -90,4 +145,4 @@ function pruefeTag(bericht, ersterTag, original, { lageTeilstand = false } = {})
   };
 }
 
-module.exports = { informationsbereiche, sichereAnsichten, pruefeTag };
+module.exports = { informationsbereiche, dipUeberweisung, modellUeberweisung, sichtUeberweisung, sichereAnsichten, pruefeTag };

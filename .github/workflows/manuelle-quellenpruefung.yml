@@ -219,6 +219,8 @@ jobs:
             a.ok(r.tage.length >= 2 && new Set(r.tage.map(t => t.tag)).size === r.tage.length);
             a.ok(r.pruefungen.some(p => p.name === "Tagesabnahme abgeschlossen" && p.status === "geprueft"));
             a.ok(r.pruefungen.every(p => p.status === "geprueft"));
+            for (const { tag } of r.tage) for (const name of ["ueberwieseneVorlageInDerLage", "ueberweisungssatzInDerLage"])
+              a.ok(r.pruefungen.some(p => p.name === tag + " " + name), "Prüfpunkt fehlt: " + tag + " " + name);
           ' "$RUNNER_TEMP/quellenpruefstand/bericht.json"
           printf 'commit=%s\n' "$HELMUT_QUELLEN_PRUEFKOPF" >> "$GITHUB_OUTPUT"
       - name: Prüfbericht sichern

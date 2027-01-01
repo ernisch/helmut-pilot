@@ -327,7 +327,8 @@ function kundenstand(stand, zeitMs, tag, profil) {
         belegSichtbar: Boolean(kopf?.primaryItem?.sourceUrl && html.briefing.includes(kopf.primaryItem.sourceUrl)),
         mandatsbezugSichtbar: html.briefing.includes("betrifft Ihren Hauptausschuss Arbeit und Soziales") } : {}) },
     lage: { absaetze: stand.lageBriefing?.paragraphs?.length || 0,
-      sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url) },
+      sichtbareVorgaenge: fachinhalt.lage, tagesmeldungSichtbar: html.lage.includes(pilotmeldung(tag).url),
+      ...(paketerholung && !siebentage ? { ueberweisung: paketerholung.sichtUeberweisung(html.lage) } : {}) },
     radar: { vorhanden: Boolean(radar), status: radar?.status ?? null,
       letzterBeleg: radar?.lastUpdated ?? null, sichtbareSignale: fachinhalt.radar,
       sichtbaresAusschussoriginal: (radar?.environment?.committees || []).some(i =>
@@ -1062,7 +1063,7 @@ async function main(schreibeZwischenstand) {
             and first_due_at < to_timestamp(${tagesende(tag) / 1000})
           and payload ? 'artikelFehler') d`));
         const belege = paketerholung.pruefeTag(tagesbericht, tag === szenarioTage[0], fixture.dipProbe(tag, true).original,
-          { lageTeilstand: siebentage?.unbelegterAbsatz?.tag === tag });
+          { lageTeilstand: siebentage?.unbelegterAbsatz?.tag === tag, mitUeberweisung: !siebentage });
         belege.keinePausiertenLeitmedien = dreitage.keinePausiertenLeitmedien(tagesbericht.quellen);
         belege.synthetischesLeitmediumQuittiert = dreitage.synthetischesLeitmediumQuittiert(tagesbericht.quellen);
         if (siebentage) Object.assign(belege, await siebentage.pruefeTag({ db, app, profil, transport, vortag,
