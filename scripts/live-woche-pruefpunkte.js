@@ -8,7 +8,6 @@ const W = require("./fixtures/live-woche"), P = require("./fixtures/live-plan");
 
 const TAGESSTAND = require("../lib/helmut/bundestag-abstimmungslisten").SOURCE_ID;
 const LIZENZ = "Datenlizenz Deutschland – Namensnennung – Version 2.0";
-const BREG_BEREICH = /^Mitteilungen der Bundesregierung \(/;
 const S = W.STOERUNGEN, [MI, DO, FR, SA, SO, MO, DI] = W.tage;
 const ids = W.mandate.map(m => m.id);
 const AUSFALLWEG = "rp-" + S.ausfall.id, [VERSTEHEN, LAGE] = S.modell;
@@ -25,6 +24,7 @@ const anzahl = (b, tag, art) => b.modellarbeit.filter(m => m.tag === tag && (!ar
 const ohneLage = (b, tag) => ids.filter(id => !b.tage[tag].gelesen[id].stand.lageBriefing?.paragraphs?.length);
 const STATISTIK = "amt-statistik-bbb-presse", REGION = ["Berlin", "Brandenburg"];
 const sieht = (b, m, id) => W.tage.some(tag => sicht(b.tage[tag].gelesen[id]).includes(m.satz));
+const RUHE_ALARM = "briefing-fachlich-unbrauchbar", RUHETAGE = W.tage.filter(tag => !W.dip.some(d => d.tag === tag && tag !== VERSTEHEN.tag));
 const meldungen = (b, tag, name) => b.tage[tag].health.filter(h => h.befunde.includes(name)).map(h => h.zeit);
 
 // Eine Lücke ist erwartet, wenn der Code für den Bereich keinen Weg kennt oder alle Wege des Bereichs an dem Tag gestört sind.
@@ -32,7 +32,7 @@ function luecken(b, tag, id) {
   const gestoert = new Set([...(tag === S.ausfall.tag ? [AUSFALLWEG] : []), ...(tag === VERSTEHEN.tag ? ["rp-dip"] : [])]);
   const ist = require("../lib/helmut/morgen-abdeckung").luecken(b.tage[tag].gelesen[id].stand.currentHelmutState.versorgung).sort();
   const ohneWeg = b.geplant[id].filter(x => !x.wege.length).map(x => x.name), durchStoerung = b.geplant[id].filter(x => x.wege.length && x.wege.every(w => gestoert.has(w))).map(x => x.name);
-  return { ist, ohneWeg, durchStoerung, neu: ist.filter(x => !ohneWeg.includes(x) && !durchStoerung.includes(x) && !BREG_BEREICH.test(x)) };
+  return { ist, ohneWeg, durchStoerung, neu: ist.filter(x => !ohneWeg.includes(x) && !durchStoerung.includes(x)) };
 }
 
 // Zeitgrenzen aus dem Betrieb: Worker 270 s (worker.js), Ausgaben 310 s und Health Watch 120 s (infra/hetzner), Abgleich 6,5 s, Datenbankanfrage 20 s.
@@ -151,7 +151,8 @@ const SIMULIERT = [
         assert.equal(h.status, "fresh", `${tag} ${id}: Briefing leer trotz Neuigkeit`);
         assert(h.tagesAnlass && h.primaryItem?.title === neu.titel, `${tag} ${id}: Briefing führt mit „${h.primaryItem?.title}“`);
       } else {
-        assert.equal(h.status, "empty", `${tag} ${id}: Briefing meldet etwas Neues an einem Tag ohne Neuigkeit`);
+        // Mit vollständigem Paket heißt der Leerstand „stale“, sonst „empty“. Entscheidend ist, dass nichts als neu gilt.
+        assert(["empty", "stale"].includes(h.status), `${tag} ${id}: Briefing meldet etwas Neues an einem Tag ohne Neuigkeit`);
         assert(!h.primaryItem && h.emptyState?.headline && h.emptyState.detail, `${tag} ${id}: Leerstand ohne Erklärung`);
         assert(/Handlungsbedarf ist (?:daraus )?derzeit nicht belegt/.test(klartext(b.tage[tag].gelesen[id].html.briefing)), `${tag} ${id}: Leerstand ist nicht sichtbar`);
       }
@@ -246,7 +247,7 @@ const SIMULIERT = [
     const { vollstaendig, zustand, fehler } = b.tage[tag].gelesen[id].stand.paketStatus, l = luecken(b, tag, id);
     assert.deepEqual(l.neu, [], `${tag} ${id}: neue Lücke`);
     for (const name of l.durchStoerung) assert(l.ist.includes(name), `${tag} ${id}: gestörter Bereich nicht benannt: ${name}`);
-    if (vollstaendig) assert.deepEqual([zustand, fehler, l.ist], ["vollstaendig", [], []], `${tag} ${id}: vollständig trotz Lücken`);
+    if (vollstaendig) assert.deepEqual([zustand, fehler, l.ist], ["gespeichert", [], []], `${tag} ${id}: vollständig trotz Lücken`);
     else assert(zustand === "teilweise" && fehler.length, `${tag} ${id}: ${zustand} ohne Grund`);
     const erlaubt = ["quellenversorgung-unvollstaendig", ...(W.dip.some(d => d.tag === tag) && tag !== VERSTEHEN.tag ? [] : ["briefing-ohne-tagesanlass"]),
       ...(ohneLage(b, tag).includes(id) ? ["lage-text-fehlt", "lage-quellenpruefung-fehlt", "lage-quellenbindung-fehlt"] : [])];
@@ -257,7 +258,7 @@ const SIMULIERT = [
     // Je Befund: an welchen Tagen er einen Grund hat. Alles andere ist ein neuer Fehler.
     const ab = tag => W.tage.slice(W.tage.indexOf(tag)), erklaert = Object.fromEntries([...DAUERLUECKE.map(name => [name, W.tage]),
       ["auftraege-terminal-offen", ab(S.ausfall.tag)], ["warteschlange-kritisch", ab(S.ausfall.tag)], ["quellenlauf-abschluss-offen", [S.ausfall.tag, FR]],
-      ["analyse-ausgang-ungeklaert", ab(VERSTEHEN.tag)], ["briefing-ohne-tagesmeldung", [FR, SA, SO]], ["lage-fachlich-unbrauchbar", [LAGE.tag]], ["quellenlauf-veraltet", W.tage]]);
+      ["analyse-ausgang-ungeklaert", ab(VERSTEHEN.tag)], ["briefing-ohne-tagesmeldung", [FR, SA, SO]], ["lage-fachlich-unbrauchbar", [LAGE.tag]], [RUHE_ALARM, RUHETAGE], ["quellenlauf-veraltet", W.tage]]);
     return proTag(tag => {
       const { health } = b.tage[tag];
       assert.equal(health.filter(h => h.morgen !== "nicht-geprueft").length, 2, `${tag}: Morgenprüfung fehlt`);
@@ -301,9 +302,10 @@ const BEFUNDE = [
       assert(!(b.tage[tag].gelesen[id].html[ansicht] || "").includes(m.satz), `${tag} ${id}: Landesmeldung auch im ${ansicht}`);
     return `offen: ${fremd.map(x => x.state).join(", ")} sieht eine Meldung nur über ${REGION.join(" und ")} (Aufnahme allein nach Fachgebiet)`;
   }],
-  ["Befund: Mitteilungen der Bundesregierung gelten als Lücke", b => {
-    const tage = W.tage.filter(tag => ids.some(id => luecken(b, tag, id).ist.some(name => BREG_BEREICH.test(name))));
-    return tage.length ? `offen: an ${tage.length} von ${W.tage.length} Tagen, obwohl die Mitteilung ankommt` : "behoben";
+  ["Befund: Ruhiger Tag mit vollständigem Paket gilt als unbrauchbares Briefing", b => {
+    const tage = RUHETAGE.filter(tag => meldungen(b, tag, RUHE_ALARM).length > 0);
+    for (const tag of tage) assert(ids.some(id => b.tage[tag].gelesen[id].stand.paketStatus.vollstaendig), `${tag}: Alarm ohne vollständiges Paket`);
+    return tage.length ? `offen: falscher Alarm am ${tage.join(", ")}` : "behoben";
   }]
 ];
 

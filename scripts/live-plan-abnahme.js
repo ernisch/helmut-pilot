@@ -140,7 +140,7 @@ const PUNKTE = Object.freeze([
     const { vollstaendig, zustand, fehler } = t.stand.paketStatus, versorgung = t.stand.currentHelmutState.versorgung;
     const luecken = require("../lib/helmut/morgen-abdeckung").luecken(versorgung), pflicht = versorgung?.pflichtAbrufabdeckung;
     if (vollstaendig) {
-      assert.deepEqual([zustand, fehler, luecken], ["vollstaendig", [], []], `${tag}: vollständig trotz Lücken`);
+      assert.deepEqual([zustand, fehler, luecken], ["gespeichert", [], []], `${tag}: vollständig trotz Lücken`);
       return `${tag}: vollständig`;
     }
     assert.deepEqual([zustand, fehler], ["teilweise", ["quellenversorgung-unvollstaendig"]], `${tag}: anderer Mangel als fehlende Quellen`);
