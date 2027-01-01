@@ -273,7 +273,7 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
       // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
       // Eine Tagesordnung nennt nur Drucksachen, die es an dem Tag schon gibt.
       const tops = tag => ["pilot-dreitage", "pilot-paketerholung", "pilot-siebentage", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen",
-        "pilottage", "wiederanlauf"].includes(process.argv[2]) && !pilotAusschuss
+        "pilottage", "wiederanlauf", "live-plan"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.filter(nr => !(wiederanlauf && !monatstag && pilotAusschuss) || nr - 9900 <= Number(tag.slice(-2))).flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
@@ -683,8 +683,8 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   optionalerStoertag = null, pilottag = false, pilotfolge = false, pilotMorgen = false, pilotMorgenAusfall = false,
   pilotMorgenTeilfeed = false,
   abnahme = null, azure = null, dipFixtureTage = null,
-  teilmorgenFeeds = [], rendezvous = null } = {}) {
-  const fixtures = antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
+  teilmorgenFeeds = [], rendezvous = null, eigeneAntworten = null } = {}) {
+  const fixtures = eigeneAntworten || antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, pilottag, pilotfolge, pilotMorgen,
     pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure, dipFixtureTage, teilmorgenFeeds });
   const weg = "/openai/v1/responses";
   const eingang = azure ? randomBytes(32).toString("hex") : null;
@@ -779,5 +779,5 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
   return { ...fixtures, stoppe };
 }
 
-module.exports = { mandat, mandat15Dez, katalog, transport, dipProbe, monatsquellen, monatsfeed, AZURE,
+module.exports = { mandat, mandat15Dez, katalog, transport, dipProbe, dokumente, termine, pdf, item, rss, kiModi, monatsquellen, monatsfeed, AZURE,
   pilotmeldung, pilotPflichtfeeds, PILOT_AUSFALL_15_DEZ };

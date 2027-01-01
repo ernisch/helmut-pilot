@@ -4,7 +4,9 @@ const assert = require("node:assert/strict");
 const { isDeepStrictEqual } = require("node:util");
 const { createHash, randomUUID } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
-const { chmodSync, existsSync, renameSync, writeFileSync } = require("node:fs");
+const { chmodSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
 const { once } = require("node:events");
 const http = require("node:http");
 const { performance } = require("node:perf_hooks");
@@ -12,7 +14,11 @@ const { Worker } = require("node:worker_threads");
 const schutz = require("./lokaler-netzschutz");
 // Der Prüfstand prüft Abruf, Warteschlange und Ausgabe mit erfundenen Antworten, nicht die Nutzungsrechte.
 // Vor dem ersten Katalogzugriff, sonst wären die gesperrten Wege schon pausiert.
-require("./fixtures/quellenrechte-offen")({ simuliertesNetz: true });
+// Nur `live-plan` bildet den heutigen Abrufplan ab und lässt die Rechteliste unverändert aktiv.
+const livePlan = process.argv[2] === "live-plan" && require("./fixtures/live-plan");
+if (!livePlan) require("./fixtures/quellenrechte-offen")({ simuliertesNetz: true });
+// GDELT behält geladene Dateien im Temp-Ordner. Ein eigener Ordner je Lauf verhindert, dass ein früherer Lauf antwortet.
+else process.env.TMPDIR = mkdtempSync(join(tmpdir(), "helmut-live-plan-"));
 const stoerungen = require("./lokal-umgebung/stoerungen");
 const { erstelleBericht, formatiereBericht, formatiereSiebentage } = require("./quellen-pruefstand-bericht");
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
@@ -39,7 +45,7 @@ const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketer
 const PILOT_PFLICHTWEGE = 41;
 const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
-const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag || pilotMorgen || zweiMandate;
+const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag || pilotMorgen || zweiMandate || Boolean(livePlan);
 const abnahmeAbgeschlossen = pilottag ? "Tagesabnahme abgeschlossen" : "Morgenabnahme abgeschlossen";
 const ki503 = process.env.HELMUT_LOKAL_KI_ERWARTUNG;
 const monat = process.argv[2] === "monat-mit-altbestand";
@@ -47,9 +53,9 @@ const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
 const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
 // Läufe mit eigenem Katalog bekommen die erlaubten Wege ihrer Pflichtbereiche. Die übrigen bringen sie selbst mit.
-const mitPflichtwegen = (saubererMorgen || (wiederanlauf && !monat)) && !dreitage && !pilotMorgen15 && !zweiMandateTeilmorgen;
+const mitPflichtwegen = (saubererMorgen || (wiederanlauf && !monat)) && !livePlan && !dreitage && !pilotMorgen15 && !zweiMandateTeilmorgen;
 const { PFLICHTBEREICHE, PFLICHTWEGE, pflichtabrufe } = require("./fixtures/pflichtabrufe");
-const szenarioTage = dreitage ? dreitage.tage : monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
+const szenarioTage = livePlan ? [...livePlan.tage] : dreitage ? dreitage.tage : monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
   : pilotMorgen ? [pilotMorgen15 ? "2026-12-15" : "2026-12-11"] : (pilotfolge || zweiMandate) ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
 const kiModi = require("./lokal-umgebung/ki-modi");
 const azure = kiModi.azureVermittlung();
@@ -202,7 +208,8 @@ function setzeVertrag(fixture) {
       dailyLimitUsd: lokalesBuchLimit, totalLimitUsd: azure ? lokalesBuchLimit : betriebstag ? 60 : 30, route
     }),
     AZURE_OPENAI_ENDPOINT: fixture.AZURE, AZURE_OPENAI_KEY: randomUUID(), AZURE_OPENAI_DEPLOYMENT: route.model,
-    DIP_API_KEY: randomUUID(), CRON_SECRET: randomUUID()
+    DIP_API_KEY: randomUUID(), CRON_SECRET: randomUUID(),
+    ...(livePlan ? livePlan.UMGEBUNG : {})
   });
   konfiguration.flags = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     key.startsWith("HELMUT_") && /(ARBEITSFENSTER|SCALABLE_PIPELINE|CRAWL_EXECUTOR|EXEC_LOCATION|SOURCE_TELEMETRY|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|ANBIETER_STEUERUNG|ANBIETER_GOOGLE_MINUTE|KLASSEN_GRENZEN|JOB_DISPATCH_MODE|SOURCE_MODE|V3_STORE|V3_MATCHING|BRIEFING_FRISCHE|VERSTEHEN_CAS|TESTKOHORTE_QUELLEN)$/.test(key)));
@@ -717,18 +724,21 @@ async function main(schreibeZwischenstand) {
         "Eine isolierte Poolverbindung, Reservierung bei Timeout abgewiesen, nach Freigabe einzeln bestätigt", "simulation");
       await db.stoppe();
     }
-    db = await starteQuellenDatenbank({ monatslauf: monat, synthetischeBundesmedien: Boolean(paketerholung) });
+    db = await starteQuellenDatenbank({ monatslauf: monat, synthetischeBundesmedien: Boolean(paketerholung),
+      spaetereMigrationen: livePlan ? livePlan.migrationen().zurueckgehalten : [] });
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
     const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
-    const eingabe = abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen, pilotMorgen15, mitPflichtwegen);
-    const mandat = abnahme?.mandat || (pilotMorgen15 ? fixture.mandat15Dez : fixture.mandat);
+    const eingabe = livePlan ? livePlan.katalogVorDerSperre() : abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen, pilotMorgen15, mitPflichtwegen);
+    const mandat = livePlan ? livePlan.mandat : abnahme?.mandat || (pilotMorgen15 ? fixture.mandat15Dez : fixture.mandat);
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
       pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure,
-      dipFixtureTage: zweiMandate || (!dreitage && !monat && szenarioTage.length > 1 && !kapazitaetsprobe) ? szenarioTage : null,
+      eigeneAntworten: livePlan ? livePlan.antworten(uhr) : null,
+      dipFixtureTage: zweiMandate || (!livePlan && !dreitage && !monat && szenarioTage.length > 1 && !kapazitaetsprobe) ? szenarioTage : null,
       teilmorgenFeeds: [...(eingabe.teilmorgenFeeds || []), ...(eingabe.morgenBelegPfade || []).map(pfad => pfad.url)] });
-    setzeVertrag(fixture);
+    setzeVertrag(livePlan ? { AZURE: fixture.AZURE, mandat } : fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
+    if (!livePlan) {
     const transportVorher = transport.zaehler.get(szenarioTage[0] + "|sonstige") || 0;
     const probe = await require("../lib/helmut/crawler").crawlAllSources([
       { id: "mess-feed", url, rssUrl: url, crawlMethod: "rss", active: true }
@@ -742,6 +752,7 @@ async function main(schreibeZwischenstand) {
     vergleich = { vorher: { arbeitsschluessel, bedarf: 1, httpAnfragen: 2 },
       nachher: { arbeitsschluessel, bedarf: 1, httpAnfragen } };
     note("Identische leere RSS-Antwort", "geprueft", "7b1f55b0 → Arbeitsstand: 2 → 1 Abrufe, 1 → 0 falsche Fundstücke");
+    }
     konfiguration.fixtureHash = createHash("sha256").update(JSON.stringify({
       katalog: eingabe, mandat, ...(saubererMorgen ? { saubererMorgen } : {}),
       ...(siebentage ? { tage: siebentage.tage, drosselung: siebentage.drosselung,
@@ -750,6 +761,7 @@ async function main(schreibeZwischenstand) {
       ...(stoertag ? { stoertag } : {}), ...(optionalerStoertag ? { optionalerStoertag } : {}), ...(pilottag ? { pilottag, pilotfolge } : {})
     })).digest("hex");
     const { catalog: katalog } = await db.seed({ profile: mandat, catalog: eingabe, legacySources: abnahme?.legacySources });
+    if (livePlan) for (const name of livePlan.migrationen().angewendet) db.migriere(name);
     if (pilotMorgen15) await sichereVorabendbelege(db, eingabe.morgenBelegPfade, szenarioTage[0]);
     assert.deepEqual((await db.storage.listFullProfiles()).map(p => p.id), [mandat.id]);
     const profil = await db.storage.getProfile(mandat.id);
@@ -798,13 +810,19 @@ async function main(schreibeZwischenstand) {
         if (pfad.startsWith(wurzel) && !pfad.includes("node_modules") && (/^(lib|worker\.js|server\.js|api)/.test(rel))) { delete require.cache[pfad]; n++; }
       }
       // Der Neuaufbau lädt auch die echte Rechteliste neu. Ohne diese Zeile fiel der Plan danach von 194 auf 24 Aufträge.
-      require("./fixtures/quellenrechte-offen")({ simuliertesNetz: true });
+      if (!livePlan) require("./fixtures/quellenrechte-offen")({ simuliertesNetz: true });
       installiereLeerlaufAdapter();
       ({ quellenlauf } = require("../worker"));
       return n;
     }
     app = await startApp();
     assert.equal((await app.cron(ausgaben[0].path, false)).status, 403);
+
+    if (livePlan) {
+      await require("./live-plan-abnahme")({ db, app, uhr, transport, quellenlauf, ausgaben, profil, note, pruefungen, schreibeZwischenstand,
+        tage, workerTermine, tagesbeginn, tagesende, leseKundenausgabe, leseKundenstart, abnahmeAbgeschlossen });
+      return;
+    }
 
     if (zweiMandate) {
       await pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgaben, profil, schreibeZwischenstand });
@@ -1376,6 +1394,7 @@ async function main(schreibeZwischenstand) {
     await db?.stoppe();
     if (produktpipeline) produktpipeline.arbeite = originalArbeite;
     uhr.stoppe();
+    if (livePlan) rmSync(process.env.TMPDIR, { recursive: true, force: true });
   }
 }
 
@@ -1422,7 +1441,8 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    siebentage ? "## HELMUT lokaler Siebentagesnachweis" : paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
+    livePlan ? "## HELMUT zwei Betriebstage mit dem heutigen Abrufplan"
+      : siebentage ? "## HELMUT lokaler Siebentagesnachweis" : paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
       : zweiMandateTeilmorgen ? "## HELMUT Zwei-Mandats-Morgennachweis mit Teilversorgung"
       : zweiMandate ? "## HELMUT Zwei-Mandats-Morgennachweis"
       : wiederanlauf ? "## HELMUT Wiederanlauf nach Quellenstörung" : "## HELMUT Morgen ohne simulierte Störungen", "",
