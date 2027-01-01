@@ -243,8 +243,8 @@ async function main() {
         ueberweisung: require("../lib/helmut/dip-bezug").ueberweisungstext([{ ausschuss: "Ausschuss für Arbeit und Soziales", federfuehrung: true, datum: "2026-09-10" }]) };
       const row = require("../lib/helmut/dedup").toRawDocumentRow(require("../lib/helmut/scheduler").dipDocToRawItem(doc));
       psql(`insert into public.knowledge_objects values ('ko-ueberwiesen');
-        insert into public.raw_documents(id,title,url,canonical_url,published_at,summary,source_name,source_type,source_id,retrieved_at,raw)
-        values (${[row.id, row.title, row.url, row.canonical_url, "2026-07-01T00:00:00Z", row.summary, row.source_name, row.source_type].map(sqlString).join(",")},
+        insert into public.raw_documents(id,title,url,canonical_url,published_at,summary,source_name,source_type,document_type,source_id,retrieved_at,raw)
+        values (${[row.id, row.title, row.url, row.canonical_url, "2026-07-01T00:00:00Z", row.summary, row.source_name, row.source_type, row.document_type].map(sqlString).join(",")},
           'dip','2026-09-11T05:00:00Z',${sqlString(JSON.stringify(row.raw))}::jsonb);
         insert into public.ko_document_links(knowledge_object_id,raw_document_id) values ('ko-ueberwiesen',${sqlString(row.id)});`);
       const docs = (await meta(["ko-ueberwiesen"])).map(r => r.raw_documents);
@@ -300,7 +300,7 @@ async function main() {
       console.log("BEREINIGUNG eigene synthetische Datenbank entfernt und nachgelesen");
     }
   }
-  console.log("REST_ERGEBNIS: erfolgreich, 15/15 Gruppen und Bereinigung bestaetigt");
+  console.log("REST_ERGEBNIS: erfolgreich, 16/16 Gruppen und Bereinigung bestaetigt");
 }
 
 main().catch(error => {
