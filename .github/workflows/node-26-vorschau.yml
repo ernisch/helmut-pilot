@@ -93,6 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: node-vorschau-${{ matrix.node }}
+          overwrite: true # Wiederholung ersetzt das alte Ergebnis
           path: |
             ${{ runner.temp }}/suiten.txt
             ${{ runner.temp }}/node-${{ matrix.node }}.json
