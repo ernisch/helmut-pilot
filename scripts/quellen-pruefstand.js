@@ -1063,7 +1063,7 @@ async function main(schreibeZwischenstand) {
             and first_due_at < to_timestamp(${tagesende(tag) / 1000})
           and payload ? 'artikelFehler') d`));
         const belege = paketerholung.pruefeTag(tagesbericht, tag === szenarioTage[0], fixture.dipProbe(tag, true).original,
-          { lageTeilstand: siebentage?.unbelegterAbsatz?.tag === tag });
+          { lageTeilstand: siebentage?.unbelegterAbsatz?.tag === tag, mitUeberweisung: !siebentage });
         belege.keinePausiertenLeitmedien = dreitage.keinePausiertenLeitmedien(tagesbericht.quellen);
         belege.synthetischesLeitmediumQuittiert = dreitage.synthetischesLeitmediumQuittiert(tagesbericht.quellen);
         if (siebentage) Object.assign(belege, await siebentage.pruefeTag({ db, app, profil, transport, vortag,

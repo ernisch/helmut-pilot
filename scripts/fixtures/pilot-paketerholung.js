@@ -85,7 +85,7 @@ function sichereAnsichten(html, zeitMs) {
 ${teile.map(([name, text]) => `<section><h2>${name}</h2>${text}</section>`).join("\n")}</main></html>`, { flag: "wx", mode: 0o600 });
 }
 
-function pruefeTag(bericht, ersterTag, original, { lageTeilstand = false } = {}) {
+function pruefeTag(bericht, ersterTag, original, { lageTeilstand = false, mitUeberweisung = true } = {}) {
   const alle = bericht.kundenausgaben.map(a => a.kundenstart);
   const [vormittag, nachmittag] = alle;
   const plenum = bericht.quellen.find(q => q.quelle === "bt-termine-plenum");
@@ -133,9 +133,10 @@ function pruefeTag(bericht, ersterTag, original, { lageTeilstand = false } = {})
     gerenderteKundenansichten: alle.length === 4 && alle.every(a => a.lage.absaetze === 2 && a.lage.sichtbareVorgaenge
       && a.radar.sichtbaresAusschussoriginal && a.buero.quellengebunden && a.buero.sichtbareThemen === a.buero.themen
       && a.buero.sichtbarerLeerzustand === (a.buero.themen === 0)),
-    ...(vormittag?.lage.ueberweisung ? {
-      ueberwieseneVorlageInDerLage: alle.every(({ lage: { ueberweisung: u } }) => u.zeile && u.detail && u.dokumentdatum),
-      ueberweisungssatzInDerLage: alle.every(({ lage: { ueberweisung: u } }) => u.grundInZeile && u.grundImDetail)
+    // Fehlt die Beobachtung, ist das ein Fehlschlag und kein übersprungener Prüfpunkt.
+    ...(mitUeberweisung ? {
+      ueberwieseneVorlageInDerLage: alle.length > 0 && alle.every(({ lage: { ueberweisung: u } }) => Boolean(u?.zeile && u.detail && u.dokumentdatum)),
+      ueberweisungssatzInDerLage: alle.length > 0 && alle.every(({ lage: { ueberweisung: u } }) => Boolean(u?.grundInZeile && u.grundImDetail))
     } : {}),
     identischerPaketbeleg: bericht.kundenausgaben.every(a => a.paketHash === a.kundenstart?.paketHash),
     keineNeueEingangsstörung: bericht.eingangsfehler.length === 0,
