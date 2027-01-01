@@ -9989,7 +9989,8 @@ function channelFallbackStatement(decision, channel) {
 }
 
 function shortenStatement(value) {
-  return String(value).split(".").filter(Boolean).slice(0, 2).map((part) => `${part.trim()}.`).join(" ");
+  // Nur ein Punkt mit folgendem Leerraum beendet einen Satz, nicht „1.000“ oder „am 1. Januar“.
+  return String(value).split(/(?<!\b\d{1,2})\.(?=\s|$)/).filter(Boolean).slice(0, 2).map((part) => `${part.trim()}.`).join(" ");
 }
 
 function priorityLabelForDecision(item) {
