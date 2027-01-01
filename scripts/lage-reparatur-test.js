@@ -53,7 +53,7 @@ const copy = structuredClone;
   storage.getSourcesForVorgang = async () => [
     { title: "Bundestag beraet den Haushalt", url: "https://example.org/haushalt" },
     { title: "Bundestag diskutiert den Haushalt", url: "https://example.org/haushalt-beratung" }
-  ].map(q => ({ ...q, source_name: "Testquelle", published_at: before.generated_at }));
+  ].map(q => ({ ...q, summary: q.title + ". Die Beratung betrifft die Ausgaben des kommenden Jahres und die Planung der einzelnen Ministerien.", source_name: "Testquelle", published_at: before.generated_at }));
   storage.listAktuelleLageQuellen = require("./fixtures/lage-quellenmetadaten")(() => storage.listKnowledgeObjects(),
     vg => storage.getSourcesForVorgang(vg));
   storage.getRenderedBriefingV3 = async () => copy(row);

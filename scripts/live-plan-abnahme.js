@@ -107,6 +107,12 @@ const PUNKTE = Object.freeze([
     assert(gleich(t.start.lageBriefing.paragraphs, t.stand.lageBriefing.paragraphs), `${tag}: App zeigt eine andere Lage als gespeichert`);
     return `${tag}: ${t.stand.lageBriefing.paragraphs.length} Absätze`;
   })],
+  ["Bewertungsbogen: Inhalt, Aktualität, Bezug, nächster Schritt, Umfang", b => jeTag(b, (t, tag) => {
+    const antworten = require("./lib/bewertungsbogen").bewerte({ stand: t.stand, profil: P.mandat, tag, fachwoerter: ["Tarif", "Mindestlohn"] });
+    const nein = Object.entries(antworten).filter(([, gruende]) => gruende.length).map(([nr, gruende]) => `Frage ${nr}: ${gruende.join("; ")}`);
+    assert.deepEqual(nein, [], `${tag}: ${nein.join(" | ")}`);
+    return `${tag}: Fragen ${Object.keys(antworten).join(", ")} mit Ja`;
+  })],
   ["Zweiter Morgen ohne unnötige Wiederholung", b => {
     const verstehen = b.modellarbeit.filter(m => m.art === "verstehen");
     assert.equal(new Set(verstehen.map(m => m.url)).size, verstehen.length, "Derselbe Artikel wurde zweimal ausgewertet");

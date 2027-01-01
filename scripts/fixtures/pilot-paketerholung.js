@@ -4,25 +4,10 @@ const { isDeepStrictEqual } = require("node:util");
 const { writeFileSync } = require("node:fs");
 const tagesbetrieb = require("../../lib/helmut/quellen-tagesbetrieb");
 
-const informationsbereiche = Object.freeze([
-  "Parlamentsmeldungen (Bund Basis)",
-  "Mitteilungen der Bundesregierung (Bund Basis)",
-  "Bundespolitische Berichterstattung (Bund Basis)",
-  "Parlamentarische Vorgänge und Drucksachen (Bund Basis)",
-  "Plenartagesordnungen (Bund Basis)",
-  "Sitzungskalender (Bund Basis)",
-  "Zuständige Ausschüsse (Ausschuss für Wirtschaft und Energie)",
-  "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
-  "Ausschusstagesordnungen (Ausschuss für Wirtschaft und Energie)",
-  "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)",
-  "Zuständige Ausschüsse (Arbeit und Soziales)",
-  "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
-  "Fachberichterstattung (Arbeit und Soziales)",
-  "Ausschusstagesordnungen (Arbeit und Soziales)",
-  "Zuständige Ausschüsse (Ausschuss für Digitales und Staatsmodernisierung)",
-  "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)",
-  "Ausschusstagesordnungen (Ausschuss für Digitales und Staatsmodernisierung)"
-]);
+// Eigenständige Erwartung, nicht aus dem Produkt berechnet. Der synthetische Verlag in diesem Katalog ist erlaubt,
+// deshalb ist hier auch die bundespolitische Berichterstattung wieder Pflicht.
+const informationsbereiche = Object.freeze([...require("./pflichtabrufe").PFLICHTBEREICHE,
+  "Bundespolitische Berichterstattung (Bund Basis)"]);
 
 // Synthetische Vorlage vom September. Der Bundestag überweist sie am 10.12. an einen Ausschuss des
 // Mandats, DIP nennt das ab dem 11.12. Ihr Dokumentdatum bleibt alt, an beiden Tagen steht sie in DIP.
