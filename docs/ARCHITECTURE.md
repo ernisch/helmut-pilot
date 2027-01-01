@@ -313,7 +313,7 @@ einen Zustand ab (gesund · eingeschränkt · ausgefallen · inaktiv · unbekann
 
 - `HELMUT_AUTH_MODE=accounts` schaltet den Kontomodus (`lib/helmut/auth.js`,
   `lib/helmut/accounts.js`). Identität wird **ausschließlich serverseitig** aus dem
-  Session-Cookie `helmut_session` aufgelöst; `pickPoliticianId` validiert gegen die
+  Session-Cookie `helmut_session` aufgelöst; `waehleMandat` validiert gegen die
   Session — eine `user_id` aus dem Request wird nie übernommen.
 - Lokaler OP-03-Prüfstand (12.12.2026): GoTrue bestätigt Identität und Sitzung.
   PostgREST erhält das Sitzungstoken. Die aktiven Mandatsmitgliedschaften und

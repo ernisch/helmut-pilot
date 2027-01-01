@@ -26,6 +26,8 @@ function response(status, payload) {
 globalThis.fetch = async (url, options = {}) => {
   const u = new URL(url);
   assert.equal(u.hostname, "example.invalid");
+  // Ohne Reste einer Löschung: Die Kennung ist frei.
+  if (["/rest/v1/helmut_jobs", "/rest/v1/raw_documents"].includes(u.pathname)) return response(200, []);
   assert.equal(u.pathname, "/rest/v1/helmut_store");
   const method = options.method || "GET";
   calls.push({ method, url: u, options });
@@ -206,7 +208,7 @@ async function check(name, run) {
       const clock = Date.now;
       globalThis.fetch = async (...args) => {
         const result = await transport(...args);
-        Date.now = () => clock() + 31000;
+        if (/helmut_store/.test(args[0])) Date.now = () => clock() + 31000;
         return result;
       };
       try {

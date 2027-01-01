@@ -260,6 +260,8 @@ async function kundenweg({ db, post, basis, adminPasswort }) {
 
   schritt = "Auskunft";
   r = await A.g.get(`/api/privacy/export?politicianId=${B.id}`);
+  pruefe("Auskunft mit fremder Angabe wird abgelehnt", r.status === 400 && !marken(r.text, "A") && !marken(r.text, "B"));
+  r = await A.g.get("/api/privacy/export");
   const unlesbar = Object.entries(r.data?.v3Tabellen?.tabellen || {}).filter(([, zeilen]) => !Array.isArray(zeilen)).map(([name]) => name);
   pruefe("Alle Tabellen gelesen, Auskunft vollständig", r.data?.vollstaendig === true && !unlesbar.length, unlesbar.join());
   pruefe("Eigene Rückmeldungen enthalten, Name des Büros nicht", r.data?.feedback?.length === 2 && !/Rita Referat|buero@example/.test(JSON.stringify(r.data.feedback)));
@@ -289,12 +291,19 @@ async function kundenweg({ db, post, basis, adminPasswort }) {
   const cReste = fundorte(db, spurC);
   pruefe("Ohne beides: Konto und Inhalte weg, Reste im Quellenmotor werden nicht als Erfolg gemeldet", r.data?.ok === false
     && r.data.loeschstatus === "reste-im-quellenmotor" && cReste.join() === "helmut_jobs:1,raw_documents:1", `${r.text.slice(0, 200)} ${cReste}`);
+  r = await admin.post("/api/admin/users", { email: "clara2@example.com", name: "Clara Clausen", role: "abgeordneter" });
+  pruefe("Neues Konto gleichen Namens übernimmt die Reste nicht", r.status === 200 && r.data.politicianId === "clara-clausen-2", r.text.slice(0, 200));
+  await admin.del(`/api/admin/users/${r.data.id}`);
+  r = await admin.post("/api/admin/users", { email: "clara2@example.com", name: "Clara Clausen", role: "abgeordneter", politicianId: "clara-clausen" });
+  pruefe("Auch ausdrücklich genannt werden Reste nicht übernommen", r.status === 409 && /Löschung zuerst/.test(r.data?.error), r.text.slice(0, 200));
   migration("20261212144000_mandatsjobs_loeschvollzug.sql");
   await ladeSchema();
   process.env.HELMUT_MANDATSLOESCHUNG_V1 = "true";
   r = await admin.post("/api/privacy/delete?politicianId=clara-clausen", { confirm: "DELETE" });
   pruefe("Nach Migration und Schalter: Wiederholung entfernt auch die Reste", r.data?.ok === true && r.data.loeschstatus === "vollzogen"
     && !fundorte(db, spurC).length, `${r.text.slice(0, 200)} ${fundorte(db, spurC)}`);
+  r = await admin.post("/api/admin/users", { email: "clara3@example.com", name: "Clara Clausen", role: "abgeordneter", politicianId: "clara-clausen" });
+  pruefe("Kennung eines gelöschten Mandats: klare Absage statt Störung", r.status === 409 && /gelöschten Mandat/.test(r.data?.error), r.text.slice(0, 200));
 
   schritt = "Mandat löschen";
   const cookie = A.g.cookie;
@@ -307,6 +316,9 @@ async function kundenweg({ db, post, basis, adminPasswort }) {
   r = await B.g.post(`/api/privacy/delete?politicianId=${A.id}`, { confirm: "nein", politicianId: A.id });
   pruefe("Ohne Bestätigung keine Löschung", r.status === 400);
   r = await A.g.post(`/api/privacy/delete?politicianId=${B.id}`, { confirm: "DELETE", politicianId: B.id });
+  pruefe("Löschung mit fremder Angabe löscht nichts, auch nicht das eigene Mandat", r.status === 400
+    && marken((await A.g.get("/api/tasks")).text, "A") > 0 && marken((await B.g.get("/api/tasks")).text, "B") > 0, r.text.slice(0, 200));
+  r = await A.g.post(`/api/privacy/delete?politicianId=${A.id}`, { confirm: "DELETE", politicianId: B.id });
   pruefe("Löschung vollzogen, nur für das eigene Mandat", r.data?.ok === true && r.data.politicianId === A.id, r.text.slice(0, 300));
   // Die geteilten Vorgänge der Vorlage sind Nachrichten, keine Mandatsdaten, und bleiben nach Vertrag erhalten.
   const reste = fundorte(db, `GEHEIM-A|${A.id}|${A.name}|${A.email}`).filter(o => !/^(raw_documents|knowledge_objects):/.test(o));
