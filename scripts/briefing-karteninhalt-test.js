@@ -173,6 +173,16 @@ test("Ohne DIP-Felder steht vor jeder Behauptung, wer spricht", () => {
   assert.equal(lies("Antrag", SATZ, ""), `In der Drucksache heißt es: ${SATZ}`, "Dokumentart unbekannt");
 });
 
+test("„Chance“ und „Risiko“ aus Modellfeldern stehen nie an der Karte", () => {
+  for (const art of ["chance", "risk"]) {
+    const k = ko("chance"), stand = S.briefingsAusgabe(C.toBriefingContractV3({ profile: { id: "synthetik-karten", parliamentType: "Bundestag", focusTopics: ["Pflege"] }, now, originalbelege: true,
+      decisions: [{ knowledge_object_id: k.id, vorgang_id: k.vorgang_id, decision: "Sofort reagieren", score: 70, priority_type: art, [art]: "Modelltext ohne Beleg" }],
+      kosById: { [k.id]: k }, sourcesByVorgang: { [k.vorgang_id]: [meldung("chance", "Kabinett beschließt Beispielgesetz", TEXT)] } }), now);
+    assert.deepEqual([stand.items[0].priorityType, stand.personalizedRecommendations[0].priorityType, stand.homeSections.opportunities, stand.decisionMetrics.chances], ["action", "action", [], 0]);
+    assert(!bewerte({ stand, profil: {}, tag: "2027-01-12" })[7].some(g => /Chance/u.test(g)));
+  }
+});
+
 test("Gleiche Überschrift heißt nicht gleicher Vorgang", () => {
   const q = id => ({ name: id, title: "Unterrichtung", url: id.startsWith("http") ? id : `https://www.bundesregierung.de/breg-de/aktuelles/${id}-1234567`, publishedAt: "2027-01-11T09:00:00Z" });
   const karte = (id, adresse, summary = "") => ({ id, vorgangId: `vg-${id}`, title: "Unterrichtung", displayTitle: "Unterrichtung", summary, decision: "Beobachten", sources: [q(adresse)] });

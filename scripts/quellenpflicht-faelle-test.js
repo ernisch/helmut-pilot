@@ -177,7 +177,7 @@ console.log("— Fall 1+2+5: Radar-Leerzustaende —");
     !html.includes("Karte-ohne-URL") && !html.includes("Karte-mit-Startseite")
     && !html.includes("Karte-mit-http") && !html.includes("Artikel-ohne-URL"));
   check("Radar: stattdessen der ehrliche Gesamt-Leerzustand",
-    html.includes("Sobald neue Quellen zu dir") || /radar2-empty/.test(html));
+    html.includes("In diesem Radar gibt es keine neuen Hinweise."));
   check("Radar: keine nolink-Karten als Ersatz", !html.includes("--nolink"));
 
   // Nur EIN Bereich betroffen -> Bereichs-Leerzustand, andere Bereiche normal.
@@ -189,8 +189,8 @@ console.log("— Fall 1+2+5: Radar-Leerzustaende —");
   check("Radar: Bereich 'Über Sie' ohne oeffnbare Items spricht nur über diesen Radar",
     html2.includes("Über Sie") && html2.includes("In diesem Radar gibt es keine Artikel über Sie.")
       && !html2.includes("keine Artikel über Sie gefunden"));
-  check("Radar: Bereich 'Neue Dynamiken' ohne oeffnbare Items zeigt seinen ehrlichen Leerhinweis",
-    html2.includes("In diesem Radar gibt es keine Dynamikhinweise."));
+  check("Radar: Bereiche ohne oeffnbare Items entfallen ganz",
+    !html2.includes("Beobachtete Entwicklungen") && !html2.includes("Ihr Umfeld"));
 }
 
 console.log("— Fall 4: fehlende Veroeffentlichungsdaten bleiben leer —");

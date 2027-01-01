@@ -47,7 +47,8 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   wiederholbar und bricht ab, wenn unter derselben Kennung oder Domain schon etwas anderes steht. Der Rückweg löscht nur die eigenen
   Zeilen mit genau den eigenen Werten.
 - **Offen:** Zustimmung für Meldungen und Texte von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
-  (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
+  (Seite am 30.12. nicht erreichbar).
+- **Anzeige fremder Überschriften:** vom Betreiber am 01.01.2027 freigegeben. Gezeigt werden nur Überschrift, Medium, Datum und Link.
 
 ## Nachtrag 31.12.2026: freie Quellen, Originale gelesen am 31.12.2026
 
@@ -164,6 +165,9 @@ genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der 
   [Presseseite](https://www.statistik-berlin-brandenburg.de/presse/) und einzelne Pressemitteilungen. Berichte, Datenbanken und Downloads
   bleiben gesperrt. Ein Feed wurde nicht gefunden. Die Presseseite nennt Datum, Art und Überschrift der sechs neuesten Einträge;
   die Sitemap wurde nicht abgerufen.
+- **Artikelseiten nicht täglich neu laden (EU-Vertretung und Statistik, 01.01.2027):** Eine Meldung wird täglich gelesen, solange sie höchstens drei Tage alt ist,
+  und noch einmal am siebten Tag. Dazwischen und danach gilt der gespeicherte Auszug mit seiner geprüften Herkunft. Ändern sich Überschrift oder
+  Datum in der Liste, wird die Seite sofort neu geladen. Eine reine Textkorrektur nach dem siebten Tag fällt nicht mehr auf.
 - **Zuordnung der Statistik:** Der Weg hängt nur an `regional-berlin` und `regional-brandenburg`. Abgerufen wird er, wenn eines dieser Pakete
   aktiv ist und ein passendes Mandat besteht. Danach liegt die Meldung wie jede andere im gemeinsamen Bestand. Ein Mandat aus einem anderen
   Land kann sie über ein gemeinsames Fachthema sehen; diesen Teil der Auswahl ändert der Stand nicht.
@@ -221,9 +225,15 @@ Code: `lib/helmut/quellen-bundesregierung-govdata.js`. In Production gibt es den
   Ausnahme: Nennt der Feed später eine andere Überschrift, ist der Text der Datei überholt. Dann bleibt die neuere Überschrift stehen, bis die Datei nachzieht.
 - **Korrekturen:** Ändert die Datei Text, Überschrift oder Datum einer Mitteilung, ersetzt die neue Fassung die gespeicherte. Auszug, Auswertung und
   Lizenzbeleg gehören damit immer zusammen.
-- **Pflichtbereich „Mitteilungen der Bundesregierung“ bleibt offen:** Er hängt am RSS-Feed, und dessen Artikel gelten ohne Text als nicht gelesen.
-  Trüge die Datei diesen Bereich, gälte er schon mit einer ausgewerteten Pressemitteilung als versorgt, auch wenn alle Kabinettsthemen ungelesen sind.
-  Von den 45 neuesten Mitteilungen stammen viele vom Kulturstaatsminister oder betreffen Gespräche des Kanzlers. Deshalb bleibt die Klasse `amtliche_daten`.
+- **Pflichtbereich „Mitteilungen der Bundesregierung“ (geändert am 01.01.2027 mit Abbau F):** Er besteht aus zwei Teilen und ist nur mit beiden
+  gedeckt (`TEILE` in `morgen-abdeckung.js`). Die Datei trägt „Texte der Pressemitteilungen“, der RSS-Feed „übrige Meldungen, nur Überschriften“.
+  Ein Abruf ohne neue Meldung zählt als bestätigt. Fällt ein Weg aus, ist er pausiert oder fehlt er im Plan, bleibt genau sein Teil als Lücke offen,
+  und Health Watch warnt am Morgen. Ungelesene Überschriften allein halten nichts offen, denn Helmut darf diese Artikel nie lesen. Hängt ein Artikel
+  der Datei, bleibt ihr Teil offen.
+  **Grenze:** Kabinettsthemen und Erklärseiten stehen allein im RSS-Feed und bleiben ungelesene Überschriften. Die Verwaltung nennt das in der Liste
+  „Nur Überschriften erlaubt“. Von den 45 neuesten Mitteilungen der Datei stammen viele vom Kulturstaatsminister oder betreffen Gespräche des Kanzlers.
+- **Leere Datei:** Die Datei ist ein Archiv seit Mai 2025 und nie leer. Kommt sie ohne einen Eintrag (`<items></items>`), gilt der Abruf als gescheitert
+  (`govdata-datei-leer`). Früher zählte er als ruhiger Tag.
 - **Aktualität:** Die neueste Mitteilung war vom 28.12.2026. Ob die Datei nachhängt oder seitdem keine erschien, ist mit einem Abruf nicht zu unterscheiden.
   Pausen von mehr als vier Tagen gab es seit Mai 2025 neunzehnmal. Einen Zeitstempel für die Erstellung nennt die Datei nicht.
 - **Menge:** je Abruf die 12 neuesten, im Mittel rund eine Mitteilung am Tag (640 seit dem 07.05.2025). Überschriften über 300 Zeichen fallen weg (3 von 640).
@@ -240,6 +250,9 @@ von Anbietern ohne dokumentierte Textfreigabe. Es entscheidet mit derselben Rech
 
 - **Was bleibt:** Zeile, Überschrift, Datum, Link, Quelle, Fundstellen, Verknüpfungen, Kennungen und Hashes. Ein Text bleibt, sobald die Adresse oder
   eine Fundstelle frei ist. Lizenzen mit Vermerk gelten auf ihrem eigenen Weg. Termine und Tagesordnungen sind Tatsachen und bleiben.
+  Freie Daten bleiben auch dann, wenn der Eintrag auf eine andere Seite oder in anderer Schreibweise verweist (`freieDaten`: DIP, GovData,
+  Abstimmungslisten, öffentliche Aufträge, PARDOK-Schnittstelle, die beiden Einzeldokumente von RKI und BIBB). Das gilt über die Quellenkennung, auch bei
+  ausgeschalteten Quellen, aber nicht für den Artikeltext der verlinkten Seite. Aus dem Katalog entfernt wurde keine Quelle mit freien Daten.
   Beiträge in offenen Aufträgen und Beiträge ohne Adresse werden übersprungen und gezählt.
 - **Sechs Bereiche, je ein eigener Lauf.** Reihenfolge: `vorgaenge` (zählt nur und braucht die Auszüge noch), dann `briefings`, `zwischenspeicher`,
   `fassungen`, `artikelkontext`, `dokumente`.
@@ -256,9 +269,12 @@ von Anbietern ohne dokumentierte Textfreigabe. Es entscheidet mit derselben Rech
   Schreibvorgang über das vorhandene Compare-and-Set. Hat ein Abruf inzwischen geschrieben, gewinnt dieser (Exit 4). Nicht während eines Quellenlaufs starten.
 - **`vorgaenge`:** zählt Vorgänge, deren Text einen Auszug wörtlich enthält, und wie viele davon die Anzeige noch zeigt (`inAnzeige`). Leeren ist hier bewusst
   nicht gebaut: Ein Vorgang ohne Text gilt überall als unverstanden.
-- **Probelauf ist der Standard:** `node scripts/textauszuege-leeren.js --bereich=dokumente`. Ausgabe nur Zahlen.
+- **Probelauf ist der Standard:** `node scripts/textauszuege-leeren.js --bereich=dokumente`. Ausgabe nur Zahlen. Für `dokumente`, `fassungen` und
+  `zwischenspeicher` zusätzlich `aufschluesselung`: Anzahl je Quellenkennung und Rechnername, höchstens 60 Zeilen, der Rest als Summe. Vor dem Schreiben durchsehen.
 - **Schreiben nur mit Freigabe des Betreibers:** `HELMUT_TEXTAUSZUEGE_LEEREN=on node scripts/textauszuege-leeren.js --bereich=dokumente --schreiben --max=200`.
   Höchstens 1.000 je Lauf, in Blöcken von 25, bedingt auf den gelesenen Stand, mit Gegenprobe je Block. Exit 4 heißt: Grenze oder Konflikt, erneut starten.
+  Die Bedingung umfasst alle gelesenen Felder samt Prüfsummen. Direkt vor jedem Block werden die Fundstellen noch einmal gelesen: Ist inzwischen ein freier Weg
+  dazugekommen, bleibt der Text. Mit einer leeren, gekürzten oder unwirksamen Rechteliste beginnt kein Lauf (`textauszuege-rechteliste-unplausibel`).
 - **Aufruf am Server** (Umgebung der App, dort noch nicht erprobt). Das Werkzeug kommt mit dem App-Release nach `/opt/helmut/app/scripts`; im
   Worker-Image liegt es nicht. Einmaliger Lauf als `deploy`, ohne neue dauerhafte Einheit. systemd liest die Umgebungsdatei, kein Schlüssel wird ausgegeben:
 

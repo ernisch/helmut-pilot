@@ -42,6 +42,7 @@ function monatsquellen() {
   return ids.map(id => require("../../lib/helmut/sources").v1Sources.find(q => q.id === id));
 }
 
+const EIGENES_FORMAT = new Set(["rp-amt-eu-vertretung-rss", "rp-amt-bgbl-1-rss"]);
 function pilotPflichtfeeds() {
   const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
   const { v1Sources } = require("../../lib/helmut/sources");
@@ -50,6 +51,9 @@ function pilotPflichtfeeds() {
   const legacy = new Map(v1Sources.map(q => [q.id, q]));
   const feeds = modell.retrievalPaths.flatMap(pfad => {
     if (amtlicheMorgenPrioritaet(toCrawlerSource(pfad)) !== 50) return [];
+    // Diese zwei Leser lehnen einen leeren Standardfeed zu Recht ab und tragen keinen Pflichtbereich. Geprüft werden sie in
+    // quellen-amtlich-test.js. Die Datei der Bundesregierung trägt einen und läuft mit eigener Antwort mit (`govdataDatei`).
+    if (EIGENES_FORMAT.has(pfad.id)) return [];
     const quelle = toCrawlerSource(pfad, legacy);
     return [{ pfad, abrufwege: abrufwege(quelle), startseite: quelle.url }];
   });
@@ -58,7 +62,7 @@ function pilotPflichtfeeds() {
 }
 
 const TEILMORGEN_PFADE = new Set([
-  "rp-bundestag", "rp-bundesregierung", "rp-tagesschau-politik", "rp-bmas",
+  "rp-bundestag", "rp-bundesregierung", "rp-bundesregierung-presse-govdata-rss", "rp-tagesschau-politik", "rp-bmas",
   "rp-bt-fach-wirtschaft-energie-rss", "rp-fach-dlf-wirtschaft-rss",
   "rp-bt-fach-arbeit-soziales-rss", "rp-bt-fach-digitales-staatsmodernisierung-rss", "rp-fach-irights-rss",
   "rp-bt-fach-gesundheit-rss", "rp-fach-aerztezeitung-rss", "rp-fach-g-ba-rss"
@@ -82,7 +86,7 @@ const MORGEN_15_DEZ_PAKETWEGE = [
 
 const mandat15Dez = Object.freeze({ ...mandat, constituency: null, state: "Berlin", listenmandat: true });
 
-function katalog(monat = false, pilotMorgen = false, teilmorgen = false, morgen15Dez = false) {
+function katalog(monat = false, pilotMorgen = false, teilmorgen = false, morgen15Dez = false, pflichtwege = false) {
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const { resolveProfilePackages } = require("../../lib/helmut/quellenarchitektur/profile-packages");
   const pakete = resolveProfilePackages(morgen15Dez ? mandat15Dez : mandat);
@@ -164,14 +168,15 @@ function katalog(monat = false, pilotMorgen = false, teilmorgen = false, morgen1
       morgenBelegPfade.push(pfad);
     }
   }
-  if (teilmorgen) {
+  if (teilmorgen || pflichtwege) {
     const { v1Sources } = require("../../lib/helmut/sources");
     const { toCrawlerSource } = require("../../lib/helmut/quellenarchitektur/source-mode");
     const { abrufwege } = require("../../lib/helmut/source-demand");
     const legacy = new Map(v1Sources.map(q => [q.id, q]));
     const modell = require("../../lib/helmut/quellenarchitektur").buildFullModel();
-    const pfade = modell.retrievalPaths.filter(p => TEILMORGEN_PFADE.has(p.id));
-    require("node:assert/strict").equal(pfade.length, TEILMORGEN_PFADE.size);
+    const gewaehlt = teilmorgen ? TEILMORGEN_PFADE : new Set(require("./pflichtabrufe").PFLICHTWEGE);
+    const pfade = modell.retrievalPaths.filter(p => gewaehlt.has(p.id));
+    require("node:assert/strict").equal(pfade.length, gewaehlt.size);
     for (const pfad of pfade) {
       const { id: herausgeberId, name: herausgeberName, canonical_domain, publisher_type, evidence_role }
         = modell.publishers.find(v => v.id === pfad.publisher_id);
@@ -179,6 +184,8 @@ function katalog(monat = false, pilotMorgen = false, teilmorgen = false, morgen1
         canonical_domain, publisher_type, evidence_role });
       const { id, legacy_source_id, publisher_id, url, method, parser, name, represents_type, priority, max_items } = pfad;
       // Nur der Fixture-Transport liefert Antworten für diese Prüfkatalogwege.
+      // Der Pilotmorgen führt den Regierungsfeed bereits mit eigenem Inhalt.
+      if (retrievalPaths.some(p => p.id === id)) continue;
       retrievalPaths.push({ id, legacy_source_id, publisher_id, url, method, parser, name, represents_type,
         priority, max_items, status: "healthy", activation_mode: "auto" });
       const quelle = toCrawlerSource(pfad, legacy);
@@ -197,7 +204,7 @@ function katalog(monat = false, pilotMorgen = false, teilmorgen = false, morgen1
     is_base: pakete.required.includes(keyFuerId.get(id) || id.slice(4))
   }));
   return { publishers, retrievalPaths, packages, packagePaths,
-    ...(teilmorgen ? { teilmorgenFeeds } : {}), ...(morgen15Dez ? { morgenBelegPfade } : {}) };
+    ...(teilmorgen || pflichtwege ? { teilmorgenFeeds } : {}), ...(morgen15Dez ? { morgenBelegPfade } : {}) };
 }
 
 const leer = "<rss><channel></channel></rss>";
@@ -205,6 +212,11 @@ const item = (url, titel, publikation, herausgeber = VERLAG) => `<item><title>${
   `<description>Synthetischer Bericht zu einer öffentlichen parlamentarischen Beratung.</description>` +
   `<link>${url.replaceAll("&", "&amp;")}</link><pubDate>${publikation}</pubDate>` +
   `<source url="${herausgeber}">Synthetischer Herausgeber</source></item>`;
+// Die offene Datei der Bundesregierung in ihrem eigenen Format. Sie ist nie leer: Hier steht nur eine alte Mitteilung, also keine neue.
+const GOVDATA = require("../../lib/helmut/quellen-bundesregierung-govdata");
+const govdataDatei = `<?xml version="1.0" encoding="UTF-8"?><items><item><title>Synthetische Mitteilung aus dem Archiv</title>
+  <link>/breg-de/aktuelles/synthetische-archivmitteilung-2300001</link><pubDate>Wed, 07 May 2025 09:00:00 GMT</pubDate>
+  <text><![CDATA[Die Bundesregierung veröffentlicht eine erfundene Mitteilung für den lokalen Prüfstand.]]></text></item></items>`;
 const rss = items => `<rss version="2.0"><channel>${items.join("")}</channel></rss>`;
 
 function pdf(zeilen) {
@@ -264,15 +276,17 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
           : [pilotAusschuss && i === 0 ? drucksachennummer(dipProbe(null, false)) : 9001 + i];
       // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
       // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
-      const tops = ["pilot-dreitage", "pilot-paketerholung", "pilot-siebentage", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen", "live-plan"].includes(process.argv[2]) && !pilotAusschuss
+      // Eine Tagesordnung nennt nur Drucksachen, die es an dem Tag schon gibt.
+      const tops = tag => ["pilot-dreitage", "pilot-paketerholung", "pilot-siebentage", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen",
+        "pilottage", "wiederanlauf", "live-plan"].includes(process.argv[2]) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
-        : drucksachen.flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
+        : drucksachen.filter(nr => !(wiederanlauf && !monatstag && pilotAusschuss) || nr - 9900 <= Number(tag.slice(-2))).flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
       seiten.set(url, tag => ({ type: "application/pdf", body:
         nummer === 1 && i === 1 && tag === "2026-11-19" ? "%PDF-fehlerhaft" :
           pdf(["Berlin, den " + listenTag, "Tagesordnung " + sitzung,
             ...(revision ? [revision, "Die Tagesordnung wird um folgende Tagesordnungspunkte ergänzt."] : []),
-            ...tops,
+            ...tops(tag),
             ...(tag === "2026-11-20" && i === 0 ? ["Geaenderte Fassung"] : [])])
       }));
       const sitzungstag = wiederanlauf ? termin : "Dienstag, dem 24.11.2026";
@@ -468,6 +482,7 @@ function antworten(uhr, { saubererMorgen, stoertag, monat, optionalerStoertag, p
     if (pilotMorgenTeilfeed && tag === "2026-12-15" && methode === "GET" && url.href === pressemitteilungen)
       return { type: "application/rss+xml", body: rss([item(`${BT}/presse/pressemitteilungen/arbeitsmarkt-1000420`,
         "Bundestag informiert über die Beratung zur Arbeitsmarktpolitik", "Mon, 30 Nov 2026 09:00:00 GMT", BT)]) };
+    if (url.href === GOVDATA.URL_XML && methode === "GET") return { type: "application/xml", body: govdataDatei };
     if (teilmorgenAdressen.has(kanonischeUrl(url.href)) && methode === "GET") {
       return { type: "application/rss+xml", body: leer };
     }

@@ -151,6 +151,7 @@ const DENYLIST = new Set([
   "auth-quellen-kern-datenbank-test.js", // aktueller kleiner PostgreSQL-/PostgREST-Pflichtschritt
   "brandenburg-wp8-migration-datenbank-test.js", // reiner isolierter PostgreSQL-SQL-Vertrag der WP8-Leser-Migrationen (Erstinstallation/Upgrade/Rueckweg); GoTrue nicht erforderlich
   "anbietersteuerung-datenbank-test.js", // eigener Pflichtschritt, fehlendes PostgreSQL gilt nicht als PASS
+  "kundenweg-datenbank-test.js", // Kundenweg gegen echte lokale PostgreSQL und App-Server: PORT=5470 scripts/kundenweg-lokal.sh
   "mandatsjobs-loeschvollzug-datenbank-test.js", // eigener Pflichtschritt gegen isolierte PostgreSQL
   "jobqueue-wiedervorlage-belegt-datenbank-test.js", // eigener Pflichtschritt: beleggebundene Wiedervorlage, isolierte PostgreSQL
   "smoke-test.js", // zielt per Default auf die Production-URL
@@ -255,6 +256,7 @@ const STANDARD = new Set([
   "streaming-canonical-hash-test.js",        // gleiche Hashwerte auch jenseits der V8-Stringgrenze
   "synthetik-500-provider-routen-test.js",  // gebundenes Quelleninventar aller erkannten Anbieterpfade
   "supabase-response-timeout-test.js",      // Antwort-Timeout der DB-Engstelle
+  "supabase-http2-abbruch-test.js",         // verlorene Antwort unter HTTP/1.1 und HTTP/2 (Node 26)
   "supabase-request-limit-test.js",         // echte Requestfrist <=20s, nur verkuerzbare Aufruffrist
   "bb-quellen-cutover-operator-test.js",     // enger Landesquellen-Cutover und geschuetzter Rueckweg
   "bb-quellen-cutover-baseline-test.js",     // Berlin erhalten, Zustandsdrift und unbekannte Writes sperren

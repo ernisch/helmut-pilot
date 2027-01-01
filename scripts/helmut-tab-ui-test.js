@@ -469,6 +469,18 @@ check("Lage Detail behauptet kein „Neu“ ohne belegten Zeitpunkt; ein belegte
   check("Lage Detail: bekannter und fehlender Beratungsstand werden offen benannt",
     blatt([stand("Überwiesen")])[0].includes("Beratungsstand: Überwiesen. Spätere Änderungen sind nicht bestätigt.")
     && blatt([])[0].includes("Spätere Änderungen") === false);
+
+  // Briefing 01.01.2027: Vorbehalte und Profilblock standen mehrfach auf einer Seite.
+  const hauptvorgang = { id: "vg-dip", vorgangId: "vg-dip", title: "Testvorgang", sourceName: "DIP Bundestag", sourceUrl: url, sourceCount: 1,
+    dipBeratungsstaende: [stand("unbekannt")] };
+  api.setBriefing({ currentHelmutState: { status: "fresh", primaryItem: hauptvorgang, items: [hauptvorgang] } });
+  const seite = api.render(), wieOft = text => seite.split(text).length - 1;
+  check("Briefing: allgemeine DIP-Vorbehalte stehen einmal am Seitenende, der eigene Stand einmal am Vorgang",
+    wieOft("Spätere Änderungen sind nicht bestätigt.") === 1 && wieOft("data-dip-seitenhinweis") === 1
+    && wieOft("Beratungsstand laut DIP: unbekannt. Verlauf unvollständig.") === 1 && wieOft("DIP-Vorgang 342265") === 1);
+  check("Briefing: das Mandatsprofil steht genau einmal", wieOft("ui-mandate-context") === 1);
+  api.setBriefing({ currentHelmutState: { status: "fresh", primaryItem: { ...hauptvorgang, dipBeratungsstaende: undefined }, items: [] } });
+  check("Briefing ohne DIP-Angaben trägt keinen DIP-Hinweis", !api.render().includes("data-dip-seitenhinweis"));
 }
 
 const profilbezug = require("../lib/helmut/lage-profilbezug");
