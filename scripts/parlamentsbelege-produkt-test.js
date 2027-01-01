@@ -741,6 +741,68 @@ async function main(){
       A.deepEqual(await karten("2026-11-28T08:00:00Z", fremd), []);
       A.deepEqual(await karten("2026-12-02T12:00:00Z", profile), []);
     });
+    // Eine Absage zählt nur aus der amtlichen Liste. Freier Text im Original lässt den Termin stehen.
+    const sitzungsradar = async ({ zusatz = "", zeile = "", kopf = "", fuss = "", jetzt = "2026-11-10T08:00:00Z", beginn = "11. November", meldungen = [] } = {}) => {
+      const M = require("../lib/helmut/radar-veroeffentlichungen"), zeit = new Date(jetzt);
+      const html = `<tr><td>6. November 2026</td><td>${zeile}</td><td><a href="${pd().url}">59. Sitzung am Mittwoch, den ${beginn} 2026, 10:30 Uhr – nicht öffentlich${zusatz}</a></td></tr>`;
+      const inhalt = text.replace("11. November", beginn).split("\nVoten angefordert")[0]
+        .replace("\nTagesordnungspunkt 1", () => `${kopf && "\n" + kopf}\nTagesordnungspunkt 1`) + (fuss && "\n" + fuss);
+      const [link] = E.dokumentLinks(q, html);
+      stored = [row(E.baueStand(q, [E.tagesordnung(q, link, Buffer.from(inhalt), [inhalt])], zeit.toISOString(), "a".repeat(64)))];
+      const kontext = await T.leseKontext(profile, { ...deps(), now: () => +zeit });
+      const radar = M.ergaenze({ currentRadarState: { status: "stale", lastUpdated: null }, lageBriefing: { parlamentsKontext: kontext } },
+        meldungen, zeit, profile).currentRadarState;
+      return { sitzung: kontext.belege[0].sitzungen[0], karten: radar.anzeige?.environment.committees || [] };
+    };
+    await test("Eine abgesagte Sitzung erscheint nicht als Termin, wenn die amtliche Liste die Absage nennt", async () => {
+      A.equal((await sitzungsradar()).karten.length, 1);
+      for (const fall of [{ zusatz: " – abgesagt" }, { zusatz: " (entfällt)" }, { zusatz: " - aufgehoben PDF | 91 KB | Tagesordnung" },
+        { zusatz: ", abgesagt." }, { zeile: "Entfällt" }, { zeile: "abgesagt" }]) {
+        const { sitzung, karten } = await sitzungsradar(fall);
+        A.deepEqual(karten, [], JSON.stringify(fall));
+        A.equal(sitzung.stand, "ungeklaert"); A.equal(sitzung.beginn, null);
+      }
+    });
+    await test("Ein entfallender Tagesordnungspunkt oder eine andere abgesagte Sitzung entfernt den Termin nicht", async () => {
+      for (const fall of [{ zusatz: " – TOP 3 entfällt" }, { zusatz: " (Tagesordnungspunkt 2 abgesetzt, entfällt)" },
+        { kopf: "TOP 3 entfällt." }, { kopf: "In der Sitzung entfällt Tagesordnungspunkt 3." }, { fuss: "Tagesordnungspunkt 2\nentfällt" },
+        { kopf: "Der öffentliche Teil der Sitzung entfällt." }, { zeile: "Die 58. Sitzung wurde abgesagt." }, { kopf: "Die Sitzung am 4. November 2026 entfällt." },
+        { kopf: "Die Sitzung findet statt. Die Anhörung wurde abgesagt." }, { kopf: "Die Sitzung wird nicht abgesagt." }, { kopf: "Die Sitzung entfällt,\nfalls keine Vorlagen eingehen." },
+        { zusatz: " (Ersatz für die entfallene 58. Sitzung)" }, { zusatz: " – nicht öffentlich, eine Anmeldung entfällt" }, { kopf: "Eine Anmeldung\nentfällt" },
+        { kopf: "Die Sitzung wurde auf den 11. November 2026 verschoben." },
+        // Gegenproben der Abnahme vom 01.01.2027, im Titel eines Tagesordnungspunkts und an fester Stelle im Kopf.
+        ...["Absage der Sitzung des Rates der EU und Folgen", "„Die Sitzung des Beirats wurde abgesagt“", "Die Sitzung des Beirats wurde abgesagt.", "Die Sitzung des Ausschusses für Gesundheit entfällt.",
+          "Die Sitzung ist nicht öffentlich, eine Anmeldung entfällt."].flatMap(satz => [{ kopf: satz }, { fuss: satz }]),
+        { fuss: "Die Sitzung entfällt." },
+        // Zweite Abnahme: Teilabsagen und umbrochene Zeilen. Freier Text im Kopf zählt deshalb nie, auch keine ganze Absage.
+        { kopf: "Der öffentliche Teil der\nSitzung entfällt." }, { kopf: "Die gemeinsame\nSitzung entfällt." }, { kopf: "Die Sitzung entfällt." }, { kopf: "– ABGESAGT –" },
+        { zusatz: " – Anhörung: entfällt" }, { zusatz: " – öffentlicher Teil: abgesagt" }, { zusatz: " – gemeinsame Sitzung entfällt" }, { zusatz: " – nicht abgesagt" },
+        { zeile: "Anhörung entfällt" }, { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" }]) {
+        const { sitzung, karten } = await sitzungsradar(fall);
+        A.equal(karten.length, 1, JSON.stringify(fall));
+        A.equal(sitzung.stand, "geplant");
+      }
+    });
+    await test("Kurz vor Beginn bleibt die Sitzung vor neueren Fachoriginalen, weit vorher steht sie dahinter", async () => {
+      const meldungen = Array.from({ length: 4 }, (_, i) => ({ segment: "committees", sourceUrl: `https://example.invalid/fachoriginal-${i}`,
+        publishedAt: "2026-11-10T07:00:00.000Z" }));
+      const istSitzung = k => k.beobachtungsBeleg?.art === "geplanter-ausschusstermin";
+      for (const jetzt of ["2026-11-10T08:00:00Z", "2026-11-25T10:00:00Z"]) {
+        const beginn = jetzt < "2026-11-20" ? "11. November" : "2. Dezember";
+        const { karten } = await sitzungsradar({ jetzt, beginn, meldungen });
+        A.equal(karten.length, 3); A.deepEqual(karten.map(istSitzung), [true, false, false], jetzt);
+      }
+      const fern = { jetzt: "2026-11-20T08:00:00Z", beginn: "2. Dezember" };
+      A.equal((await sitzungsradar({ ...fern, meldungen })).karten.some(istSitzung), false);
+      // Auch bei drei nahen Sitzungen bleibt ein Platz für das neueste Fachoriginal. Ohne Fachoriginal erscheinen alle drei.
+      const M = require("../lib/helmut/radar-veroeffentlichungen"), jetzt = new Date("2026-11-10T08:00:00Z");
+      const nahe = [11, 12, 16].map(tag => ({ segment: "committees", sourceUrl: `https://www.bundestag.de/resource/blob/${tag}/to.pdf`, publishedAt: "2026-10-20",
+        beobachtungsBeleg: { art: "geplanter-ausschusstermin", beginn: `2026-11-${tag}T09:30:00.000Z` } }));
+      const radar = liste => M.ergaenze({ currentRadarState: { status: "stale", lastUpdated: null } }, liste, jetzt).currentRadarState.anzeige.environment.committees;
+      A.deepEqual(radar([...nahe, ...meldungen]), [nahe[0], nahe[1], meldungen[0]]); A.deepEqual(radar(nahe), nahe);
+      const alt = [{ ...meldungen[0], publishedAt: "2026-11-01T07:00:00.000Z" }];
+      A.deepEqual((await sitzungsradar({ ...fern, meldungen: alt })).karten.map(istSitzung), [false, true]);
+    });
     await test("Falscher Namespace, geaenderter Hash, Zukunft und Zeitkonflikt werden unbekannt",async()=>{
       for(const change of [r=>r.id="fremd",r=>r.data.documents[0].meetings[0].day="2026-11-12",r=>{
         const s=E.baueStand(q,[pd()],"2026-11-18T12:00:00.000Z","a".repeat(64));Object.assign(r,row(s));}]){
