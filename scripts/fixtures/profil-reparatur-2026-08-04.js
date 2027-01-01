@@ -37,11 +37,12 @@ const BESTAND_IST = Object.freeze([
     profileActive: true
   }),
   Object.freeze({
-    id: "pilotmandat", fullName: "Pilot Mandat", party: "Die Linke", faction: "Die Linke",
-    parliamentType: "Bundestag", politicalLevel: "Bund", state: "Niedersachsen",
-    constituency: "Salzgitter-Wolfenbüttel", committees: ["Arbeit und Soziales"],
-    focusTopics: ["Arbeit", "Soziales", "Bürgergeld", "Mindestlohn", "Pflege", "Rente"],
-    topicPriorities: { Arbeit: 5, Soziales: 5 },
+    // Seit 01.01.2027 erfundene Beispielwerte statt des echten Bestands.
+    id: "pilotmandat", fullName: "Pilot Mandat", party: "SPD", faction: "SPD",
+    parliamentType: "Bundestag", politicalLevel: "Bund", state: "Hessen",
+    constituency: "Musterstadt-Beispielhausen", committees: ["Verkehrsausschuss"],
+    focusTopics: ["Verkehr", "Bahn", "Straßenbau", "Radverkehr", "Luftfahrt", "Logistik"],
+    topicPriorities: { Verkehr: 5, Bahn: 5 },
     profileActive: true
   }),
   Object.freeze({
@@ -138,9 +139,9 @@ const REPARATUREN = Object.freeze([
       Object.freeze({
         feld: "deputyCommittees",
         ist: [],
-        vorschlag: ["Ausschuss für Wirtschaft und Energie", "Ausschuss für Digitales und Staatsmodernisierung"],
-        grund: "Qualitaetsergaenzung (empfohlen, kein Blocker): stellvertretende Mitgliedschaften verbessern Zustaendigkeitsbelege. Getrennt vom ordentlichen Sitz (Arbeit und Soziales) gefuehrt.",
-        quelle: "dielinkebt.de (Fraktionsprofil); bundestag.de (amtliches Profil)",
+        vorschlag: ["Ausschuss für Tourismus", "Ausschuss für Landwirtschaft, Ernährung und Heimat"],
+        grund: "Qualitaetsergaenzung (empfohlen, kein Blocker): stellvertretende Mitgliedschaften verbessern Zustaendigkeitsbelege. Getrennt vom ordentlichen Sitz (Verkehr) gefuehrt.",
+        quelle: "erfundener Beispielwert seit 01.01.2027",
         status: "belegt", abrufdatum: "2026-08-04 (Korrektur 2. Durchgang: kanonische Namen)"
       })
     ])

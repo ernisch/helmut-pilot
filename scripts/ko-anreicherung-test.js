@@ -65,25 +65,25 @@ check("Arbeit-Profil trifft Arbeit-KO thematisch", feats(profArbeit, "ko-a1") >=
 check("Keine Fehl-Zuordnung: Finanz-Profil trifft Gesundheits-KO NICHT thematisch", feats(profFinanz, "ko-g1") === 0);
 
 // ── 4) Konflikt Modell-Tags vs. belegtes Politikfeld (Pilotmandat-Fall) ──
-const LINKES_GESUNDHEIT = {
+const ANTRAG_GESUNDHEIT = {
   id: "ko-health", vorgang_id: "vg-health", status: "neu", understanding_status: "complete",
-  headline: "Antrag der Fraktion Die Linke zur bedarfsgerechten Versorgung bei Endometriose und Adenomyose",
-  was_ist_passiert: "Die Fraktion Die Linke fordert eine bedarfsgerechte Versorgung bei Endometriose und Adenomyose.",
-  parteien: ["Fraktion Die Linke"], mentioned_parties: [],
+  headline: "Antrag der Fraktion der SPD zur bedarfsgerechten Versorgung bei Endometriose und Adenomyose",
+  was_ist_passiert: "Die Fraktion der SPD fordert eine bedarfsgerechte Versorgung bei Endometriose und Adenomyose.",
+  parteien: ["Fraktion der SPD"], mentioned_parties: [],
   ausschuesse: ["Ausschuss für Gesundheit"], mentioned_committees: [],
   tags: ["Endometriose", "Versorgung", "Register"], policy_field: [],
   zeitdruck: "niedrig", confidence_score: 85, source_document_count: 1,
   decision_level: "bund", affected_geographies: [], mentioned_locations: []
 };
-const profilPilot = { id: "pilotmandat", partei: "Die Linke", fraktion: "Die Linke",
+const profilPilot = { id: "pilotmandat", partei: "SPD", fraktion: "SPD",
   committees: ["Arbeit und Soziales"], focusTopics: ["Arbeit", "Soziales", "Gesundheit", "Rente", "Pflege"],
   topicPriorities: { Arbeit: 5, Soziales: 5, Gesundheit: 3, Rente: 5, Pflege: 4 } };
-const matchPilot = m.matchProfileToKnowledgeObjects(profilPilot, [LINKES_GESUNDHEIT], { limit: 10 })[0];
+const matchPilot = m.matchProfileToKnowledgeObjects(profilPilot, [ANTRAG_GESUNDHEIT], { limit: 10 })[0];
 const featsPilot = matchPilot?.matched_features || [];
 check("Modell-Tags verdecken das belegte Politikfeld nicht (Partei + Gesundheit)",
   featsPilot.some((f) => f.type === "partei") && featsPilot.some((f) => f.type === "thema" && f.value === "Gesundheit"),
   JSON.stringify(featsPilot));
-const dPilot = require("../lib/helmut/decisions").decideForUser(profilPilot, [LINKES_GESUNDHEIT], { userId: "pilotmandat" })[0];
+const dPilot = require("../lib/helmut/decisions").decideForUser(profilPilot, [ANTRAG_GESUNDHEIT], { userId: "pilotmandat" })[0];
 check("Gesundheitsartikel erreicht mindestens Beobachten", dPilot && dPilot.score >= 40 && dPilot.decision === "Beobachten",
   dPilot ? `${dPilot.score}/${dPilot.decision}` : "keine Entscheidung");
 // Keine Doppelgewichtung, wenn der eigene Ausschuss bereits trifft.

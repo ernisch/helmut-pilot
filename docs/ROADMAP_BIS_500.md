@@ -327,7 +327,7 @@ Die bisherige4/500-Auswahl ist kein Nachweis realistischer Personalisierung und
 kein Grund, nur auf neue Nachrichten zu warten. Erst Profil-/Ebenenluecken
 abgrenzen und korrigieren, dann die frische Versorgung unter Punkt3 nachweisen.
 Bereits bestandene eng begrenzte Bereichspruefungen nicht pauschal wiederholen.
-[500 Feldbelege](betrieb/500-profilfeldbelege-20260927.md) sind lokal zusammengestellt
+500 Feldbelege (am 01.01.2027 entfernt) sind lokal zusammengestellt
 und hashgeprueft. Keine personenbezogenen Pflichtplaetze in der Auswahl.
 Die zuvor offenen Parteifelder sind aktuell amtlich geschlossen (498 belegt, 2 amtlich
 parteilos). Fuer genau vier dokumentierte Einzelfaelle hat der Betreiber am 29.09.2026
@@ -372,40 +372,40 @@ Landesmodul und kein produktiver Versorgungsnachweis**.
 Gremienrollen und vier BB-Listenmandate sind korrigiert. Der falsche Widerspruch
 SSW/fraktionslos ist mit PR661 ausgerollt und nachkontrolliert; Partei bleibt erhalten, AfD-Sperre unveraendert.
 Zwei bislang offene Berliner Mandatsarten sind ueber die amtliche
-[Berliner Mandatsartenquittung](betrieb/berlin-mandatsarten-20260927.json) belegt
+Berliner Mandatsartenquittung (am 01.01.2027 entfernt) belegt
 (Johannes Martin Bezirksliste Marzahn-Hellersdorf, Benedikt Lux Landesliste;
 Handbuch-PDF vom8.10.2025, Seite204 linke Spalte, woertliche Transkription, kein
 automatischer PDF-Parser); der damals offene Fall Claudia Engelmann ist inzwischen
 gleichgruppig durch Steffen Zillich mit direkt belegter Landesliste ersetzt.
 Die 54 urspruenglich fachlich offenen Profile tragen ueber die gepruefte
-[Rollenquittung](betrieb/profilrollen-54-20260927.json) 48 belegte Amtsrollen
+Rollenquittung (am 01.01.2027 entfernt) 48 belegte Amtsrollen
 in `profil.funktionen` (dedupliziert angehaengt, 6 offen); das ist keine fachliche
-Achse. Ueber die gepruefte [Ressortquittung](betrieb/ressortachsen-19-20260927.json)
+Achse. Ueber die gepruefte Ressortquittung (am 01.01.2027 entfernt)
 sind 19 dieser Achsen mit amtlich abgeleiteten Ressortthemen geschlossen
 (9 Bund/4 Berlin/6 Brandenburg) und ueber die gepruefte
-[Aufgabenquittung](betrieb/aufgabenachsen-6-20260927.json) 6 weitere mit
+Aufgabenquittung (am 01.01.2027 entfernt) 6 weitere mit
 personengebundenen Aufgabenbereichen (Beauftragtenaufgaben + explizite
 BMAS-Abteilungen) und ueber die gepruefte
-[beratende Achsenquittung](betrieb/beratende-achsen-2-20260927.json) 2 weitere
+beratende Achsenquittung (am 01.01.2027 entfernt) 2 weitere
 mit amtlich belegten beratenden Ausschussrollen (Knodel Landwirtschaft/
 Ernaehrung/Heimat, Seidler Haushalt; bestehende beratende Funktion erhalten,
 keine ordentliche/stellvertretende Mitgliedschaft) und ueber die gepruefte
-[Zusatzaufgabenquittung](betrieb/zusaetzliche-aufgaben-3-20260927.json) 3 weitere
+Zusatzaufgabenquittung (am 01.01.2027 entfernt) 3 weitere
 mit amtlich belegten Fachzustaendigkeiten (Breher Tierschutz mit neuer
 Funktionsrolle und erhaltener PSts-Rolle, Krichbaum Europa aus der aktuellen
 AA-Seitenkopf-H1, Kippels BMG-Abteilungen1/4/5/6 mit12 Kurzthemen aus dem
 manuell visuell abgenommenen PDF-Fachurteil, kein externer PDF-Parser) und ueber
-die gepruefte [BMWSB-Aufgabenquittung](betrieb/bmwsb-aufgaben-2-20260927.json)
+die gepruefte BMWSB-Aufgabenquittung (am 01.01.2027 entfernt)
 2 weitere mit den persoenlich zugewiesenen BMWSB-Unterbereichen (Sören Bartol
 Z I 3/W II/S I/B I/B II, Sabine Poschmann Z II/W I/S II/S III; kanonische
 v10-Adresse des amtlichen Organigramms, kein externer PDF-Parser, keine
 Hochstufung auf ganze Abteilungen) und ueber die gesonderte gepruefte
-[Amthor-Einzelfallquittung](betrieb/amthor-aktuelles-amt-1-20260927.json) den
+Amthor-Einzelfallquittung (am 01.01.2027 entfernt) den
 einzeln offenen Rollenfall Philipp Amthor (aktuelle Kanzleramtsrolle seit29.Juli2026
 aus geschlossenem bpa-richtext-Lebenslauf, ein Thema Bund-Laender-Beziehungen aus
 genau einem echten li der Personalien-h2; der historische 54er-Eintrag bleibt offen,
 keine Rolllockerung) und ueber die eng gepruefte
-[Wahlausschuss-Aufgabenquittung](betrieb/wahlausschuss-drei-aufgaben-20260927.json)
+Wahlausschuss-Aufgabenquittung (am 01.01.2027 entfernt)
 3 weitere sonstige Gremien-Aufgabenachsen (Haßelmann/Hoffmann/Miersch: die aktuelle
 Wahlausschuss-Mitgliedschaft eigenstaendig aus genau EINEM ProfilePage.mainEntity in
 genau EINER echten Role mit exaktem roleName/startDate ohne endDate, das enge Thema
@@ -414,37 +414,37 @@ Gremienaufgabenabsatz mit 21. Wahlperiode; das sonstige Gremium und die bestehen
 Funktionen unveraendert, kein regulaerer Ausschuss, keine Umdeklarierung,
 Haßelmann/Miersch bleiben in der 54er Quittung offen); die54er
 Rollenquittung bleibt deckungsgleich. Das war der Zwischenstand nach PR670:481/19.
-Danach schlossen die eng belegten [Jarzombek-Abteilungen](betrieb/jarzombek-bmds-abteilungen-1-20260927.json),
-[Klöckners Bundestagsverwaltungsaufgabe](betrieb/kloeckner-praesidentinnen-aufgaben-1-20260927.json),
-[Brandenburger Ausschussstellvertretungen](betrieb/brandenburg-stellvertretungen-76-20260927.json)
+Danach schlossen die eng belegten Jarzombek-Abteilungen (am 01.01.2027 entfernt),
+Klöckners Bundestagsverwaltungsaufgabe (am 01.01.2027 entfernt),
+Brandenburger Ausschussstellvertretungen (am 01.01.2027 entfernt)
 (nur Skopec als neue Fachachse) und die lokal geprüfte
-[Rohde-Bundeshaushaltsaufgabe](betrieb/rohde-bundeshaushalt-1-20260927.json)
+Rohde-Bundeshaushaltsaufgabe (am 01.01.2027 entfernt)
 je eine weitere Achse. Danach schliesst die eng gepruefte
-[Merz-Einzelfallquittung](betrieb/merz-richtlinien-1-20260928.json) den zuvor offenen
+Merz-Einzelfallquittung (am 01.01.2027 entfernt) den zuvor offenen
 Bundestags-Fachachsenfall Friedrich Merz ueber die amtlich belegte Bundeskanzler-Aufgabe
 Richtlinien-Kompetenz (keine neue Rolle; Person und Amt nur aus dem sichtbaren eigenen
 Artikelkopf, Thema nur aus dem geschlossenen H2-Abschnitt des eigenen innersten
 div.bpa-richtext). Danach schliesst die eng gepruefte
-[Woidke-Einzelfallquittung](betrieb/woidke-richtlinien-1-20260928.json) genau den
+Woidke-Einzelfallquittung (am 01.01.2027 entfernt) genau den
 Brandenburger Fachachsenfall Dr. Dietmar Woidke ueber die amtlich belegte
 Richtlinienkompetenz des Ministerpraesidenten; die bestehende Rolle bleibt
 unveraendert und weitere Staatskanzlei-Themen werden nicht uebernommen.
 Danach schliesst die eng gepruefte
-[Wegner-Einzelfallquittung](betrieb/wegner-richtlinien-1-20260928.json) genau den
+Wegner-Einzelfallquittung (am 01.01.2027 entfernt) genau den
 Berliner Fachachsenfall Kai Wegner ueber die amtlich belegte Richtlinienkompetenz
 des Regierenden Buergermeisters; die bestehende Rolle bleibt unveraendert, Person
 und Amt sind getrennt an die aktuelle Senatsseite gebunden und die weiteren50
 Geschaeftsbereichsthemen werden nicht uebernommen.
 Aktueller lokaler Entwurf:500/500 technisch akzeptiert;0 Fachachsen,0
 Mandatsarten und0 Parteifelder offen; alle500 Profile bleiben vor Import gesperrt. Die
-fortgeschriebene [Rollenquittung](betrieb/profilrollen-43-20260928.json) bindet
+fortgeschriebene Rollenquittung (am 01.01.2027 entfernt) bindet
 die 43 weiter relevanten Altfaelle (37 belegt/6 offen); elf Bundestagsprofile
 und Claudia Engelmann wurden gleichgruppig durch voll belegbare reale Profile ersetzt.
-Der getrennte [amtliche SPD-Parteivorstandsbeleg](betrieb/pistorius-partei-1-20260928.json)
+Der getrennte amtliche SPD-Parteivorstandsbeleg (am 01.01.2027 entfernt)
 schliesst nur Boris Pistorius' Parteifeld; die bisherige335er-Auditquittung bleibt unveraendert.
 Die zwei zuletzt fehlenden aktuellen Fraktionsvorsitz-Funktionsfelder Britta
 Haßelmann und Dr. Matthias Miersch sind lokal ueber die enge
-[Fraktionsvorsitz-Zweierquittung](betrieb/fraktionsvorsitz-zwei-20260927.json)
+Fraktionsvorsitz-Zweierquittung (am 01.01.2027 entfernt)
 belegt (nur Funktion und amtliche Fraktionsquelle, keine Themen und keine
 Fachachse;498 Datensaetze bleiben identisch); keine Importfreigabe.
 Naechster Fachschritt: den produktiven, sichtbaren Nachweis der Berliner und

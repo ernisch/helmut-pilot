@@ -36,18 +36,17 @@ function check(name, cond, detail = "") {
 }
 function abschnitt(t) { console.log(`\n== ${t} ==`); }
 
-// Produktionsprofil Pilot Mandat in seinen oeffentlichen, belegten Merkmalen
-// (Bundestag, Die Linke, Ausschuss Arbeit und Soziales, Schwerpunkte). Keine
-// privaten Daten; nur die Merkmale, die der Plan selbst nennt.
+// Erfundenes Pilotprofil (Bundestag, Ausschuss Arbeit und Soziales, Schwerpunkte).
+// Nur die Merkmale, die der Plan selbst nennt.
 const PROFIL = {
   id: "pilotmandat",
   name: "Pilot Mandat",
-  party: "Die Linke",
+  party: "SPD",
   politicalLevel: "Bundestag",
   committees: ["Ausschuss fuer Arbeit und Soziales"],
   constituency: "Berlin-Mitte",
-  // Wie im realen Pilotprofil: Arbeit und Soziales sind eigene Schwerpunkte;
-  // Rente gehoert dort ebenfalls zu den belegten Schwerpunkten.
+  // Arbeit und Soziales sind eigene Schwerpunkte;
+  // Rente gehoert ebenfalls dazu.
   focusTopics: ["Buergergeld", "Pflege", "Mindestlohn", "Arbeit", "Soziales", "Rente"]
 };
 
