@@ -45,6 +45,11 @@ test("Eine Drucksache zeigt Sätze aus ihrem Text statt der Beschlussformel", ()
   assert.match(S.original([ohneForderung], ko("a"), now).text, /300 Fachkräfte\. Viele Häuser schließen deshalb Versorgungsangebote am Wochenende\.$/);
   const ohneFelder = { ...antrag, dip_quellfelder: undefined, summary: antrag.summary.replace("wolle beschließen: I. ", "") };
   assert.equal(textrest(S.original([ohneFelder], ko("a"), now).text), null, "ohne bekannten Aufbau kein Dokumentkopf");
+  // Auch der längere Textanfang in der fertigen Ausgabe beginnt nach dem Kopf.
+  const bericht = { ...antrag, dip_quellfelder: undefined, link_type: "direct", summary: "Fraktion Beispielpartei — Deutscher Bundestag Drucksache 21/9921 21. Wahlperiode "
+    + "Die Träger der Beispielheime melden steigende Kosten in allen Ländern. Der Bericht nennt 300 offene Stellen in den Heimen. Die Länder wollen bis zum Sommer neue Zahlen vorlegen." };
+  const fertig = ausgabe([{ ko: ko("a"), docs: [bericht], score: 50 }]).items[0].summary;
+  assert.match(fertig, /^Die Träger .*vorlegen\.$/);
   assert.equal(b.verfahrenshinweis, "Antrag");
   assert.deepEqual(frage3(ausgabe([{ ko: ko("a"), docs: [antrag], score: 50 }])), []);
 });
