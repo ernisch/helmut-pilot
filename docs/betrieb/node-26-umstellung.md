@@ -54,6 +54,7 @@ im Journal keine Zeile mit `fetch failed` oder `DeprecationWarning`.
 *Rückweg:* Schritt 2 zurück, erneut neu starten. Danach Schritt 6, der Umstellungs-PR bleibt Entwurf.
 
 **4 · Umstellungs-PR mergen (rund 30 Minuten CI).**
+Die Basis des PR muss `main` sein (nach dem Merge der Vorbereitung umstellen) und der Branch aktuell.
 Beide Pflichtchecks am exakten Kopf grün, dann mergen und den grünen Push-Lauf auf `main` abwarten.
 *Rückweg:* Solange der Updater steht, hat der Merge keine Wirkung. Revert-PR genügt.
 
@@ -93,7 +94,18 @@ Geprüft gegen die Änderungslisten von [23](https://github.com/nodejs/node/blob
 | Entfernt | `url.parse` warnt, `SlowBuffer`, `fs.F_OK`, `dirent.path`, `util.is…`, `_stream_…`, `writeHeader` fehlen | In `lib`, `api`, `server.js`, `worker.js`, `lambda` nicht verwendet |
 | GCM | kurze Prüfsummen ohne `authTagLength` abgewiesen (DEP0182) | Alle Stellen nutzen volle 16 Byte |
 | Native Module | neue Modulversion 127 → 147 | Nur `@napi-rs/canvas` (über `pdfjs-dist`), Node-API ist versionsunabhängig |
-| Playwright 1.56.1 | | Browser-Smoke läuft im Vorschaulauf mit 26 |
+| Playwright 1.56.1 (nur CI) | Die Installation von Chromium bleibt ab Node 26.1 nach dem Herunterladen hängen ([Playwright #41133](https://github.com/microsoft/playwright/issues/41133), [Node #63487](https://github.com/nodejs/node/issues/63487)) | **Betroffen, behoben.** Mit Node 26 wird Playwright 1.60.0 verwendet. Der Pflichtcheck wechselt erst mit dem Umstellungs-PR |
+| Datum, Zeitzone, Zahlen | ICU 78.3, CLDR 48.0 und Zeitzonen 2026e in beiden Fassungen | Keine Abweichung in den Vergleichsproben |
+
+## Messung in der CI am 01.01.2027
+
+[Vorschaulauf 53183515116](https://github.com/ernisch/helmut-pilot/actions/runs/53183515116), Node 22.24.0 gegen 26.15.1, derselbe Commit:
+
+- 697 Offline-Suiten je Version: 686 grün, 11 rot, **dieselben 11**. Kein Unterschied zwischen 22 und 26.
+  Keine davon steht im Schnellkern oder in der Standardmenge der Pflicht-CI; ihre Ursachen gehören nicht zu dieser Umstellung.
+- Worker-Image mit Node 26 gebaut und gestartet, Selbsttests grün, sauberes Ende nach SIGTERM.
+- Produktionsnaher Morgen samt `live-plan` mit 26.15.1 bestanden.
+- Erste Antwort der App nach 230 ms (22) und 233 ms (26).
 
 ## Bewusst unverändert
 
