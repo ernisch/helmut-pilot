@@ -193,6 +193,10 @@ test("Ein ausdrücklich geänderter Beginn gilt für alle Punkte, belegt durch d
   assert.deepEqual(kontext.belege.flatMap(b => b.sitzungen.map(s => [s.stand, s.beginn])), [["geplant", t.beginn]], "Das Radar liest dieselbe Zeit");
   const am = { zeit: new Date("2027-01-13T09:00:00Z") }, heute = [stand(ARBEIT, docs, "2027-01-13T01:00:00.000Z")];
   assert.equal(await text(heute, am), ERWARTET.replace("9:30", "14:30"), "Nach der alten, vor der neuen Zeit");
+  // Ein Tagesauftrag verlinkt nur ein Original. Nennt es den alten Beginn, entsteht weiterhin keiner.
+  const nah = async (...d) => (await erzeuge([stand(ARBEIT, d, "2027-01-11T01:00:00.000Z")], { zeit: new Date("2027-01-11T06:30:00Z") })).currentHelmutState.tagesAnlass?.beleg?.terminOriginal || null;
+  assert.ok(await nah(docs[0], mitteilung()));
+  assert.equal(await nah(...docs), null);
   for (const mehr of [{ hinweis: NEUE_ZEIT }, { zeit: "15:00", hinweis: NEUE_ZEIT }, { zeit: "14:30", hinweis: " Achtung: Die Sitzung beginnt später.\n" }])
     assert.equal(await text(arbeit(docs[0], mitteilung(mehr))), null, JSON.stringify(mehr));
 });
@@ -202,7 +206,8 @@ test("Jede nicht eindeutig belegte Änderung lässt den Termin weiter entfallen"
     "abgesetzt ohne Nummer": { punkte: block(10, "21/1300", " Der Antrag wird von der Tagesordnung abgesetzt.\n") }, "Kurzform": { ende: " TOP 3 wird mit TOP 10 beraten.\n" },
     "Absage im Kopf": { kopf: " Die Sitzung wird abgesagt.\n" }, "Absage im Text": { ende: " Die Sitzung findet nicht statt.\n" }, "Hinweis vor den Punkten": { hinweis: " Die Reihenfolge ist offen.\n" },
     "fremde Umnummerierung": { ende: " Der bisherige Tagesordnungspunkt 3 – Beispielrente – wird Tagesordnungspunkt 11.\n" }, "unpassende Umnummerierung": { ende: " Der bisherige Tagesordnungspunkt 9 – Verschiedenes – wird Tagesordnungspunkt 11.\n" },
-    "lückenhafte Nummern": { punkte: block(10, "21/1300") + block(12, "21/1301") }, "ohne neuen Punkt": { punkte: "" }, "leerer Punkt": { punkte: "\n Tagesordnungspunkt 10\n" + block(11, "21/1300") },
+    "Lücke beim Umnummerieren": { punkte: block(9, "21/1300"), ende: " Der bisherige Tagesordnungspunkt 9 – Verschiedenes – wird Tagesordnungspunkt 12.\n" },
+    "Beginn bleibt gleich": { hinweis: " Achtung: Der Sitzungsbeginn wird von 9:30 Uhr auf 9:30 Uhr geändert\n" }, "lückenhafte Nummern": { punkte: block(10, "21/1300") + block(12, "21/1301") }, "ohne neuen Punkt": { punkte: "" }, "leerer Punkt": { punkte: "\n Tagesordnungspunkt 10\n" + block(11, "21/1300") },
     "andere Einleitung": { einleitung: "wird wie folgt geändert:" }, "andere Nummer im Kopf": { titel: "2. Änderungs-/Ergänzungsmitteilung" }, "späterer Beginn im Text": { ende: " Beginn ist um 10 Uhr.\n" } };
   for (const [name, mehr] of Object.entries(faelle)) for (const mit of [{}, neu1300])
     assert.equal(await text(arbeit(fassung({ punkte: GRUND }), mitteilung(mehr)), mit), null, name);

@@ -65,6 +65,9 @@ Nachtrag 02.01.2027: Jede Briefingkarte zeigt höchstens einen nächsten amtlich
 (`lib/helmut/briefing-amtlicher-termin.js`). Er entsteht nur aus der wörtlichen Drucksachennummer
 der Tagesordnung, wird bei jedem Lesen gegen den aktuellen Terminstand neu bestimmt und entfällt
 bei Absage, ungeklärter Änderung, Mehrdeutigkeit oder einem Stand älter als 24 Stunden.
+Eine „Änderungs-/Ergänzungsmitteilung“ gilt als Ergänzung, wenn sie nur neue Tagesordnungspunkte,
+den Satz zum geänderten Sitzungsbeginn und das Verschieben von „Verschiedenes“ enthält. Für abgesetzte
+Punkte und Absagen in Mitteilungen liegt kein amtliches Beispiel vor, der Termin entfällt dann.
 
 ## Gebundene Katalogaktivierung
 
