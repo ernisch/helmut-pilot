@@ -253,7 +253,7 @@ async function main() {
     const chromeReady = new Promise((resolve, reject) => {
       chrome = spawn(process.env.UI_CHROMIUM_EXECUTABLE || "/usr/bin/chromium", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking", "--disable-component-update", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--metrics-recording-only", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--remote-debugging-port=0", `--user-data-dir=${profileDir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
       let stderr = "";
-      const timer = setTimeout(() => reject(new Error("Chromium-Startfrist")), 15000);
+      const timer = setTimeout(() => reject(new Error("Chromium-Startfrist")), 60000); // Der Start dauert auf CI-Rechnern teils über 15 s
       chrome.stderr.on("data", bytes => {
         stderr += bytes.toString();
         const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
