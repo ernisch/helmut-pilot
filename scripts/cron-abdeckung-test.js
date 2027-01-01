@@ -246,6 +246,7 @@ async function runRoute(cronName, selected, f, fails = false) {
     f.deps.leseFaelligkeiten = async () => ({ zustand: "eingeschraenkt", planluecken: 0,
       faelligkeiten: [faelligkeit(5000, null), faelligkeit(0, "abruf_ausstehend"),
         faelligkeit(-5000, "abruf_endfehler", false), faelligkeit(-1000, null, true, "rohfassungen"),
+        faelligkeit(-1000, null, true, "faktenstand"),
         faelligkeit(-1000, "analyse_nicht_belegt", true, "rohfassungen")],
       luecken: [{ grund: "abruf_ausstehend" }, { grund: "abruf_endfehler" }, { grund: "analyse_nicht_belegt" }] });
     const r = await audit.runQuellenCronMitAbdeckung(async () => ({ ok: true }), opts, f.deps);

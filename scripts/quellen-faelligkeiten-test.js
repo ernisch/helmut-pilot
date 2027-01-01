@@ -658,6 +658,27 @@ async function main() {
     basis.belege.clear();
     A.equal(abgleich(ausgabe).faelligkeiten[0].grund, "ergebnisbeleg_fehlt");
   });
+  await test("Faktenstand ohne Auswertung ist bei vollständigem Morgenpaket belegt und keine Lücke", async () => {
+    const weg = require("../lib/helmut/landesfakten-abruf").katalogQuellen().find(w => w.id === "bundestag-abstimmungslisten"), pfad = "rp-" + weg.id;
+    const faktenquelle = { id: weg.id, retrievalPathId: pfad, url: weg.url, type: "parliament", crawlMethod: "landesfakten-serie" };
+    const payload = { art: "geteilt", quelle: faktenquelle }, hash = "a".repeat(64);
+    const job = { id, idempotency_key: "fakten", tenant_id: null, first_due_at: due, due_at: due, freshness_window: "2026-11-19T00Z",
+      priority: 100, status: "erledigt", finished_at: "2026-11-19T04:33:00Z", payload };
+    const beleg = await Q.speicher({ storeId: "fixture", request: async (_path, o) => [JSON.parse(o.body)] })
+      .sichern({ id, tenantId: null, firstDueAt: due, payload }, { art: "faktenstand", rohId: "rd-" + hash, belegHash: hash }, jetzt);
+    const ausgabe = { user_id: profile.id, payload: { briefing: { currentHelmutState: {} } }, generated_at: "2026-11-19T05:14:00Z" };
+    const bericht = (ausgaben, mehr = {}) => C.abgleichen({ catalog: { retrievalPaths: [{ id: pfad, legacy_source_id: weg.id, url: weg.url,
+      method: weg.crawlMethod, activation_mode: "always_on", status: "healthy" }], packages: [], packagePaths: [] },
+    profiles: [profile], env, jetztMs: Date.parse("2026-11-19T06:00:00Z"), manifest: null, jobs: [{ ...job, ...mehr }], analyseJobs: [],
+    belege: new Map([[id, beleg]]), ausgaben });
+    // Mit und ohne fertiges Paket dasselbe Ergebnis. Vorher stürzte der Abgleich genau beim fertigen Paket ab.
+    for (const ausgaben of [new Map([[`2026-11-19|${profile.id}`, ausgabe]]), new Map()]) {
+      const [f] = bericht(ausgaben).faelligkeiten;
+      A.deepEqual([f.abruf, f.produkt, f.grund], ["faktenstand", "faktenstand_gesichert", null]);
+    }
+    const spaet = bericht(new Map(), { finished_at: "2026-11-21T00:00:00Z" }).faelligkeiten[0];
+    A.deepEqual([spaet.verspaetet, spaet.grund], [true, "frist_verfehlt"]);
+  });
   await test("Abgleich prüft verdrängte Katalog-Personensuche anhand des Profilfeeds", () => {
     const profil = { ...profile, fullName: "Testmandat Bund" };
     const person = require("../lib/helmut/scheduler").personNewsSource(profil);
