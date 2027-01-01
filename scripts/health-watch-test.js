@@ -763,6 +763,21 @@ test("Ruhiges Wochenende mit vollständigem Paket ist kein Ausfall, ein Morgen o
     assert.equal(r.aktuell, false, name);
     assert.deepEqual(r.befunde, [...weitere, B.briefingUnbrauchbar].sort(), name);
   }
+  // Eine Sitzung heute zu einer Drucksache von vorgestern: Das Datum bleibt als älter gekennzeichnet, das Briefing ist brauchbar.
+  const termin = () => {
+    const paket = ruhig(), anlass = { art: "bevorstehender-schritt", termin: "2026-12-12", documentIds: ["rd-1"], text: "TOP 1 heute", recommendation: "Drucksache prüfen",
+      beleg: { documentId: "rd-1", url: "https://quelle.example.invalid/drucksache.pdf" }, profilbezug: { satz: "Ihr Hauptausschuss berät heute.", belege: [{ art: "haupt" }] } };
+    Object.assign(paket.briefing.currentHelmutState, { status: "stale", staleState: true, emptyState: null, tagesAnlass: anlass, primaryItem: { id: "vg-1", title: "Drucksache", meldungAt: "2026-12-10T00:00:00Z" } });
+    return paket;
+  };
+  assert.deepEqual(await pruefe(termin), { befunde: [], aktuell: true, zustand: "stale" }, "Termin heute mit älterer Drucksache");
+  for (const [name, stoere] of [
+    ["ohne Terminbeleg", b => { b.currentHelmutState.tagesAnlass = null; }],
+    ["Morgenlauf gescheitert", (b, k) => { k.lauf.status = "fehler"; }],
+    ["Quittung von gestern", (b, k) => { k.lauf.berlinTag = "2026-12-11"; }],
+    ["Quellenversorgung unbekannt", b => { b.currentHelmutState.versorgung.zustand = "unbekannt"; }],
+    ["Briefing mit Fehlerzustand", b => { b.currentHelmutState.errorState = true; }]
+  ]) assert.deepEqual((await pruefe(termin, { stoere })).befunde, [B.briefingUnbrauchbar], `Termin heute, ${name}`);
   // Liefern alle Quellen tagelang nichts, ist eher das Lesen kaputt als die Lage ruhig.
   assert.deepEqual((await pruefe(ruhig, { alterStunden: RUHE_MAX_STUNDEN + 1 })).befunde, [B.briefingUnbrauchbar]);
 });
