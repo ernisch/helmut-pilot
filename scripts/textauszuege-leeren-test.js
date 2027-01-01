@@ -37,6 +37,42 @@ const frei = "https://irights.info/artikel/beispiel";
       A.equal(L.urteil({ url, source_id: "fremd" }), "leeren", q.id);
     }
   });
+  await test("Freie Daten behalten ihren Text, egal wohin und in welcher Schreibweise der Eintrag verweist", () => {
+    const fach = require("../lib/helmut/quellen-fachpublikationen").QUELLEN, G = require("../lib/helmut/quellen-bundesregierung-govdata");
+    const verkuendung = "https://www.recht.bund.de/bgbl/1/2026/1/VO.html", kanon = require("../lib/helmut/dedup").canonicalizeUrl;
+    for (const q of fach) {
+      const doi = "https://doi.org/" + q.doi;
+      for (const url of [q.original, kanon(q.original), q.url, doi, doi.replace("https", "http"), doi.replace("//doi", "//dx.doi"), doi + ".2", q.bekanntgabe].filter(Boolean)) {
+        A.notEqual(L.urteil({ url, canonical_url: kanon(url), source_id: q.id }), "leeren", q.id + " " + url);
+        if (url !== q.url) A.notEqual(L.urteil({ url, canonical_url: kanon(url), source_id: "x" }, [{ source_id: q.id, original_url: q.original }]), "leeren");
+      }
+      A.equal(L.urteil({ url: doi + ".2", source_id: "fremd" }), "leeren", "ohne die Quelle gilt nur die Adresse");
+    }
+    const ids = ["dip", G.ID, require("../lib/helmut/bundestag-abstimmungslisten").SOURCE_ID, "oeffentliche-auftraege-wk-1",
+      ...require("../lib/helmut/berlin-pardok-serienstand").QUELLEN.map(q => q.id), ...fach.map(q => q.id)];
+    for (const source_id of ids) {
+      A.equal(L.urteil({ url: verkuendung, source_id }), "freieDaten", source_id);
+      A.equal(L.urteil({ url: verkuendung, source_id }, [], { artikelseite: true }), "leeren", "der Text der verlinkten Seite gehört nicht zu den Daten: " + source_id);
+    }
+    // Ein Feed mit fremden Links, eine Quelle nur mit Titeln und eine unbekannte Kennung geben nichts frei.
+    for (const source_id of ["fach-irights-rss", require("../lib/helmut/quellen-amtlich").BGBL.ID, "dip-x", "", null]) A.equal(L.urteil({ url: gesperrt, source_id }), "leeren", String(source_id));
+  });
+  await test("Mit leerer, gekürzter oder unwirksamer Rechteliste beginnt kein Lauf", async () => {
+    L.pruefeRechteliste();
+    const alle = Object.entries(Q.RECHTE), nie = async () => { throw Error("darf nicht lesen"); };
+    for (const liste of [null, {}, Object.fromEntries(alle.slice(0, 30)), Object.fromEntries(alle.filter(([, r]) => r[0] !== "frei"))]) A.throws(() => L.pruefeRechteliste(liste), /rechteliste-unplausibel/);
+    A.throws(() => L.pruefeRechteliste(Q.RECHTE, []), /rechteliste-unplausibel/);
+    const echt = Q.recht; Q.recht = () => ({ nutzung: "nein", schluessel: null });
+    try { for (const bereich of L.BEREICHE) await A.rejects(L.fuehreAus({ bereich }, { request: nie, storage: {} }), /rechteliste-unplausibel/); } finally { Q.recht = echt; }
+  });
+  await test("Die Aufschlüsselung bleibt bei 60 Zeilen, verliert keine Zahl und nennt kein Mandat", () => {
+    const g = L.aufschluesselung();
+    for (let i = 0; i < 100; i++) for (let n = 0; n <= i; n++) g.merke({ source_id: "q" + i, url: "https://www.a" + i + ".de/geheimer-titel", canonical_url: "https://a" + i + ".de/geheimer-titel" });
+    let z = Object.entries(g.zeilen());
+    A.equal(z.length, 60); A.deepEqual(z[0], ["q99 | a99.de", 100]); A.match(z[59][0], /^weitere 41 Gruppen$/); A.equal(z.reduce((n, [, x]) => n + x, 0), 5050); A(!JSON.stringify(z).includes("geheim"));
+    const h = L.aufschluesselung(); h.merke({ source_id: "mandat-x-news", url: gesperrt, canonical_url: frei }); h.merke({ source_id: null, url: null });
+    A.deepEqual(h.zeilen(), { "Personensuche | spd.de + irights.info": 1, "ohne Quelle | ohne Adresse": 1 });
+  });
   await test("Der Probelauf schreibt nichts, der Bericht nennt nur Zahlen", async () => {
     const zeilen = [{ id: rd(1), url: gesperrt, canonical_url: gesperrt, source_id: "x", summary: "Geheimer Auszug ".repeat(30) }, { id: rd(2), url: frei, canonical_url: frei, source_id: "y", summary: "Freier Text" },
       { id: rd(3), url: titel, canonical_url: titel, source_id: "x", summary: "In Arbeit" }];
@@ -44,7 +80,8 @@ const frei = "https://irights.info/artikel/beispiel";
       return u.includes("/raw_documents?") ? zeilen : u.includes("/helmut_jobs?") ? [{ id: "j", dokumentIds: [rd(3)] }] : []; };
     const b = await L.fuehreAus({}, { request });
     A.deepEqual([b.gelesen, b.betroffen, b.betroffenLang, b.freigegeben, b.offenerAuftrag, b.geschrieben, b.fertig], [3, 1, 1, 1, 1, 0, true]);
-    A(Object.entries(b).every(([k, v]) => k === "bereich" || typeof v === "number" || typeof v === "boolean"));
+    A.deepEqual(b.aufschluesselung, { "x | spd.de": 1 });
+    A(Object.entries({ ...b, ...b.aufschluesselung }).every(([k, v]) => ["bereich", "aufschluesselung"].includes(k) || typeof v === "number" || typeof v === "boolean"));
   });
   await test("Unlesbare Antworten, fremde Speicher und ungültige Grenzen brechen ab", async () => {
     await A.rejects(L.fuehreAus({}, { request: async () => null }), /textauszuege-leseantwort/);
