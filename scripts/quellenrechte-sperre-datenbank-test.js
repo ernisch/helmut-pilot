@@ -381,9 +381,16 @@ function main() {
         A.throws(() => psql(reg, lies("rollback_" + REG)), ab); A.deepEqual(regPakete(), soll);
       });
     } finally { try { psql("postgres", `drop database if exists ${reg} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ } }
-    console.log(`PASS ${pass}  FAIL 0`);
+    return true;
   } finally {
     for (const db of [haupt, abbruch, iab, diw, amt, breg]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
   }
 }
-main();
+
+// Derselbe Pflichtschritt prüft das Leeren gespeicherter Textauszüge. Es braucht zusätzlich PostgREST.
+async function textauszuege() {
+  const T = require("./textauszuege-leeren-datenbank-test");
+  if (T.verfuegbar() || process.env.HELMUT_REQUIRE_PG === "1") pass += await T.lauf();
+  else console.log("  OFFEN Textauszüge leeren: PostgREST ist nicht vorhanden (HELMUT_TEST_POSTGREST_BIN).");
+}
+if (main()) textauszuege().then(() => console.log(`PASS ${pass}  FAIL 0`), e => { console.error(e); process.exitCode = 1; });
