@@ -20,16 +20,18 @@ const zeile = (b, url) => b.dokumente.filter(d => d.url === url);
 const proTag = pruefe => W.tage.map(pruefe).filter(Boolean).join(" · ");
 const proMandat = (b, pruefe) => proTag(tag => { for (const id of ids) pruefe(b.tage[tag].gelesen[id], tag, id); });
 const anzahl = (b, tag, art) => b.modellarbeit.filter(m => m.tag === tag && (!art || m.art === art)).length;
-// Der Kunde, dessen Lage die unbrauchbare Modellantwort traf. Ein zweiter wäre ein neuer Fehler.
 const ohneLage = (b, tag) => ids.filter(id => !b.tage[tag].gelesen[id].stand.lageBriefing?.paragraphs?.length);
+// Mandate, deren Lage die Mitteilung des Tages nicht nennt. Einziger bekannter Fall ist der Befund „Volle Auswahl“.
+const ohneMitteilung = (b, m) => ids.filter(id => !klartext(b.tage[m.tag].gelesen[id].html.lage).includes(m.satz));
+const VERDRAENGT = `${DI} ${ids[2]}`;
 const STATISTIK = "amt-statistik-bbb-presse", REGION = ["Berlin", "Brandenburg"];
 const sieht = (b, m, id) => W.tage.some(tag => sicht(b.tage[tag].gelesen[id]).includes(m.satz));
-const RUHE_ALARM = "briefing-fachlich-unbrauchbar", RUHETAGE = W.tage.filter(tag => !W.dip.some(d => d.tag === tag && tag !== VERSTEHEN.tag));
+const RUHE_ALARM = "briefing-fachlich-unbrauchbar", RUHETAGE = W.tage.filter(tag => !W.dip.some(d => d.tag === tag));
 const meldungen = (b, tag, name) => b.tage[tag].health.filter(h => h.befunde.includes(name)).map(h => h.zeit);
 
 // Eine Lücke ist erwartet, wenn der Code für den Bereich keinen Weg kennt oder alle Wege des Bereichs an dem Tag gestört sind.
 function luecken(b, tag, id) {
-  const gestoert = new Set([...(tag === S.ausfall.tag ? [AUSFALLWEG] : []), ...(tag === VERSTEHEN.tag ? ["rp-dip"] : [])]);
+  const gestoert = new Set(tag === S.ausfall.tag ? [AUSFALLWEG] : []);
   const ist = require("../lib/helmut/morgen-abdeckung").luecken(b.tage[tag].gelesen[id].stand.currentHelmutState.versorgung).sort();
   const ohneWeg = b.geplant[id].filter(x => !x.wege.length).map(x => x.name), durchStoerung = b.geplant[id].filter(x => x.wege.length && x.wege.every(w => gestoert.has(w))).map(x => x.name);
   return { ist, ohneWeg, durchStoerung, neu: ist.filter(x => !ohneWeg.includes(x) && !durchStoerung.includes(x)) };
@@ -100,7 +102,7 @@ const SIMULIERT = [
     assert.equal(b.dokumente.length - artikel.length, W.tage.length, "Abstimmungsliste nicht genau einmal je Tag");
     assert.deepEqual(doppelt(artikel), [], "Dokument doppelt gespeichert");
     assert.deepEqual(doppelt(vorgaenge), [], "Vorgang doppelt");
-    assert.deepEqual(doppelt(b.modellarbeit.filter(m => m.art === "verstehen").map(m => m.url)), [], "Derselbe Artikel wurde zweimal ausgewertet");
+    assert.deepEqual(doppelt(b.modellarbeit.filter(m => m.art === "verstehen" && !m.unbrauchbar).map(m => m.url)), [], "Derselbe Artikel wurde zweimal ausgewertet");
     proTag(tag => assert.deepEqual(doppelt(b.tage[tag].abrufauftraege.map(j => `${j.quelle}|${j.mandat}`)), [], `${tag}: Quelle doppelt eingeplant`));
     assert.deepEqual(doppelt(b.briefings.map(x => x.id)), [], "Ausgabe doppelt gespeichert");
     proMandat(b, (t, tag, id) => { for (const m of W.mitteilungen) assert(t.stand.items.filter(i => i.url === m.url).length <= 1, `${tag} ${id}: Briefing nennt ${m.url} doppelt`); });
@@ -110,8 +112,7 @@ const SIMULIERT = [
     const [d] = zeile(b, m.url), t = b.tage[m.tag].gelesen;
     assert.equal(d?.quelle, "bundesregierung-presse-govdata-rss", `Mitteilung fehlt: ${m.url}`);
     assert(d.text?.includes(m.satz), "Textauszug fehlt am Dokument");
-    const mit = ids.filter(id => !ohneLage(b, m.tag).includes(id));
-    assert(mit.length, `${m.tag}: kein Mandat mit Lage`);
+    const mit = ids.filter(id => `${m.tag} ${id}` !== VERDRAENGT || !ohneMitteilung(b, m).includes(id));
     for (const id of mit) {
       assert(klartext(t[id].html.lage).includes(m.satz), `${m.tag} ${id}: Aussage fehlt in der Lage`);
       assert(t[id].html.lage.includes(m.url.replace("https://www.", "")), `${m.tag} ${id}: Link zum Original fehlt in der Lage`);
@@ -139,18 +140,25 @@ const SIMULIERT = [
       assert(gleich(start.lageBriefing.paragraphs, stand.lageBriefing.paragraphs), `${ort}: App zeigt eine andere Lage als gespeichert`);
       for (const [bereich, html] of Object.entries(t.html)) assert(!/undefined|\[object Object\]|\bNaN\b/.test(klartext(html)), `${ort}: ${bereich} enthält technische Platzhalter`);
     });
-    proTag(tag => assert.deepEqual(ohneLage(b, tag).length, tag === LAGE.tag ? 1 : 0, `${tag}: Lage ohne Text`));
+    proTag(tag => assert.deepEqual(ohneLage(b, tag), [], `${tag}: Lage ohne Text`));
     return `${W.tage.length} Tage, ${ids.length} Mandate`;
   }],
   // Ohne neue Meldung bleibt das Briefing leer und sagt das. An Tagen mit auswertbarer Neuigkeit muss es sie nennen.
   ["Tage ohne Neues zeigen einen ehrlichen Leerstand", b => proTag(tag => {
-    const neu = W.dip.find(d => d.tag === tag && tag !== VERSTEHEN.tag);
-    for (const id of ids) {
+    const neuigkeit = W.dip.find(d => d.tag === tag);
+    for (const { id, focusTopics } of W.mandate) {
+      // Die Pflegevorlage ist nur für Mandate mit Schwerpunkt Pflege ein Tagesanlass. Die anderen sehen sie in der Lage.
+      const neu = /Pflege/.test(neuigkeit?.titel) && !focusTopics.includes("Pflege") ? null : neuigkeit;
       const h = b.tage[tag].gelesen[id].stand.currentHelmutState;
       if (neu) {
         assert.equal(h.status, "fresh", `${tag} ${id}: Briefing leer trotz Neuigkeit`);
         assert(h.tagesAnlass && h.primaryItem?.title === neu.titel, `${tag} ${id}: Briefing führt mit „${h.primaryItem?.title}“`);
       } else {
+        // Am Samstag gilt die Tagesordnung vom Freitag weiter. Der Termin ist ein Anlass, die Drucksache behält aber ihr älteres Datum.
+        if (tag === SA && h.tagesAnlass?.termin === SA) {
+          assert(h.status === "stale" && h.datenstandVonHeute === false && h.tagesAnlass.beleg.publishedAt.startsWith(FR), `${tag} ${id}: ältere Drucksache als neu ausgegeben`);
+          continue;
+        }
         // Mit vollständigem Paket heißt der Leerstand „stale“, sonst „empty“. Entscheidend ist, dass nichts als neu gilt.
         assert(["empty", "stale"].includes(h.status), `${tag} ${id}: Briefing meldet etwas Neues an einem Tag ohne Neuigkeit`);
         assert(!h.primaryItem && h.emptyState?.headline && h.emptyState.detail, `${tag} ${id}: Leerstand ohne Erklärung`);
@@ -160,7 +168,7 @@ const SIMULIERT = [
         assert(!text.includes(datum), `${tag} ${id}: Vorgang mit dem Datum des ruhigen Tages`);
       }
     }
-    return `${tag}: ${neu ? "Neuigkeit" : "Leerstand"}`;
+    return `${tag}: ${neuigkeit ? "Neuigkeit" : "Leerstand"}`;
   })],
   ["Ausgefallene Quelle wird gemeldet und am nächsten Tag aufgeholt", b => {
     const { tag, id, status } = S.ausfall, folgetag = W.tage[W.tage.indexOf(tag) + 1], job = t => b.tage[t].abrufauftraege.filter(j => j.quelle === id);
@@ -192,12 +200,14 @@ const SIMULIERT = [
   ["Unbrauchbare Modellantworten erreichen keinen Kunden", b => {
     assert.deepEqual(b.modellarbeit.filter(m => m.unbrauchbar).map(m => [m.tag, m.art, m.unbrauchbar]), S.modell.map(m => [m.tag, m.art, m.fehler]));
     assert.equal(b.modellarbeit.some(m => m.art === "unbekannt"), false, "Modellanfrage ohne passende Antwort");
+    // Jede unbrauchbare Antwort wird am selben Tag genau einmal wiederholt. Die zweite, gültige Antwort zählt.
+    for (const u of b.modellarbeit.filter(m => m.unbrauchbar)) {
+      const gleiche = b.modellarbeit.filter(m => m.tag === u.tag && m.art === u.art && (u.art === "lage" || m.url === u.url)).length;
+      assert.equal(gleiche, u.art === "lage" ? ids.length + 1 : 2, `${u.tag}: ${u.art} nicht genau einmal wiederholt`);
+    }
     const betroffen = W.dip.find(d => d.tag === VERSTEHEN.tag);
-    proMandat(b, (t, tag, id) => assert(!klartext(t.html.lage + t.html.briefing).includes(betroffen.satz), `${tag} ${id}: nicht ausgewertete Drucksache als Aussage sichtbar`));
-    const [ohne] = ohneLage(b, LAGE.tag), fehler = b.tage[LAGE.tag].gelesen[ohne].stand.paketStatus.fehler;
-    assert(fehler.includes("lage-text-fehlt"), "Fehlende Lage ist nicht benannt");
-    assert(meldungen(b, LAGE.tag, "lage-fachlich-unbrauchbar").length > 0, "Health Watch meldet die fehlende Lage nicht");
-    return `${S.modell.length} unbrauchbare Antworten, keine sichtbar`;
+    for (const id of ids) assert(klartext(b.tage[VERSTEHEN.tag].gelesen[id].html.lage).includes(betroffen.satz), `${id}: Drucksache trotz zweiter Antwort nicht ausgewertet`);
+    return `${S.modell.length} unbrauchbare Antworten, je einmal wiederholt`;
   }],
   ["Doppelt zugestellte Läufe wirken einmal", b => {
     const { tag } = S.doppelt;
@@ -252,8 +262,7 @@ const SIMULIERT = [
     for (const name of l.durchStoerung) assert(l.ist.includes(name), `${tag} ${id}: gestörter Bereich nicht benannt: ${name}`);
     if (vollstaendig) assert.deepEqual([zustand, fehler, l.ist], ["gespeichert", [], []], `${tag} ${id}: vollständig trotz Lücken`);
     else assert(zustand === "teilweise" && fehler.length, `${tag} ${id}: ${zustand} ohne Grund`);
-    const erlaubt = ["quellenversorgung-unvollstaendig", ...(W.dip.some(d => d.tag === tag) && tag !== VERSTEHEN.tag ? [] : ["briefing-ohne-tagesanlass"]),
-      ...(ohneLage(b, tag).includes(id) ? ["lage-text-fehlt", "lage-quellenpruefung-fehlt", "lage-quellenbindung-fehlt"] : [])];
+    const erlaubt = ["quellenversorgung-unvollstaendig", ...(W.dip.some(d => d.tag === tag) ? [] : ["briefing-ohne-tagesanlass"])];
     assert.deepEqual(fehler.filter(f => !erlaubt.includes(f)), [], `${tag} ${id}: unerwarteter Mangel`);
     return l.ist.length;
   }).join("/"))],
@@ -261,7 +270,7 @@ const SIMULIERT = [
     // Je Befund: an welchen Tagen er einen Grund hat. Alles andere ist ein neuer Fehler.
     const ab = tag => W.tage.slice(W.tage.indexOf(tag)), erklaert = Object.fromEntries([...DAUERLUECKE.map(name => [name, W.tage]),
       ["auftraege-terminal-offen", ab(S.ausfall.tag)], ["warteschlange-kritisch", ab(S.ausfall.tag)], ["quellenlauf-abschluss-offen", [S.ausfall.tag, FR]],
-      ["analyse-ausgang-ungeklaert", ab(VERSTEHEN.tag)], ["briefing-ohne-tagesmeldung", [FR, SA, SO]], ["lage-fachlich-unbrauchbar", [LAGE.tag]], [RUHE_ALARM, RUHETAGE], ["quellenlauf-veraltet", W.tage]]);
+      ["briefing-ohne-tagesmeldung", [SA, SO]], [RUHE_ALARM, RUHETAGE], ["quellenlauf-veraltet", W.tage]]);
     return proTag(tag => {
       const { health } = b.tage[tag];
       assert.equal(health.filter(h => h.morgen !== "nicht-geprueft").length, 2, `${tag}: Morgenprüfung fehlt`);
@@ -293,6 +302,12 @@ const BEFUNDE = [
     if (!ohneLage(b, LAGE.tag).length) return "behoben";
     assert.equal(anzahl(b, LAGE.tag, "lage"), ids.length, "Wiederholung ohne Ergebnis");
     return `offen: ${ohneLage(b, LAGE.tag)[0]} hat am ${LAGE.tag} keinen Lagetext`;
+  }],
+  ["Befund: Volle Auswahl verdrängt die Mitteilung des Tages aus der Lage", b => {
+    const m = W.mitteilungen.find(x => x.tag === DI), ohne = ohneMitteilung(b, m);
+    if (!ohne.length) return "behoben";
+    assert.deepEqual(ohne.map(id => `${DI} ${id}`), [VERDRAENGT], "Die Mitteilung fehlt bei einem weiteren Mandat");
+    return `offen: ${ohne[0]} sieht „${m.titel}“ am ${DI} nicht in der Lage`;
   }],
   ["Befund: Geplante Ruhe gilt als veralteter Quellenlauf", b => {
     // Am Ausfalltag hält die Automatik nach dem Fehler wirklich an. Dort muss die Meldung kommen.

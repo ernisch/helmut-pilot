@@ -557,7 +557,23 @@ async function test(name, fn) { await fn(); count++; console.log(`PASS ${name}`)
           assert.equal(f.read()[B.KEY].calls[sentTickets.at(-1)].status, "ungeklaert");
           Date.now = now;
         }
-      } finally { Date.now = now; }
+        // 02.02.2027 im lokalen Wochenlauf: Eine leere Modellantwort ließ das Mandat den ganzen Tag ohne Lage.
+        antwort503 = false;
+        const lage = (folge, { quelle = quellen, fristMs = 60_000, abgelaufen = false } = {}) => {
+          const vorher = requests, frist = now() + fristMs;
+          nachAntwort = () => { modelResponse = folge[requests - vorher - 1] ?? folge.at(-1); if (abgelaufen) Date.now = () => frist; };
+          return ai.generateLageBriefing(quelle, profil, { politicianId: profil.id, ...(fristMs ? { narrativFristMs: frist } : {}) })
+            .then(ergebnis => ({ ergebnis }), fehler => ({ grund: fehler.grund })).then(r => { Date.now = now; return { ...r, aufrufe: requests - vorher }; });
+        };
+        const ohneAbsatz = '{"paragraphs":[]}', abgewiesen = await lage([ohneAbsatz]);
+        assert.equal(abgewiesen.aufrufe, 1, "Eine lesbare Antwort wird nie wiederholt");
+        assert.deepEqual(await lage(["", ohneAbsatz]), { ...abgewiesen, aufrufe: 2 }, "Nach der leeren Antwort zählt die zweite");
+        assert(sentTickets.slice(-2).every(id => f.read()[B.KEY].calls[id].cost === 130), "Beide Aufrufe sind einzeln reserviert und abgerechnet");
+        assert.deepEqual(await lage(["", '{"paragraphs":[{"text":"abgeschnitten', ohneAbsatz]), { grund: "ai-response-invalid-json", aufrufe: 2 }, "Kein dritter Aufruf");
+        assert.equal((await lage([""], { abgelaufen: true })).aufrufe, 1, "Keine Wiederholung nach Fristende");
+        assert.equal((await lage([""], { fristMs: 0 })).aufrufe, 1, "Keine Wiederholung außerhalb des Morgenlaufs");
+        assert.deepEqual(await lage([""], { quelle: [] }), { ergebnis: null, aufrufe: 0 }, "Ein ehrlicher Leerzustand kostet nichts");
+      } finally { Date.now = now; nachAntwort = () => {}; }
     } finally {
       https.request = old.request; storage.mutateAuthStore = old.mutate; storage.listFullProfiles = old.profiles;
       storage.reserveLlmCall = old.reserve; storage.recordLlmUsage = old.record; control.steuerungAktiv = old.control;
