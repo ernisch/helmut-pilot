@@ -149,6 +149,44 @@ t("Werkzeugquellen sind auf feste Versionen und Pruefsummen gebunden", () => {
   assert.equal(QUELLEN.postgrest.version, "12.2.3");
   for (const q of Object.values(QUELLEN)) { assert.match(q.sha256, /^[a-f0-9]{64}$/); assert(q.url.startsWith("https://")); }
 });
+t("libfaketime-Anpassung passt genau oder bricht den Bau ab, eine unveraenderte Bibliothek faellt auf", () => {
+  const { wendeFaketimePatchAn, faketimeAngepasst } = require("./lokal-umgebung/werkzeuge");
+  const patch = fs.readFileSync(path.join(__dirname, "lokal-umgebung/macos/libfaketime-macos-fork.patch"), "utf8").split("\n");
+  // Die alte Quelle entsteht aus den Patchabschnitten selbst: jede alte Zeile an ihrer genannten Stelle.
+  const quelle = [];
+  let zeile = 0;
+  for (const text of patch) {
+    const kopf = /^@@ -(\d+)/.exec(text);
+    if (kopf) zeile = Number(kopf[1]) - 1;
+    else if (/^(?: |-(?!-- ))/.test(text)) quelle[zeile++] = text.slice(1);
+  }
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "helmut-faketime-"));
+  const datei = path.join(dir, "src/libfaketime.c");
+  try {
+    fs.mkdirSync(path.join(dir, "src"));
+    fs.writeFileSync(datei, Array.from(quelle, z => z ?? "").join("\n") + "\n");
+    assert.equal(faketimeAngepasst(datei), false);
+    wendeFaketimePatchAn(dir);
+    assert.equal(faketimeAngepasst(datei), true);
+    assert.match(fs.readFileSync(datei, "utf8"), /clock_gettime_nsec_np/);
+    fs.writeFileSync(datei, "int andere_fassung;\n");
+    assert.throws(() => wendeFaketimePatchAn(dir), /passt nicht zu dieser libfaketime-Quelle/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+t("live-plan leitet den Abrufplan aus den Datenmigrationen ab und laeuft in der Pflicht-CI", () => {
+  const P = require("./fixtures/live-plan"), { NAMEN } = require("./live-plan-abnahme");
+  const { zurueckgehalten, angewendet } = P.migrationen();
+  assert.equal(angewendet[0], P.SPERRE);
+  assert.deepEqual(zurueckgehalten.filter(name => !angewendet.includes(name)), [...P.NICHT_ANGEWENDET].sort());
+  const katalog = P.katalogVorDerSperre(), ids = new Set(katalog.retrievalPaths.map(w => w.id));
+  assert(katalog.retrievalPaths.every(w => !["paused", "archived"].includes(w.status)), "Vor der Sperre ist jeder Weg eingeschaltet");
+  assert(!ids.has("rp-bundesregierung-presse-govdata-rss") && ids.has("rp-bundesregierung"), "Spaeter angelegte Wege kommen nur aus ihrer Migration");
+  assert(katalog.packagePaths.every(l => ids.has(l.retrieval_path_id)));
+  assert(NAMEN.length >= 12 && new Set(NAMEN).size === NAMEN.length);
+  const ablauf = fs.readFileSync(path.join(__dirname, "../.github/workflows/manuelle-quellenpruefung.yml"), "utf8");
+  assert.match(ablauf, /quellen-entwicklungspruefung\.js produktionsnah ohne live-plan/);
+  assert.match(ablauf, /require\("\.\/scripts\/live-plan-abnahme"\)/);
+});
 t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   const r = pruefeOsNetzsperre({ spawn: () => ({ stdout: "EPERM\n" }) });
   assert.equal(r.ok, process.platform === "darwin");

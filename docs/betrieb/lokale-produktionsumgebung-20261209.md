@@ -24,12 +24,34 @@ node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragste
 - Bei `werkzeuge.vollstaendig: false` zeigt `werkzeuge.vorhanden`, welche Werkzeuge fehlen. Den oben dokumentierten `werkzeuge`-Schritt am dafür freigegebenen isolierten Mac-Prüfplatz nutzen.
 - Bei `netzsperre.ok: false` die Vollprüfung in diesem Prüfkontext anhalten. `netzsperre.grund` kann etwa `sandbox-exec: sandbox_apply: Operation not permitted` melden. Erst am vorgesehenen Mac-Prüfplatz mit `netzsperre.ok: true` fortfahren. Ein erfolgreicher lokaler HTTP-Start ersetzt diesen Nachweis nicht.
 
-Läufe: `lauf [sauberer-morgen|pilot-morgen|pilot-dreitage|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
+Läufe: `lauf [live-plan|sauberer-morgen|pilot-morgen|pilot-dreitage|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
 [--ki-tageslimit USD] [--stoerung …] [--speicher MB]`. Standard ist **HEAD plus lokale Änderungen an Git-bekannten Dateien (einschließlich neuer, bereits gestagter Dateien)** (Kreislauf „Fehler beheben, neu prüfen“). `--ref origin/main` prüft den exakten GitHub-Stand.
 Berichte: `.helmut-lokal/berichte/<zeit>-<variante>/` (`ergebnis.md` verständlicher Befund, `bericht.json/md`
 Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und überlagerten Dateien).
 
 `pilot-morgen` verwendet einen leeren lokalen Bestand und simuliert den 11.12.2026 bis zum Kundenlesepunkt um 07:30 Uhr Berlin. Die 41 amtlichen Pflichtwege folgen dem Code-Katalog und dem für die Abnahme bestätigten Pilotplan. Die Variante prüft jeden Abrufbeleg, zwei fertige Analysen, beide Lage-Quellenreferenzen, ein sichtbares Radar-Signal und das gespeicherte Morgenbriefing. Optionale Wege und Antworten sind synthetisch. Zur Live-Versorgung und zu externen Modellantworten braucht es eigene Betriebsbelege.
+
+### Heutiger Abrufplan (`live-plan`, 01.01.2027)
+
+```bash
+node scripts/helmut-lokal.js lauf live-plan    # rund 20 Sekunden
+```
+
+Diese Variante ist dem Betrieb am nächsten. Sie läuft auch in der Pflicht-CI („Produktionsnaher Morgen“).
+
+- **Plan:** Alle Katalogwege liegen eingeschaltet in der Datenbank. Danach laufen die echten Datenmigrationen ab der
+  Quellensperre (`20261230210000`). Übrig bleiben die 20 Wege, die Production hat, dazu die Personensuche und sechs Suchen
+  des Mandats. Es gibt keine zweite Quellenliste. Nicht angewendete Migrationen stehen in `NICHT_ANGEWENDET`
+  (`scripts/fixtures/live-plan.js`). **Nach jeder Freigabe dort streichen und `WEGE_IN_PRODUCTION` anpassen.** Eine neue
+  Datenmigration ab der Sperre, die einen Weg ändert, macht den Lauf rot, bis das entschieden ist.
+- **Rechteliste:** unverändert aktiv. Die älteren Varianten öffnen gesperrte Anbieter künstlich, diese nicht.
+- **Umgebung:** Der Inhaltsweg steht wie auf dem Quellenworker (`HELMUT_ARTIKELKONTEXT=on`, 18 Hosts).
+- **Ablauf:** 12. und 13.01.2027 ganz, gelesen jeweils um 07:30 Uhr Berliner Zeit. Am zweiten Tag antwortet Destatis mit 503.
+- **Prüfpunkte:** feste Liste `PUNKTE` in `scripts/live-plan-abnahme.js`. Jeder läuft immer; fehlt einer, ist der Lauf rot.
+  „Teilweise“ und „vollständig“ sind beim Tagespaket beide richtig, solange jede Lücke benannt ist.
+- **Grenzen:** Mandat, Meldungen und Modellantworten sind erfunden. Der Lauf belegt nicht, dass ein Anbieter heute antwortet
+  oder sein Format behält, und nicht die Sprachqualität des echten Modells. `HELMUT_ARTIKELKONTEXT` und die Zahl der Hosts
+  sind in Production gelesen, die Hostnamen stammen aus der Freigabe vom 09.11.2026.
 
 ### Dreitagesabnahme
 
@@ -121,6 +143,21 @@ erhielt eine quittierte Teilfassung. Sieben simulierte Modellaufrufe und
 dieselbe DIP-Teilquittung am zweiten Morgen. Die synthetische Terminabfrage
 hatte die angeforderte Drucksachennummer mit der Tagesantwort verwechselt.
 Die gezielte Fixture-Korrektur bindet Nachladungen an die angeforderte Nummer.
+
+## Anpassungen der Werkzeuge an macOS (01.01.2027)
+
+Beide Dateien liegen unter `scripts/lokal-umgebung/macos/`. CI und Linux nutzen sie nicht.
+
+- **`libfaketime-macos-fork.patch`:** libfaketime 0.9.12 fragt die Uhr über einen Mach-Port, der nach `fork()` nicht mehr gilt.
+  macOS beendete deshalb zufällig Datenbankprozesse („terminated by signal 9“, Absturzbericht `EXC_GUARD`). Der Patch nutzt
+  `clock_gettime_nsec_np`. Passt er nicht genau, bricht der Bau ab. Lasttest mit 300 Verbindungen: kein Abbruch.
+- **`shm-ersatz.c`:** macOS verweigert nach vielen Läufen jedes `shmget` („Cannot allocate memory“) bis zum Neustart. Der Ersatz
+  gehört fest zum Bau, denn ohne ihn hilft nur der Neustart des Macs. PostgreSQL braucht diesen Speicher nur als Startsperre
+  (56 Byte); die Daten liegen in `mmap`. Gegen einen doppelten Start schützen weiter `postmaster.pid` und die Startsperre von
+  `helmut-lokal`. Der Ersatz ist fest eingebunden, weil macOS eingehängte Bibliotheken beim Start über `/bin/sh` entfernt.
+- **Apple Silicon:** Die ganze Kette entsteht für x86_64 und läuft unter Rosetta, weil PostgREST nur dafür gepinnt ist.
+- **Ältere Werkzeuge:** `doctor` meldet eine unveränderte libfaketime oder einen fehlenden Ersatz unter `hinweise`. Mit
+  unveränderter libfaketime startet die Datenbank nicht. `werkzeuge` baut nur die betroffenen Teile neu.
 
 ## Was wiederverwendet wird (und was neu ist)
 
