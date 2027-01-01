@@ -240,6 +240,9 @@ von Anbietern ohne dokumentierte Textfreigabe. Es entscheidet mit derselben Rech
 
 - **Was bleibt:** Zeile, Überschrift, Datum, Link, Quelle, Fundstellen, Verknüpfungen, Kennungen und Hashes. Ein Text bleibt, sobald die Adresse oder
   eine Fundstelle frei ist. Lizenzen mit Vermerk gelten auf ihrem eigenen Weg. Termine und Tagesordnungen sind Tatsachen und bleiben.
+  Freie Daten bleiben auch dann, wenn der Eintrag auf eine andere Seite oder in anderer Schreibweise verweist (`freieDaten`: DIP, GovData,
+  Abstimmungslisten, öffentliche Aufträge, PARDOK-Schnittstelle, die beiden Einzeldokumente von RKI und BIBB). Das gilt über die Quellenkennung, auch bei
+  ausgeschalteten Quellen, aber nicht für den Artikeltext der verlinkten Seite. Aus dem Katalog entfernt wurde keine Quelle mit freien Daten.
   Beiträge in offenen Aufträgen und Beiträge ohne Adresse werden übersprungen und gezählt.
 - **Sechs Bereiche, je ein eigener Lauf.** Reihenfolge: `vorgaenge` (zählt nur und braucht die Auszüge noch), dann `briefings`, `zwischenspeicher`,
   `fassungen`, `artikelkontext`, `dokumente`.
@@ -256,9 +259,12 @@ von Anbietern ohne dokumentierte Textfreigabe. Es entscheidet mit derselben Rech
   Schreibvorgang über das vorhandene Compare-and-Set. Hat ein Abruf inzwischen geschrieben, gewinnt dieser (Exit 4). Nicht während eines Quellenlaufs starten.
 - **`vorgaenge`:** zählt Vorgänge, deren Text einen Auszug wörtlich enthält, und wie viele davon die Anzeige noch zeigt (`inAnzeige`). Leeren ist hier bewusst
   nicht gebaut: Ein Vorgang ohne Text gilt überall als unverstanden.
-- **Probelauf ist der Standard:** `node scripts/textauszuege-leeren.js --bereich=dokumente`. Ausgabe nur Zahlen.
+- **Probelauf ist der Standard:** `node scripts/textauszuege-leeren.js --bereich=dokumente`. Ausgabe nur Zahlen. Für `dokumente`, `fassungen` und
+  `zwischenspeicher` zusätzlich `aufschluesselung`: Anzahl je Quellenkennung und Rechnername, höchstens 60 Zeilen, der Rest als Summe. Vor dem Schreiben durchsehen.
 - **Schreiben nur mit Freigabe des Betreibers:** `HELMUT_TEXTAUSZUEGE_LEEREN=on node scripts/textauszuege-leeren.js --bereich=dokumente --schreiben --max=200`.
   Höchstens 1.000 je Lauf, in Blöcken von 25, bedingt auf den gelesenen Stand, mit Gegenprobe je Block. Exit 4 heißt: Grenze oder Konflikt, erneut starten.
+  Die Bedingung umfasst alle gelesenen Felder samt Prüfsummen. Direkt vor jedem Block werden die Fundstellen noch einmal gelesen: Ist inzwischen ein freier Weg
+  dazugekommen, bleibt der Text. Mit einer leeren, gekürzten oder unwirksamen Rechteliste beginnt kein Lauf (`textauszuege-rechteliste-unplausibel`).
 - **Aufruf am Server** (Umgebung der App, dort noch nicht erprobt). Das Werkzeug kommt mit dem App-Release nach `/opt/helmut/app/scripts`; im
   Worker-Image liegt es nicht. Einmaliger Lauf als `deploy`, ohne neue dauerhafte Einheit. systemd liest die Umgebungsdatei, kein Schlüssel wird ausgegeben:
 
