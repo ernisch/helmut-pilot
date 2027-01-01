@@ -44,6 +44,8 @@ const SZENARIEN = Object.freeze([
     beleg: "docs/betrieb/quellen-monatssimulation-20261125.md", art: "pruefstand", variante: "wiederanlauf" },
   { id: "pilot-morgen-sauber", titel: "Sauberer simulierter Morgen (synthetisches Bundestagsmandat)", ursprung: "probe",
     beleg: "docs/betrieb/quellenpruefstand-20261119.md", art: "pruefstand", variante: "sauberer-morgen" },
+  { id: "live-plan", titel: "Zwei Betriebstage mit dem heutigen Abrufplan aus Production und unveränderter Rechteliste", ursprung: "probe",
+    beleg: "docs/betrieb/lokale-produktionsumgebung-20261209.md", art: "pruefstand", variante: "live-plan" },
   { id: "pilottag", titel: "Ein regulärer Betriebstag vom Quellenplan bis zur letzten Kundenausgabe", ursprung: "probe",
     beleg: "docs/betrieb/lokale-produktionsumgebung-20261209.md", art: "pruefstand", variante: "pilottag" },
   { id: "pilottage", titel: "Zwei reguläre Betriebstage mit Queue- und Budgetwechsel", ursprung: "probe",

@@ -116,7 +116,8 @@ async function warteAufRest({ api, url, token }) {
   throw Error(`Isoliertes PostgREST nicht bereit (${startfehler || api.exitCode || "Zeitgrenze"})`);
 }
 
-async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = false, synthetischeBundesmedien = false } = {}) {
+async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = false, synthetischeBundesmedien = false,
+  spaetereMigrationen = [] } = {}) {
   pruefeIsolation();
   const env = process.env;
   const host = env.HELMUT_TEST_PG_HOST, port = env.HELMUT_TEST_PG_PORT, user = env.HELMUT_TEST_PG_USER;
@@ -223,11 +224,14 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
     // Der gemessene Pilotbestand verwendet noch die Legacy-Tabelle ohne diese Migration.
     if (monatslauf) psql(`alter table public.llm_usage drop column tenant_id, drop column profile_id,
       drop column run_id, drop column pipeline_step;`);
-    const angewendet = [...MIGRATIONEN, ...neuereMigrationen()];
-    for (const name of angewendet) {
-      if (monatslauf && name === "20260902121500_llm_usage_relational.sql") continue;
+    const angewendet = [...MIGRATIONEN, ...neuereMigrationen()].filter(name => !spaetereMigrationen.includes(name));
+    function migriere(name) {
       try { psql(readFileSync(path.join(SUPABASE, "migrations", name), "utf8")); }
       catch (error) { throw Error(`Migration im Prüfstand fehlgeschlagen (${name}): ${String(error.stderr || "").split("\n").find(zeile => zeile.startsWith("ERROR:")) || error.code}`); }
+    }
+    for (const name of angewendet) {
+      if (monatslauf && name === "20260902121500_llm_usage_relational.sql") continue;
+      migriere(name);
     }
     // Nur diese Wegprojektion der flüchtigen Prüfdatenbank setzt eine synthetische Medienklasse.
     // Der unveränderte Produktleser verarbeitet sie über denselben Katalogvertrag wie andere Klassen.
@@ -360,6 +364,8 @@ async function starteQuellenDatenbank({ begrenzterPool = false, monatslauf = fal
       api = restStart();
       await warteAufRest({ api, url: `http://${host}:${apiPort}`, token });
     },
+    // Erst nach der Katalogbefüllung anwendbar: Datenmigrationen wirken nur auf vorhandene Zeilen.
+    migriere(name) { migriere(name); angewendet.push(name); },
     psql, storage, seed, stoppe, stand, pruefeEngpass, restBericht: gateway.bericht, konfiguration: {
       postgresVersion, postgrestVersion, migrationen: angewendet, basis: "supabase/schema.sql",
       pgvectorVersion: psql("select extversion from pg_extension where extname = 'vector';"), claimMd5,

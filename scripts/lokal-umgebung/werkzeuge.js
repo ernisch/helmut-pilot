@@ -11,6 +11,11 @@
 // PostgREST, pgvector und libfaketime hat das Projekt fuer diese Quellen nicht ueber eine
 // unabhaengige Datei veroeffentlicht; die Summen sind beim ersten Bezug (TLS, GitHub-Release/
 // Tag) festgehalten (TOFU) — spaetere Abweichung bricht den Bau ab.
+//
+// Zwei Anpassungen an macOS, beide unter scripts/lokal-umgebung/macos/ und beide nur auf dem Mac:
+//   libfaketime-macos-fork.patch: libfaketime 0.9.12 fragt die Uhr ueber einen Mach-Port, der nach fork() nicht mehr
+//     gilt. macOS beendet dann zufaellig Datenbankprozesse (EXC_GUARD, „terminated by signal 9“).
+//   shm-ersatz.c: macOS verweigert nach vielen Laeufen jedes shmget bis zum Neustart des Rechners.
 
 const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
@@ -21,6 +26,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const BASIS = path.join(ROOT, ".helmut-lokal");
 const PREFIX = path.join(BASIS, "prefix");
 const BIN = path.join(BASIS, "bin");
+const MACOS = path.join(__dirname, "macos");
 
 const QUELLEN = Object.freeze({
   postgresql: { version: "17.6", datei: "postgresql-17.6.tar.bz2",
@@ -49,6 +55,16 @@ const pfade = Object.freeze({
 
 function sha256(datei) { return createHash("sha256").update(fs.readFileSync(datei)).digest("hex"); }
 function sh(befehl, args, opt = {}) { return execFileSync(befehl, args, { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", ...opt }); }
+// Die gepinnte PostgREST-Datei gibt es nur fuer x86_64. Auf Apple Silicon entsteht deshalb die ganze Kette fuer x86_64 und
+// laeuft unter Rosetta. Eine eingehaengte Bibliothek muss dieselbe Architektur haben wie PostgreSQL. Ohne diese Vorgabe baut
+// libfaketime fuer arm64e, und dort bricht der Linker ab („PAC signed pointer“).
+const CC = "cc -arch x86_64";
+
+// Nur die unveraenderte Fassung fragt den Mach-Uhrdienst. Der Name steht dann als Import in der Datei.
+const faketimeAngepasst = (datei = pfade.faketime) => !fs.readFileSync(datei).includes("host_get_clock_service");
+
+// Kein Muss: Ohne den Ersatz laeuft die Datenbank, solange macOS noch System-V-Speicher vergibt.
+const mitShmErsatz = () => fs.readFileSync(pfade.postgres).includes("helmut-shm-ersatz-1");
 
 function status() {
   const vorhanden = Object.fromEntries(Object.entries(pfade).map(([k, p]) => [k, fs.existsSync(p)]));
@@ -57,7 +73,14 @@ function status() {
   if (vorhanden.postgrest) {
     try { versionen.postgrest = sh(pfade.postgrest, ["--version"]).trim(); } catch (e) { versionen.postgrest = "nicht lauffaehig"; }
   }
-  return { vollstaendig: Object.values(vorhanden).every(Boolean), vorhanden, versionen };
+  const angepasst = vorhanden.faketime && faketimeAngepasst();
+  const shmErsatz = vorhanden.postgres && mitShmErsatz();
+  const hinweise = [];
+  if (vorhanden.faketime && !angepasst) hinweise.push("libfaketime ist die unveraenderte Fassung. Mit ihr beendet macOS zufaellig Datenbankprozesse "
+    + "(„terminated by signal 9“). Beheben: node scripts/helmut-lokal.js werkzeuge (baut nur die fehlenden Teile neu).");
+  if (vorhanden.postgres && !shmErsatz) hinweise.push("PostgreSQL ohne eingebauten Ersatz fuer System-V-Speicher. Meldet es beim Start „shmget … Cannot allocate memory“, "
+    + "hilft node scripts/helmut-lokal.js werkzeuge statt eines Neustarts.");
+  return { vollstaendig: Object.values(vorhanden).every(Boolean) && angepasst, vorhanden, faketimeAngepasst: angepasst, shmErsatz, hinweise, versionen };
 }
 
 function lade(name, log) {
@@ -72,27 +95,48 @@ function lade(name, log) {
   return ziel;
 }
 
-function entpacke(archiv, ziel, flags) {
+function entpacke(archiv, ziel, flags, ebenen = 1) {
   fs.rmSync(ziel, { recursive: true, force: true });
   fs.mkdirSync(ziel, { recursive: true });
-  sh("tar", [flags, archiv, "-C", ziel, "--strip-components=1"]);
+  sh("tar", [flags, archiv, "-C", ziel, `--strip-components=${ebenen}`]);
+}
+
+// Passt ein Abschnitt nicht genau, bricht der Bau ab: Eine halb angepasste Bibliothek waere schlimmer als keine.
+function wendeFaketimePatchAn(src) {
+  try { sh("patch", ["-p1", "--fuzz=0", "--batch", "-i", path.join(MACOS, "libfaketime-macos-fork.patch")], { cwd: src }); }
+  catch (error) { throw new Error("libfaketime-macos-fork.patch passt nicht zu dieser libfaketime-Quelle — Abbruch: " + String(error.stdout || error.message).trim().slice(-300)); }
+}
+
+// Neue Datei statt Ueberschreiben: Eine laufende Datenbank behaelt ihre alte Fassung, und macOS verwirft keine bekannte Signatur.
+function ersetze(von, nach) {
+  fs.copyFileSync(von, nach + ".neu");
+  fs.renameSync(nach + ".neu", nach);
 }
 
 function bauen({ log = console.error } = {}) {
   if (process.platform !== "darwin") throw new Error("Dieser Bau ist fuer macOS; unter Linux gilt der Docker-Weg der CI.");
-  if (process.arch !== "x64") throw new Error("PostgREST-Binaerdatei ist auf x64 gepinnt; arm64 benoetigt eine eigene gepruefte Quelle.");
-  for (const werkzeug of ["cc", "make", "install_name_tool", "codesign"]) sh("which", [werkzeug]);
+  const appleSilicon = sh("sysctl", ["-in", "hw.optional.arm64"]).trim() === "1";
+  try { if (appleSilicon) sh("/usr/bin/arch", ["-x86_64", "/usr/bin/true"]); }
+  catch { throw new Error("PostgREST-Binaerdatei ist auf x86_64 gepinnt; auf Apple Silicon wird dafuer Rosetta benoetigt."); }
+  for (const werkzeug of ["cc", "make", "patch", "install_name_tool", "codesign"]) sh("which", [werkzeug]);
   fs.mkdirSync(path.join(BASIS, "src"), { recursive: true });
   const nproc = sh("sysctl", ["-n", "hw.ncpu"]).trim();
   const s = status();
 
-  if (!s.vorhanden.postgres) {
+  if (!s.shmErsatz) {
     const src = path.join(BASIS, "src/postgresql");
     entpacke(lade("postgresql", log), src, "xjf");
     log("Baue PostgreSQL 17.6 (einige Minuten) …");
-    sh("./configure", [`--prefix=${PREFIX}`, "--without-icu", "--without-readline", "--without-zlib"], { cwd: src });
+    sh("./configure", [`--prefix=${PREFIX}`, "--without-icu", "--without-readline", "--without-zlib",
+      `CC=${CC}`, ...(appleSilicon ? ["--build=x86_64-apple-darwin", "--host=x86_64-apple-darwin"] : [])], { cwd: src });
     sh("make", ["-j", nproc, "-s"], { cwd: src, maxBuffer: 1 << 28 });
+    // Nur das Serverprogramm noch einmal binden, jetzt mit dem Ersatz fuer System-V-Speicher.
+    const ersatz = path.join(BASIS, "src/shm-ersatz.o");
+    sh("cc", ["-arch", "x86_64", "-O2", "-Wall", "-Werror", "-c", "-o", ersatz, path.join(MACOS, "shm-ersatz.c")]);
+    fs.rmSync(path.join(src, "src/backend/postgres"));
+    sh("make", ["-C", "src/backend", "-s", "postgres", `LDFLAGS_EX=${ersatz}`], { cwd: src, maxBuffer: 1 << 28 });
     sh("make", ["-s", "install"], { cwd: src, maxBuffer: 1 << 28 });
+    if (!mitShmErsatz()) throw new Error("PostgreSQL wurde ohne den Ersatz fuer System-V-Speicher gebunden — Abbruch");
   }
   if (!s.vorhanden.vektor) {
     const src = path.join(BASIS, "src/pgvector");
@@ -102,18 +146,21 @@ function bauen({ log = console.error } = {}) {
     sh("make", ["-s", `PG_CONFIG=${pgc}`], { cwd: src });
     sh("make", ["-s", "install", `PG_CONFIG=${pgc}`], { cwd: src });
   }
-  if (!s.vorhanden.faketime) {
+  if (!s.faketimeAngepasst) {
     const src = path.join(BASIS, "src/libfaketime");
     entpacke(lade("libfaketime", log), src, "xzf");
     log("Baue libfaketime …");
+    wendeFaketimePatchAn(src);
     // macOS-Makefile (dyld-Interposing); das Linux-Makefile uebersetzt auf Darwin nicht.
-    sh("make", ["-f", "Makefile.OSX", "-s"], { cwd: path.join(src, "src") });
-    fs.copyFileSync(path.join(src, "src/libfaketime.1.dylib"), pfade.faketime);
+    sh("make", ["-f", "Makefile.OSX", "-s", "ARCH=x86_64", `CC=${CC}`], { cwd: path.join(src, "src") });
+    const neu = path.join(src, "src/libfaketime.1.dylib");
+    if (!faketimeAngepasst(neu)) throw new Error("libfaketime wurde ohne die macOS-Anpassung gebaut — Abbruch");
+    ersetze(neu, pfade.faketime);
   }
   if (!s.vorhanden.postgrest || s.versionen.postgrest === "nicht lauffaehig") {
     fs.mkdirSync(BIN, { recursive: true });
     const tmp = path.join(BASIS, "src/postgrest");
-    entpacke(lade("postgrest", log), tmp, "xJf");
+    entpacke(lade("postgrest", log), tmp, "xJf", 0); // Das Archiv enthaelt nur die Programmdatei, keinen Ordner.
     fs.copyFileSync(path.join(tmp, "postgrest"), pfade.postgrest);
     fs.chmodSync(pfade.postgrest, 0o755);
     // Die Release-Datei verweist auf ein fremdes libpq (postgresql@14 aus Homebrew). Umlenken auf
@@ -123,9 +170,9 @@ function bauen({ log = console.error } = {}) {
     sh("codesign", ["--force", "-s", "-", pfade.postgrest]);
   }
   const ende = status();
-  if (!ende.vollstaendig) throw new Error("Werkzeugkette unvollstaendig: " + JSON.stringify(ende.vorhanden));
+  if (!ende.vollstaendig) throw new Error("Werkzeugkette unvollstaendig: " + JSON.stringify({ ...ende.vorhanden, faketimeAngepasst: ende.faketimeAngepasst }));
   if (!/PostgREST 12\.2\.3/.test(ende.versionen.postgrest || "")) throw new Error("PostgREST-Version unerwartet");
   return ende;
 }
 
-module.exports = { QUELLEN, pfade, status, bauen, BASIS, ROOT };
+module.exports = { QUELLEN, pfade, status, bauen, faketimeAngepasst, wendeFaketimePatchAn, BASIS, ROOT };
