@@ -86,7 +86,7 @@ Aufträge, falsch gezählte Pflichtbereiche). Jeder PR mit unabhängiger Abnahme
 | PR | Ziel und Dateien | Zeilen | Tests | Risiko | Parallel |
 |---|---|---|---|---|---|
 | A | Sperre und Frist ohne Katalogkennung: `scalable-pipeline.js`, `relevanz-aufraeumen.js` | +80 | Altauftrag ohne Katalogeintrag, Frist | mittel | nein |
-| B (gebaut 01.01.2027, 164 Wege entfernt; Abnahme offen) | Google-Katalog: `sources.js`, `landesmodule-kandidaten/-verifikation/-quellen.js`, `fach-parteiquellen.js:226`, `bundeswege-reparaturen.js`, `radar-veroeffentlichungen.js`, Seeds | −1.500 | Seed-Drift, Pakete, Radar | mittel | mit C |
+| B (erledigt 01.01.2027, #1950, 164 Wege entfernt) | Google-Katalog: `sources.js`, `landesmodule-kandidaten/-verifikation/-quellen.js`, `fach-parteiquellen.js:226`, `bundeswege-reparaturen.js`, `radar-veroeffentlichungen.js`, Seeds | −1.500 | Seed-Drift, Pakete, Radar | mittel | mit C |
 | C | Google-Anzeigen: `client.js`, `server.js`, `v3_logik.js` | −120 | Admin, Browser | niedrig | mit B |
 | D | Google-Abruf: Gate umbenennen; `crawler.js:959–1230`, `storage.js:1586 ff.`, `scheduler.js`, `scalable-pipeline.js`, `worker-betrieb.js:403`, `anbieter-steuerung.js`, `oeffentliche-suchbegriffe.js`, `source-mode.js`, `source-demand.js`, `crawl-run-state.js` | −1.200 | Crawler, Abrufabstand, GDELT, Queue | **hoch** | nein |
 | E | Andere Quellen aus Katalog und Seeds | −1.500 | Wege-Test, Seed-Drift | mittel | nein |
@@ -97,12 +97,13 @@ Aufträge, falsch gezählte Pflichtbereiche). Jeder PR mit unabhängiger Abnahme
 
 D bei Bedarf teilen: Linkauflösung, dann Umbenennung.
 
-**Stand 01.01.2027:** A ist gemergt (#1943). Hinweise aus der Abnahme für die nächsten Schritte:
+**Stand 01.01.2027:** A (#1943) und B (#1950) sind gemergt und live. Hinweise aus der Abnahme für die nächsten Schritte:
 
 - **B:** `scripts/quellen-abbau-altauftraege-test.js:100` wird mit B rot und ist dort anzupassen. `quellen-medienfrist.js` (189 Kennungen) nicht kürzen, sonst verlieren Altdokumente ihre kurze Frist.
-- **B:** Die Liste enthält sieben Regionskennungen eines einzelnen Wahlkreises; nicht ausweiten, mit B entfernen.
+- **B:** Die Liste enthält sieben Regionskennungen eines einzelnen Wahlkreises; nicht ausweiten. Mit B bewusst **nicht** entfernt, weil die Altdokumente sonst ihre kurze Frist verlieren; erst mit H.
 - **E:** `fach-bibb-qube-21168` gilt ohne `bekanntgabe` als frei; beim Entfernen ausdrücklich behandeln.
 - **Später:** `scalable-pipeline.js:1043` wirft bei fehlender Quelle vor der Rechteprüfung in `:1049`. Der Sperrgrund steht nicht in der Auftragszeile. `artikel-versionskonflikt-test.js:74` schaltet die Prüfung für die ganze Suite ab.
+- **F/H aus der Abnahme von B:** `rp-be-staatskanzlei` ist der 165. Google-Weg, steht nur noch in der Datenbank und fehlt im eingefrorenen Altbestand und in `ALTWEGE_IN_DATENBANK`. „Regional Niedersachsen“ ist aktiv, hat aber keinen Weg mehr. `quellen-abbau-google-katalog-test.js:66` prüft den Ausschlussgrund nicht, `saas-foundation-test.js:246` läuft leer.
 - **F:** Die lokalen Morgenvarianten `zwei-mandate-morgen` und `pilot-pflichtquellen` sind seit der Quellensperre veraltet (3 und 19 rote Punkte, auf `main` und mit A gleich) und mit den Pflichtbereichen neu zu fassen.
 
 ## 4. Pflichtbereiche nach dem Abbau
