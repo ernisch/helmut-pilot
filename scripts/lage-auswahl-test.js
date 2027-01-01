@@ -3,7 +3,7 @@
 // Plätze der Lage, die Mitteilung des Tages zur Stellvertretung fiel heraus. Und eine Meldung nur über Berlin und
 // Brandenburg stand in der Lage eines Mandats aus Niedersachsen. Geprüft wird der echte Lagepfad, ersetzt ist nur der
 // Speicher. Alle Meldungen und Mandate sind erfunden. Kein Netz, kein Modell.
-require("./fixtures/quellenrechte-offen")();
+const echteRechte = require("./fixtures/quellenrechte-offen")();
 const A = require("node:assert/strict"), { mock } = require("node:test");
 const JETZT = Date.parse("2026-11-11T05:10:00Z"); // Mittwoch, 06:10 Uhr in Berlin
 mock.timers.enable({ apis: ["Date"], now: JETZT });
@@ -87,11 +87,14 @@ const nur = async (profile, x) => (await lage(profile, [x, vorgang("bund", "Bund
     const titel = Array.from({ length: 4 }, (_, i) => { const v = vorgang("titel" + i, `Tarifbindung in der Branche ${i + 1} sinkt weiter`, { am: GESTERN }); v.docs[0].summary = null; return v; });
     const { ids } = await lage(NORD, [...alt(14), ...titel, klinik("neu")]);
     A(ids.includes("neu"), "" + ids); A(!ids.some(id => id.startsWith("titel")));
-    const rechte = require("../lib/helmut/quellenrechte"), vorher = rechte.recht;
-    rechte.recht = url => String(url).includes("nur-titel.example") ? { nutzung: "titel" } : vorher(url);
-    try { const { ohneText } = require("../lib/helmut/lage-auswahl"), von = url => ({ id: "rd", title: "T", url });
-      A.equal(ohneText([von("https://nur-titel.example/1")]), true); A.equal(ohneText([von("https://nur-titel.example/1"), von("https://example.org/1")]), false); A.equal(ohneText([]), false);
-    } finally { rechte.recht = vorher; }
+    const { ohneText } = require("../lib/helmut/lage-auswahl"), BREG = "https://www.bundesregierung.de/breg-de/aktuelles/beispiel-2470001";
+    echteRechte();
+    try {
+      A.equal(ohneText([{ id: "rd", source_id: "bundesregierung", url: BREG }]), true, "Die Internetseite gibt nur die Überschrift frei");
+      A.equal(ohneText([{ id: "rd", source_id: "bundesregierung-presse-govdata-rss", url: BREG }]), false, "Derselbe Beitrag aus dem freien Datensatz hat Text");
+      A.equal(ohneText([{ id: "a", source_id: "bundesregierung", url: BREG }, { id: "b", source_id: "bundesregierung-presse-govdata-rss", url: BREG }]), false, "Eine Quelle mit Text genügt");
+      A.equal(ohneText([]), false);
+    } finally { require("./fixtures/quellenrechte-offen")(); }
   });
   await test("Montags zählt Neues seit Freitag, an anderen Tagen nicht", async () => {
     const pool = am => [...Array.from({ length: 14 }, (_, i) => vorgang("alt" + i, `Tarifbindung im Betrieb Nummer ${i + 1} wird gestärkt`, { am: new Date(Date.now() - (4.5 + i / 10) * TAG).toISOString() })), klinik("neu", { am })];
