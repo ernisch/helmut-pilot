@@ -84,6 +84,7 @@ const {
 } = require("./lib/helmut/op03-supabase-auth");
 const { createAccountTransition, canUseGoTrue } = require("./lib/helmut/op03-kontowechsel");
 const accounts = require("./lib/helmut/accounts");
+const kiKennzeichnung = require("./lib/helmut/ki-kennzeichnung");
 const inviteMail = require("./lib/helmut/invite-mail");
 // Timing-Schutz des anonymen Passwort-Resets (Entkopplung + Antwortgitter).
 const resetTiming = require("./lib/helmut/reset-timing");
@@ -1100,7 +1101,7 @@ async function handleRequest(request, response) {
       }
     }
     return handleAsync(response, async () => {
-      const result = await exportProfileData(politicianId);
+      const result = kiKennzeichnung.kennzeichneAuskunft(await exportProfileData(politicianId));
       // DSGVO-Audit-Trail (Audit-Fix 2026-07): Export/Loeschung werden mit
       // minimalen Metadaten protokolliert (keine Inhalte).
       if (!op03Runtime.currentSession()) {
@@ -1287,6 +1288,10 @@ async function handleRequest(request, response) {
       const result = await (scoped ? op03Runtime.withApprovedOffice(politicianId, recheckOffice, generate) : generate());
       if (scoped && (result.fallbackReason === "op03-buero-beleg-geaendert"
         || result.aiEnabled && !await recheckOffice())) return anlassFehlt();
+      // Nur der Pruefwert, nie der Text. Er folgt Auskunft, Loeschung und Obergrenze des Protokolls; ohne Ablage bleibt der Entwurf nutzbar.
+      if (result.aiEnabled && result.text && !scoped) await accounts.recordAudit({ action: "ki.text", userId: authUser?.id || null,
+        politicianId, detail: kiKennzeichnung.pruefwert(result.text) })
+        .catch(() => console.warn("[ki-kennzeichnung] Pruefwert nicht gespeichert"));
       return body.office === true ? { ...result, bueroQuellenbindung: decision.bueroQuellenbindung } : result;
     });
   }

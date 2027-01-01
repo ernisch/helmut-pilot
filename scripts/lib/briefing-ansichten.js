@@ -3,7 +3,7 @@
 // Details und erweiterte Radarsegmente gehoeren ausdruecklich zum Pruefumfang.
 const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
 const root = path.join(__dirname, "../..");
-function loadClient(now) {
+function loadClient(now, zusatz = "") {
   let code = fs.readFileSync(path.join(root, "client.js"), "utf8");
   // Auto-Boot-Aufruf(e) am Ende entfernen (kein Netz/keine Timer im Test).
   code = code.replace(/^\s*loadBriefing\(\)[\s\S]*$/m, "");
@@ -32,7 +32,8 @@ function loadClient(now) {
         radar: Boolean(r && radarStateHasContent(r.anzeige || r))
       } };
     }
-  };`;
+  };
+${zusatz}`;
 
   const noop = () => {};
   const fakeNode = () => ({
@@ -84,3 +85,4 @@ module.exports = function render(briefing, now, mandat = null, mitBuero = false)
   if (!Number.isFinite(Date.parse(now))) throw new Error("bereichspruefung-zeit-fehlt");
   return loadClient(now).render(briefing, mandat, mitBuero);
 };
+module.exports.loadClient = loadClient;

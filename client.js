@@ -5428,7 +5428,7 @@ function renderProsaEinordnung(data) {
         ${b.tatsachen.saetze.map(s => `<p>${escapeHtml(s.text)}</p>`).join("")}
         ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Quelle öffnen</a>` : ""}
       </section>
-      <section class="prosa-einordnung" aria-label="KI Einordnung">
+      <section class="prosa-einordnung" aria-label="KI Einordnung"${kiMerkmal()}>
         <h2>KI Einordnung</h2><p class="prosa-hinweis">Zusätzlich geprüft, kann Fehler enthalten.</p>
         ${b.einordnung.felder.map(f => `<h3>${escapeHtml(f.label)}</h3><p>${escapeHtml(f.text)}</p>`).join("")}
       </section>
@@ -5473,7 +5473,7 @@ function renderLageEinordnung(data, compact = false) {
   if (!paragraphs.length) return "";
   const content = `
     <p class="ui-evidence-note">Gespeicherte KI-Einordnung · kein Originalauszug. Die Originalquellen sind je Absatz verlinkt.</p>
-    ${paragraphs.map(p => `<article class="ui-lage-einordnung-absatz"><p data-ui-lage-absatz>${escapeHtml(p.text)}</p>${lageAbsatzMandatsbezugHtml(p)}
+    ${paragraphs.map(p => `<article class="ui-lage-einordnung-absatz"><p data-ui-lage-absatz${kiMerkmal()}>${escapeHtml(p.text)}</p>${lageAbsatzMandatsbezugHtml(p)}
       <div class="vsheet-sources">${p.sources.map(vsheetSourceRow).join("")}</div></article>`).join("")}`;
   return `<section class="ui-lage-einordnung" data-ui-lage-einordnung aria-label="Geprüfte Lageeinordnung">
     ${compact ? renderCustomerDisclosure("Geprüfte Lageeinordnung", content) : `<h2>Geprüfte Lageeinordnung</h2>${content}`}
@@ -5541,7 +5541,7 @@ function renderLageViewInhalt() {
             const kategorieAnzeige = /^quellenhinweis/i.test(kategorie) ? kategorie : "";
             return `<button class="ui-vorgang-row ${id === selectedId ? "is-selected" : ""}" type="button" data-ui-lage-select="${escapeAttribute(id)}" aria-pressed="${id === selectedId}">
               <span class="ui-row-number" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span>
-              <span class="ui-row-content">${kategorieAnzeige ? `<span class="ui-eyebrow">${escapeHtml(kategorieAnzeige)}</span>` : ""}<span class="ui-row-title"${titelListe !== title ? ` title="${escapeAttribute(title)}"` : ""}>${escapeHtml(titelListe)}</span>${summary ? `<span class="ui-row-summary">${escapeHtml(uiKurzAnWortgrenze(uiSieText(summary), 110))}</span>` : ""}${lageField(v.relevanz?.satz) ? `<span class="ui-row-relevance">${escapeHtml(uiRelevanzText(lageField(v.relevanz.satz)))}</span>` : ""}${lageListSourceHtml(v)}</span>
+              <span class="ui-row-content">${kategorieAnzeige ? `<span class="ui-eyebrow">${escapeHtml(kategorieAnzeige)}</span>` : ""}<span class="ui-row-title"${titelListe !== title ? ` title="${escapeAttribute(title)}"` : ""}>${escapeHtml(titelListe)}</span>${summary ? `<span class="ui-row-summary"${kiMerkmal(lageKurzfassungIstKi(v))}>${escapeHtml(uiKurzAnWortgrenze(uiSieText(summary), 110))}</span>` : ""}${lageField(v.relevanz?.satz) ? `<span class="ui-row-relevance">${escapeHtml(uiRelevanzText(lageField(v.relevanz.satz)))}</span>` : ""}${lageListSourceHtml(v)}</span>
               <span class="ui-row-chevron" aria-hidden="true">›</span>
             </button>`;
           }).join("")}
@@ -5774,18 +5774,24 @@ function vsheetBelegeHtml(v) {
   return belege.length ? `<ul class="vsheet-belege">${belege.map((t) => `<li>${escapeHtml(uiSieText(t))}</li>`).join("")}</ul>` : "";
 }
 
+// Kurzfassungen aus Originalen, Quellenhinweisen und Parlamentsdaten sind kein KI-Text.
+function lageKurzfassungIstKi(v) {
+  const kategorie = lageField(v.displayCategory) || lageCardCategory(v);
+  return !v.quellenhinweis && !/^(originalquelle|quellenhinweis|parlamentarischer kontext)/i.test(kategorie);
+}
+
 // Rendert den kompletten Sheet-Inhalt (8 Abschnitte, leere ausgeblendet) aus den
 // bereits vorhandenen Kartendaten — keinerlei Neuberechnung/Fetch/KI.
 // Bereits geladene, vorgangsgebundene Absätze sind Einordnung, keine Originalzitate.
-function lageParagraphContextHtml(v) {
+function lageParagraphContextHtml(v, hinweisSteht = false) {
   if (v.quellenhinweis) return "";
   const id = lageAnzeigeId(v);
   const paragraphs = lageGepruefteAbsaetze(lageData())
     .filter(p => Array.isArray(p.vorgangIds) && p.vorgangIds.includes(id) && lageField(p.text));
   if (!paragraphs.length) return "";
   return `<section class="vsheet-angabe"><h3 class="vsheet-h">Aus der Tageslage</h3>
-    <p class="ui-evidence-note">Von KI erstellt, kein Originalauszug. Kann mehrere Vorgänge betreffen und Fehler enthalten.</p>
-    ${paragraphs.map(p => `<p>${escapeHtml(p.text)}</p>${lageAbsatzMandatsbezugHtml(p)}<div class="vsheet-sources">${(Array.isArray(p.sources) ? p.sources : []).map(q => vsheetDetailQuelle(q, lageField(v.displayTitle) || lageField(v.title), false)).join("")}</div>`).join("")}
+    <p class="ui-evidence-note">${hinweisSteht ? "Zusammenfassung" : "Von KI erstellt"}, kein Originalauszug. Kann mehrere Vorgänge betreffen und Fehler enthalten.</p>
+    ${paragraphs.map(p => `<p${kiMerkmal()}>${escapeHtml(p.text)}</p>${lageAbsatzMandatsbezugHtml(p)}<div class="vsheet-sources">${(Array.isArray(p.sources) ? p.sources : []).map(q => vsheetDetailQuelle(q, lageField(v.displayTitle) || lageField(v.title), false)).join("")}</div>`).join("")}
   </section>`;
 }
 
@@ -5822,6 +5828,7 @@ function vsheetContentHtml(v, aktion = "") {
   const chrono = Array.isArray(v.chronologie) ? v.chronologie : [];
 
   const parlament = v.displayCategory === "Parlamentarischer Kontext";
+  const kiKurz = Boolean(kurz) && lageKurzfassungIstKi(v);
   // Der zugeordnete Absatz entfällt nur, wenn er wortgleich schon oben steht und der Mandatsbezug ebenfalls.
   const absaetze = lageGepruefteAbsaetze(lageData()).filter(p => Array.isArray(p.vorgangIds) && p.vorgangIds.includes(lageAnzeigeId(v)));
   const absatzDoppelt = absaetze.length && relevanz && absaetze.every(p => kurz.includes(lageField(p.text)));
@@ -5832,7 +5839,7 @@ function vsheetContentHtml(v, aktion = "") {
         ${chrono.map((c) => `<li><time>${escapeHtml([c.dateLabel, c.timeLabel].filter(Boolean).join(", "))}</time><p>${escapeHtml(c.text)}</p></li>`).join("")}
       </ul>` : "";
   const weitere = [
-    absatzDoppelt ? "" : lageParagraphContextHtml(v),
+    absatzDoppelt ? "" : lageParagraphContextHtml(v, kiKurz || Boolean(warumPoints.length && !parlament)),
     angabe("Bezug zu Ihrem Profil", vsheetBelegeHtml(v)),
     betroffene,
     angabe("Verlauf", verlauf),
@@ -5851,7 +5858,7 @@ function vsheetContentHtml(v, aktion = "") {
       ${kopfzeile.length ? `<p class="vsheet-metaline">${kopfzeile.map(escapeHtml).join(" · ")}</p>` : ""}
     </header>
 
-    ${kurz ? `<section class="vsheet-sec"><p class="vsheet-lede">${escapeHtml(uiSieText(kurz))}</p></section>` : ""}
+    ${kurz ? `<section class="vsheet-sec"><p class="vsheet-lede"${kiMerkmal(kiKurz)}>${escapeHtml(uiSieText(kurz))}</p>${kiKurz && !warumPoints.length ? '<p class="ui-evidence-note">Von KI erstellt. Bitte vor Verwendung prüfen.</p>' : ""}</section>` : ""}
 
     ${sourcesSorted.length ? `
     <section class="vsheet-sec ui-source-access${sourcesSorted.length === 1 ? " ist-einzeln" : ""}">
@@ -5864,7 +5871,7 @@ function vsheetContentHtml(v, aktion = "") {
     ${warumPoints.length ? `
     <section class="vsheet-sec">
       <h3 class="vsheet-h">Zusätzliche Einordnung</h3>
-      <ul class="vsheet-why">
+      <ul class="vsheet-why"${kiMerkmal(!parlament)}>
         ${warumPoints.map((p) => `<li>${escapeHtml(uiSieText(p))}</li>`).join("")}
       </ul>
       <p class="ui-evidence-note">${parlament ? "Parlamentarischer Verfahrensstand · aus der verlinkten Originalquelle" : "Von KI erstellt. Bitte vor Verwendung prüfen."}</p>
@@ -6208,7 +6215,7 @@ function renderUiBriefingHero(state, details = "") {
   const sub = !orientierung && v ? lageField(v.displaySummary) : "";
   const when = hstandText(item.zeitLabel) || hstandWhen(item.meldungAt);
   const chips = `${urgency}${hstandContextChips(item.contextChips, 2)}`;
-  const vorspann = sub ? `<p class="ui-hero-sub">${escapeHtml(uiSieText(sub))}</p>` : "";
+  const vorspann = sub ? `<p class="ui-hero-sub"${kiMerkmal(lageKurzfassungIstKi(v))}>${escapeHtml(uiSieText(sub))}</p>` : "";
   const context = chips.trim() ? `<div class="hstand-chiprow">${chips}</div>` : "";
   // Übersicht zuerst: Die Zeile zeigt Titel und nächsten Schritt (sonst Quelle und Tag). Kurzfassung, Quelle
   // und volle Zeitangabe erscheinen erst nach dem Antippen.
@@ -6217,14 +6224,14 @@ function renderUiBriefingHero(state, details = "") {
   const href = hstandQuelleHref(item);
   const original = href ? `<a class="ui-source-direct" href="${escapeAttribute(href)}" target="_blank" rel="noopener noreferrer">Originalquelle öffnen${item.sourceName ? ` · ${escapeHtml(item.sourceName)}` : ""} ↗</a>${renderSourceNotice(item, href)}${renderDipBeratungsstand(item, href)}` : "";
   const lageLink = briefingLageVerweis(item);
-  const action = recommendation ? `<span class="ui-next-text"><span class="ui-next-label">Möglicher nächster Schritt</span><span class="ui-next-step">${escapeHtml(uiSieText(recommendation))}</span></span>` : "";
+  const action = recommendation ? `<span class="ui-next-text"><span class="ui-next-label">Möglicher nächster Schritt</span><span class="ui-next-step"${kiMerkmal(!orientierung)}>${escapeHtml(uiSieText(recommendation))}</span></span>` : "";
   // Der Knopf erscheint nur, wenn ein zugeordneter Entwurf bereitsteht; sonst steht der Grund unter „Weitere Angaben“.
   const officeButton = !orientierung && recommendation && briefingOfficeAvailable()
     ? `<button type="button" class="compact-button" data-briefing-office>Im Büro öffnen ${uiIcon("arrow")}</button>` : "";
   const evidence = orientierung?.terminOriginal ? renderStrukturierterBriefingbeleg(orientierung)
     : orientierung ? `<details class="ui-evidence-note"><summary>Beleg für die Vorbereitung</summary><blockquote>${escapeHtml(orientierung.text)}</blockquote><p>Gespeicherter Originalauszug; der Prüfauftrag ist eine Empfehlung.</p></details>`
     : '<p class="ui-evidence-note">Von KI erstellt. Bitte vor Verwendung prüfen.</p>';
-  const whyPara = why ? `<p class="ui-recommendation-why"><strong>${recommendation ? "Warum das wichtig ist" : "Warum heute relevant"}<span class="ui-label-colon">:</span></strong> ${escapeHtml(uiSieText(why))}</p>` : "";
+  const whyPara = why ? `<p class="ui-recommendation-why"${kiMerkmal(!orientierung && briefingkartenSindKi())}><strong>${recommendation ? "Warum das wichtig ist" : "Warum heute relevant"}<span class="ui-label-colon">:</span></strong> ${escapeHtml(uiSieText(why))}</p>` : "";
   const metaPara = when ? `<p class="ui-hero-meta"><span>${HELMUT_ICON_CLOCK}Quellenstand ${escapeHtml(when)}</span></p>` : "";
   // Zeile 01: Titel, naechster Schritt und „Ausfuehrlich lesen“. Kurzfassung, Begruendung, Originalquelle,
   // „Im Buero oeffnen“, Hinweis, Kontext, Lageverweis und Vertiefung liegen unter diesem einen Aufklapper.
@@ -6297,12 +6304,12 @@ function renderHstandRiskChance(state) {
   const riskCard = risk ? `
     <section class="hstand-card hstand-split hstand-risk" aria-label="Wenn Sie nichts tun">
       ${hstandKicker(HELMUT_ICON_WARN, "Wenn Sie nichts tun", "risk")}
-      <p class="hstand-body hstand-body--tight">${escapeHtml(uiSieText(risk))}</p>
+      <p class="hstand-body hstand-body--tight"${kiMerkmal()}>${escapeHtml(uiSieText(risk))}</p>
     </section>` : "";
   const chanceCard = chance ? `
     <section class="hstand-card hstand-split hstand-chance" aria-label="Chance">
       ${hstandKicker(HELMUT_ICON_TREND, "Chance", "chance")}
-      <p class="hstand-body hstand-body--tight">${escapeHtml(uiSieText(chance))}</p>
+      <p class="hstand-body hstand-body--tight"${kiMerkmal()}>${escapeHtml(uiSieText(chance))}</p>
     </section>` : "";
   if (!riskCard && !chanceCard) return "";
   return `<div class="hstand-duo">${riskCard}${chanceCard}</div>`;
@@ -6331,7 +6338,7 @@ function renderHstandComms(state) {
   return `
     <section class="hstand-card hstand-comms" aria-label="Empfohlene Kommunikation">
       ${hstandKicker(HELMUT_ICON_CHAT, "Empfohlene Kommunikation", "comms")}
-      ${line ? `<p class="hstand-body">${escapeHtml(uiSieText(line))}</p>` : ""}
+      ${line ? `<p class="hstand-body"${kiMerkmal()}>${escapeHtml(uiSieText(line))}</p>` : ""}
       ${recLine}
       ${chips ? `<div class="hstand-comms-formats"><span class="hstand-comms-formats-label">Formate</span><div class="hstand-chiprow hstand-chiprow--sm">${chips}</div></div>` : ""}
     </section>`;
@@ -6364,7 +6371,7 @@ function renderHstandActions(state) {
   return `
     <section class="hstand-card hstand-actions" aria-label="Was Sie jetzt tun sollten">
       ${hstandKicker(HELMUT_ICON_LIST, "Was Sie jetzt tun sollten", "actions")}
-      <ol class="hstand-steps">${rows}</ol>
+      <ol class="hstand-steps"${kiMerkmal()}>${rows}</ol>
     </section>`;
 }
 
@@ -6580,6 +6587,11 @@ function hstandStandAuswahl(items) {
   return [...relevant.slice(0, 2), ...weitere.slice(0, 1), ...relevant.slice(2), ...weitere.slice(1)];
 }
 
+// Ab Sachbelegfassung 1 stammen Kartentext und Begründung aus Originalen und festen Regeln, nicht aus dem Modell.
+function briefingkartenSindKi() {
+  return briefing?.sachbelegVersion !== 1;
+}
+
 function renderHstandStandKarten(kandidaten, opts = {}) {
   const folge = opts.folge === true;
   // Ein Quellenhinweis ist eine Systemmeldung, kein politischer Vorgang: gleiche Belege, aber am Ende und leiser.
@@ -6608,9 +6620,9 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     return `<article class="hstand-stand-item${istHinweis(item) ? " is-hinweis" : ""}" data-hstand-stand-item><details class="hstand-stand-details">
       <summary><h3 class="hstand-primary-title">${escapeHtml(title)}</h3>${satzKurz ? `<span class="hstand-stand-satz">${escapeHtml(satzKurz)}</span>` : ""}${quelleKurz && !istHinweis(item) ? `<span class="hstand-stand-sub">${quelleKurz}</span>` : ""}</summary>
       ${verfahrenshinweis ? `<p class="hstand-stand-meta">${escapeHtml(verfahrenshinweis)}</p>` : ""}
-      ${absaetze.map((text, i) => `<p class="hstand-body${i ? " hstand-stand-why" : ""}">${escapeHtml(text)}</p>`).join("")}
-      ${why ? `<p class="hstand-body hstand-stand-why"><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
-      ${schritt ? `<p class="hstand-body hstand-stand-why hstand-stand-schritt"><span class="hstand-stand-why-label">Möglicher nächster Schritt</span>${escapeHtml(uiSieText(schritt))}</p>` : ""}
+      ${absaetze.map((text, i) => `<p class="hstand-body${i ? " hstand-stand-why" : ""}"${kiMerkmal(!original.length && briefingkartenSindKi())}>${escapeHtml(text)}</p>`).join("")}
+      ${why ? `<p class="hstand-body hstand-stand-why"${kiMerkmal(briefingkartenSindKi())}><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
+      ${schritt ? `<p class="hstand-body hstand-stand-why hstand-stand-schritt"${kiMerkmal(briefingkartenSindKi())}><span class="hstand-stand-why-label">Möglicher nächster Schritt</span>${escapeHtml(uiSieText(schritt))}</p>` : ""}
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle.href)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${quelle.name ? ` · ${escapeHtml(quelle.name)}` : ""}</a>` : ""}
       ${quelle && quelle.when ? `<p class="hstand-stand-meta">${escapeHtml(quelle.whenLabel || "Abgerufen")}: ${escapeHtml(quelle.when)}</p>` : ""}
       ${quelle ? renderSourceNotice(quelle.quelle, quelle.href) : ""}
@@ -6721,7 +6733,7 @@ function renderDetailView() {
 
       <section class="recommendation">
         <span>Helmuts Empfehlung</span>
-        <p>${escapeHtml(action)}</p>
+        <p${kiMerkmal()}>${escapeHtml(action)}</p>
       </section>
       ${renderMemorySection(decision)}
 
@@ -7179,7 +7191,7 @@ function renderOfficeDraftDetail() {
           <button type="button" class="buero-choose-format" data-office-choose>Anderes Format wählen</button></div>
         ${format.id === "anfrage" ? '<p class="buero-detail-linecheck">Arbeitsentwurf für den Ausschuss · keine formgerechte parlamentarische Anfrage.</p>' : ""}
       </header>
-      ${text ? `<div class="buero-detail-body">${String(text).split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p)}</p>`).join("")}</div>
+      ${text ? `<div class="buero-detail-body"${kiMerkmal()}>${String(text).split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p)}</p>`).join("")}</div>
         <p class="buero-detail-linecheck buero-ki-hinweis">Von KI erstellt. Bitte Aussagen und politische Positionen vor der Verwendung prüfen.</p>
         <footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${typeof navigator.share === "function" ? `${uiIcon("share")} Teilen` : "Text kopieren"}</button>
         ${typeof navigator.share === "function" && officeShareFallbackKey === key ? '<p class="buero-share-note">Teilen ist hier gerade nicht möglich.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text kopieren</button>' : ""}</footer>`
@@ -7376,11 +7388,11 @@ function renderCommunicationSection() {
         <div class="draft-meta">
           <span>${escapeHtml(generatedStatementSource === "ki" ? "KI-Entwurf · vor Veröffentlichung prüfen"
             : generatedStatementSource === "fehler" ? "KI nicht erreichbar · regelbasierter Entwurf"
-            : generatedStatementSource === "regel" ? "Regelbasierter Entwurf · noch kein KI-Text"
+            : generatedStatementSource === "regel" ? (kommunikationIstKi(generatedStatement, decision) ? "Regelbasierter Entwurf mit KI-Empfehlung · bitte prüfen" : "Regelbasierter Entwurf · noch kein KI-Text")
             : "Aus der belegten Entscheidung abgeleitet")}</span>
           <b>${escapeHtml(communicationContextTitle || decision.title)} · ${escapeHtml(channelLabel)} · ${escapeHtml(communicationChannelHint(selectedCommunicationChannel))}</b>
         </div>
-        <div class="generated-copy" data-copy-source="generated-statement">
+        <div class="generated-copy" data-copy-source="generated-statement"${kiMerkmal(kommunikationIstKi(generatedStatement || decision.statement, decision))}>
           ${renderGeneratedCommunicationText(generatedStatement || decision.statement)}
         </div>
         ${renderCommunicationVariants(decision)}
@@ -9463,7 +9475,7 @@ function bindActions() {
   app.querySelectorAll("[data-copy]").forEach((button) => {
     button.addEventListener("click", () => {
       const source = app.querySelector(`[data-copy-source="${button.dataset.copy}"]`);
-      copyText(source?.textContent?.trim() || "", "Text bereit");
+      copyText(mitKiHinweis(source?.textContent, source?.dataset.kiErzeugt === "true"), "Text bereit");
       logDecisionInteraction("communication_copied", selectedDecision());
     });
   });
@@ -10191,7 +10203,7 @@ function taskShareText(task) {
       sourceUrl ? `Direkter Artikel: ${sourceUrl}` : "Direkter Artikellink liegt in Helmut noch nicht belastbar vor."
     ]
     : [];
-  return trimEmailLines([
+  return mitKiHinweis(trimEmailLines([
     "Hallo zusammen,",
     "",
     `bitte prüft mir bis ${formatDueDate(task.dueDate)} kurz folgende Lage:`,
@@ -10213,7 +10225,7 @@ function taskShareText(task) {
     ...sourceLines,
     "",
     "Danke"
-  ]).join("\n");
+  ]).join("\n"), aufgabeIstKi(task));
 }
 
 function activeOfficeFormats(decision) {
@@ -10450,6 +10462,31 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
   }
 }
 
+// KI-Text traegt ein maschinenlesbares Merkmal im HTML und beim Weitergeben eine Hinweiszeile.
+// Originalauszuege und eigene Texte des Bueros bekommen beides nicht. Gegenstueck: lib/helmut/ki-kennzeichnung.js.
+function kiMerkmal(istKi = true) {
+  return istKi ? ' data-ki-erzeugt="true" data-digital-source-type="http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"' : "";
+}
+
+function mitKiHinweis(text, istKi = true) {
+  const hinweis = "Mit KI erstellt (Helmut), bitte prüfen.";
+  const inhalt = String(text || "").trim();
+  return !istKi || !inhalt || inhalt.endsWith(hinweis) ? inhalt : `${inhalt}\n\n${hinweis}`;
+}
+
+// Auch der regelbasierte Ersatztext uebernimmt Linie und Empfehlung aus der KI-Einordnung des Vorgangs.
+function kommunikationIstKi(text, decision) {
+  if (generatedStatementSource === "ki") return true;
+  const normal = wert => String(wert || "").replace(/\s+/g, " ").trim();
+  return [decision?.statement, decision?.suggestedStatement, decision?.action, decision?.recommendedAction]
+    .some(wert => normal(wert) && normal(text).includes(normal(wert).slice(0, 40)));
+}
+
+// Aufgaben aus einem Briefingvorgang tragen dessen KI-Einordnung; selbst angelegte haben keinen Vorgang.
+function aufgabeIstKi(task) {
+  return Boolean(task?.sourceSignalId) || decisions.some(decision => decision.taskTemplate?.id && decision.taskTemplate.id === task?.id);
+}
+
 async function shareOfficeDraft(clipboardOnly = false) {
   const context = privateAccessContext();
   if (!privateAccessIsCurrent(context) || !selectedOfficeDraft) return;
@@ -10457,7 +10494,7 @@ async function shareOfficeDraft(clipboardOnly = false) {
   if (!officeDecisions().some((d) => officeDraftBinding(d, format) === officeDraftBinding(decision, format))) return;
   const entry = officeDraftEntry(decision, format);
   if (!entry) return;
-  const text = entry.text;
+  const text = mitKiHinweis(entry.text);
   if (!clipboardOnly && typeof navigator.share === "function") {
     try {
       await navigator.share({ title: decision.title, text });
