@@ -24,7 +24,9 @@ async function lauf() {
     psql(`do $$ declare r text; begin foreach r in array array['anon','authenticated','service_role'] loop
         if not exists (select from pg_roles where rolname = r) then execute format('create role %I nologin', r); end if; end loop; end $$;
       create table public.knowledge_objects(id text primary key, vorgang_id text, ko_version integer not null default 1, status text, understanding_status text,
-        source_document_count integer, headline text, classification_confidence jsonb);
+        source_document_count integer, headline text, display_summary text, was_ist_passiert text, classification_confidence jsonb);
+      create table public.profiles(id text primary key);
+      create table public.briefings(id text primary key, user_id text references public.profiles(id) on delete cascade, slot text, generated_at timestamptz, payload jsonb not null default '{}'::jsonb, created_at timestamptz not null default now());
       create table public.raw_documents(id text primary key, canonical_url text, content_hash text, cluster_id text, title text, summary text, url text, source_name text,
         source_id text, source_type text, confidence text, link_type text, published_at timestamptz, retrieved_at timestamptz, document_type text, wahlperiode text,
         raw jsonb, created_at timestamptz default now(), content_fingerprint text, publisher_id text, canonical_target_url text, finding_count integer);
@@ -108,6 +110,16 @@ async function lauf() {
       A.equal((await starte(["--schreiben", "--bereich=dokumente", "--max=10"])).code, 2, "ohne Umgebungsvariable kein Schreiben");
       A.equal(alles(), vorher);
     });
+    await test("Vorgänge werden nur gezählt: wortgleich, gleicher Anfang, und ob die Anzeige sie noch zeigt", async () => {
+      const satz = "Ein erfundener Satz steht wörtlich im Auszug des Anbieters und ist lang genug.", anfang = lang.replace(/\s+/g, " ").slice(0, 90);
+      psql(`update public.raw_documents set summary = ${lit("Vorweg. " + satz + " Danach.")} where id = ${lit(rd("kurz"))}; insert into public.knowledge_objects(id,vorgang_id,ko_version,was_ist_passiert,display_summary) values
+        ('ko-wort','wort',1,${lit(satz)},null), ('ko-anfang','anfang',1,${lit(anfang + " und eigene Fortsetzung")},null), ('ko-eigen','eigen',1,'Eine eigene Zusammenfassung mit ausreichend vielen Zeichen.',null);
+        insert into public.ko_document_links(knowledge_object_id,raw_document_id) values ('ko-wort',${lit(rd("kurz"))}), ('ko-anfang',${lit(rd("lang"))}), ('ko-eigen',${lit(rd("lang"))});`);
+      const vorher = alles(), v = await L.fuehreAus({ bereich: "vorgaenge" }, { request, storage });
+      A.deepEqual([v.gelesen, v.betroffen, v.wortgleich, v.gleicherAnfang, v.inAnzeige, v.fertig], [4, 2, 1, 1, 0, true]); A.equal(alles(), vorher);
+      const r = await starte(["--schreiben", "--bereich=vorgaenge", "--max=5"], { HELMUT_TEXTAUSZUEGE_LEEREN: "on" }); A.equal(r.code, 2); A.match(r.aus, /zählt nur/);
+      psql(`delete from public.ko_document_links where knowledge_object_id <> 'ko-1'; delete from public.knowledge_objects where id <> 'ko-1'; update public.raw_documents set summary = ${lit(nach.kurz.summary)} where id = ${lit(rd("kurz"))};`);
+    });
     await test("Zwischenzeitlich geänderte Zeilen bleiben stehen und kommen im nächsten Lauf dran", async () => {
       let geaendert = false;
       const dazwischen = async (u, o) => {
@@ -168,6 +180,59 @@ async function lauf() {
       const lies = () => psql("select to_jsonb(r)::text from public.raw_documents r where url = 'https://taz.de/a';"), vorher = lies(); A(JSON.parse(vorher).title.length > 160);
       const erneut = await storage.persistiereRohdokumenteWarteschlange([{ ...item, title: kurz, content: kurz, retrievedAt: "2026-11-02T08:00:00.000Z" }]);
       A.deepEqual([erneut.ok, erneut.neuIds.length, erneut.artikelFehler?.length || 0], [true, 0, 0]); A.equal(lies(), vorher);
+    });
+    await test("Alte Ausgaben: nur der Auszug geht, je Mandat, bedingt auf den gelesenen Stand, zweiter Lauf findet nichts", async () => {
+      const B = require("../lib/helmut/briefing-speicher"), E = require("../lib/helmut/lage-quellenbeleg"), T = require("../lib/helmut/tagespaket-auslieferung"), F = require("../lib/helmut/briefing-frische");
+      const heute = F.berlinTagKey(new Date()), tagVor = n => F.berlinTagVerschieben(heute, -n), zeit = n => F.berlinZeitpunkt(tagVor(n), 7, 0).toISOString();
+      const quelle = (n, text) => ({ name: "Beispiel", title: "Überschrift " + n, summary: text, url: nach[n].url, publishedAt: "2026-11-01T07:30:00Z" });
+      const lage = () => { const quellen = [{ vorgang_id: "vg-1", quellenbelege: [{ quelle_id: "q-1", titel: "Überschrift kurz", auszug: "Lageauszug gesperrt", url: nach.kurz.url }, { quelle_id: "q-2", titel: "Überschrift frei", auszug: "Lageauszug frei", url: nach.frei.url }] }];
+        return { quellen, quellenHash: E.hashEingabe(quellen), paragraphs: [{ text: "Eigener Absatz", quellen_ids: ["q-1"], belegstellen: [{ quelle_id: "q-1", text: "Lageauszug gesperrt" }] }] }; };
+      const ausgabe = (mandat, n, vorher = null) => {
+        const payload = { version: 1, mandat, tag: tagVor(n), profilHash: "a".repeat(64), erzeugtAm: zeit(n), pruefung: {}, lage: lage(),
+          briefing: { items: [{ vorgangId: "vg-1", summary: "Eigene Kurzfassung", url: nach.kurz.url, sources: [quelle("kurz", "Paketauszug gesperrt"), quelle("frei", "Paketauszug frei"), quelle("fundstelle", "Paketauszug fundstelle")] }] } };
+        payload.quellenStand = T.quellenStand(payload); payload.inhaltHash = B.inhaltHash(payload); if (vorher) payload.vorherigerStand = vorher;
+        return { id: `bf-${mandat}-mandatsbriefing-${tagVor(n)}`, user_id: mandat, slot: "mandatsbriefing", generated_at: zeit(n), payload };
+      };
+      const lege = r => psql(`insert into public.briefings(id,user_id,slot,generated_at,payload) values (${lit(r.id)},${lit(r.user_id)},${lit(r.slot)},${lit(r.generated_at)},${lit(JSON.stringify(r.payload))});`);
+      psql("insert into public.profiles(id) values ('mandat-a'),('mandat-b');");
+      const alt = ausgabe("mandat-a", 5, ausgabe("mandat-a", 5)), jung = ausgabe("mandat-a", 2);
+      for (const r of [alt, jung, ausgabe("mandat-b", 3), { id: "bf-mandat-a-lage-" + tagVor(5), user_id: "mandat-a", slot: "lage", generated_at: zeit(5), payload: lage() },
+        { id: "bf-mandat-a-morgenbriefing-erfolg-" + tagVor(5), user_id: "mandat-a", slot: "morgenbriefing-erfolg", generated_at: zeit(5), payload: { a: 1 } }]) lege(r);
+      const zeilen = () => JSON.parse(psql("select json_agg(b order by id) from (select id,user_id,slot,generated_at,payload from public.briefings) b;")), finde = id => zeilen().find(z => z.id === id), stand = () => psql("select md5(string_agg(b::text,'|' order by id)) from public.briefings b;");
+      const beleg = require("../lib/helmut/briefing-ausgabebeleg"), quittung = beleg.ausPaket(alt, 2), vorher = stand();
+      const probe = await L.fuehreAus({ bereich: "briefings" }, { request, storage });
+      A.deepEqual([probe.gelesen, probe.betroffen, probe.nochAnzeigbar, probe.fertig], [3, 3, 1, true]); A.equal(stand(), vorher);
+      // Ein fremder Schreibvorgang zwischen Lesen und Schreiben gewinnt. Jeder Zugriff nennt genau ein Mandat.
+      const gesehen = []; let dazwischen = true;
+      const beobachtet = { ...storage, tenantRequest: async (u, mandat, o) => { A(u.includes("user_id=eq." + mandat), u); gesehen.push(mandat);
+        if (o?.method === "PATCH" && dazwischen) { dazwischen = false; psql(`update public.briefings set payload = jsonb_set(payload,'{${u.includes("slot=eq.lage") ? "quellenHash" : "inhaltHash"}}','"neu"') where id = ${lit(new URLSearchParams(u.split("?")[1]).get("id").slice(3))};`); }
+        return storage.tenantRequest(u, mandat, o); } };
+      const erster = await L.fuehreAus({ bereich: "briefings", schreiben: true, max: 10 }, { request, storage: beobachtet });
+      A.deepEqual([erster.betroffen, erster.geschrieben, erster.konflikte, erster.fertig], [3, 2, 1, false]); A.deepEqual(new Set(gesehen), new Set(["mandat-a", "mandat-b"]));
+      psql(`delete from public.briefings where payload->>'inhaltHash' = 'neu' or payload->>'quellenHash' = 'neu';`);
+      if (!finde(alt.id)) lege(alt); if (!finde("bf-mandat-a-lage-" + tagVor(5))) lege({ id: "bf-mandat-a-lage-" + tagVor(5), user_id: "mandat-a", slot: "lage", generated_at: zeit(5), payload: lage() });
+      const r = await starte(["--schreiben", "--bereich=briefings", "--max=10"], { HELMUT_TEXTAUSZUEGE_LEEREN: "on" }); A.equal(r.code, 0, r.aus); A.doesNotMatch(r.aus, /mandat-|auszug /);
+      const ende = stand(), zweiter = await L.fuehreAus({ bereich: "briefings", schreiben: true, max: 10 }, { request, storage });
+      A.deepEqual([zweiter.betroffen, zweiter.auszuege, zweiter.geschrieben, zweiter.fertig], [0, 0, 0, true]); A.equal(stand(), ende);
+      const neu = finde(alt.id), ohneJung = JSON.stringify(zeilen().filter(z => z.id !== jung.id));
+      A(!/auszug gesperrt/.test(ohneJung)); for (const t of ["Paketauszug frei", "Paketauszug fundstelle", "Lageauszug frei", "Eigene Kurzfassung", "Eigener Absatz", "Überschrift kurz"]) A(ohneJung.includes(t), t);
+      for (const z of [neu, neu.payload.vorherigerStand]) B.pruefeZeile(z, { userId: "mandat-a", day: tagVor(5), id: alt.id });
+      A(beleg.passt(quittung, neu), "die Morgenquittung bleibt gebunden"); A.deepEqual(finde(jung.id).payload, jung.payload, "noch anzeigbare Tage bleiben unberührt");
+      const l = finde("bf-mandat-a-lage-" + tagVor(5)).payload; A.equal(l.quellenHash, E.hashEingabe(l.quellen)); A.equal(l.paragraphs[0].belegstellen[0].text, "");
+    });
+    await test("Zwischenspeicher: nur über das vorhandene Compare-and-Set, ein gleichzeitiger Abruf gewinnt", async () => {
+      const eintrag = (n, text) => ({ id: "i-" + n, hash: "h-" + n, title: "Überschrift " + n, url: nach[n].url, sourceId: nach[n].source_id, content: text, excerpt: text, summary: text, publishedAt: "2026-11-01T07:30:00Z" });
+      ablage("main", { rawItems: [eintrag("kurz", "Speicherauszug gesperrt"), eintrag("frei", "Speicherauszug frei"), eintrag("fundstelle", "Speicherauszug fundstelle")], userNotes: [{ id: "n1", text: "bleibt", createdAt: "2026-11-01T07:30:00Z" }] });
+      const roh = () => JSON.parse(psql("select data::text from public.helmut_store where id = 'main';"));
+      const probe = await L.fuehreAus({ bereich: "zwischenspeicher" }, { request, storage }); A.deepEqual([probe.gelesen, probe.betroffen], [3, 1]);
+      const gleichzeitig = { ...storage, writeStore: async s => { psql(`update public.helmut_store set data = jsonb_set(data,'{_storeRevision}','"${crypto.randomUUID()}"') where id = 'main';`); return storage.writeStore(s); } };
+      const k = await L.fuehreAus({ bereich: "zwischenspeicher", schreiben: true, max: 10 }, { request, storage: gleichzeitig });
+      A.deepEqual([k.geschrieben, k.konflikte, k.fertig], [0, 1, false]); A(JSON.stringify(roh()).includes("Speicherauszug gesperrt"));
+      const r = await starte(["--schreiben", "--bereich=zwischenspeicher", "--max=10"], { HELMUT_TEXTAUSZUEGE_LEEREN: "on" }); A.equal(r.code, 0, r.aus);
+      const items = Object.fromEntries(roh().rawItems.map(i => [i.id, i])), i = items["i-kurz"];
+      A.deepEqual([i.content, i.excerpt, i.summary, i.title, i.hash, i.url], ["Überschrift kurz", "Überschrift kurz", "", "Überschrift kurz", "h-kurz", nach.kurz.url]);
+      A.equal(items["i-frei"].content, "Speicherauszug frei"); A.equal(items["i-fundstelle"].content, "Speicherauszug fundstelle"); A.equal(roh().userNotes[0].text, "bleibt");
+      const zweiter = await L.fuehreAus({ bereich: "zwischenspeicher", schreiben: true, max: 10 }, { request, storage }); A.deepEqual([zweiter.betroffen, zweiter.geschrieben, zweiter.fertig], [0, 0, true]);
     });
   } finally {
     for (const k of Object.keys(process.env)) if (!Object.hasOwn(alteUmgebung, k)) delete process.env[k];

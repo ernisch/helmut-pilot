@@ -4513,8 +4513,9 @@ async function loadSourcesByVorgang(kos) {
 }
 
 async function loadPruefSourcesByVorgang(kos, opts = {}) {
-  if (opts.quellenGebundelt === true) return require("./lib/helmut/storage").getPruefSourcesByVorgaenge(kos);
-  return loadSourcesByVorgang(kos);
+  // Auch die interne Entwurfsgrundlage kann als Paket gespeichert werden. Sie folgt derselben Rechteliste.
+  return require("./lib/helmut/quellenrechte-anzeige").jeVorgang(opts.quellenGebundelt === true
+    ? await require("./lib/helmut/storage").getPruefSourcesByVorgaenge(kos) : await loadSourcesByVorgang(kos));
 }
 
 function isPilotAccessConfigured() {

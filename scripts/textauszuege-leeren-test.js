@@ -48,7 +48,7 @@ const frei = "https://irights.info/artikel/beispiel";
   });
   await test("Unlesbare Antworten, fremde Speicher und ungültige Grenzen brechen ab", async () => {
     await A.rejects(L.fuehreAus({}, { request: async () => null }), /textauszuege-leseantwort/);
-    for (const x of [{ storeId: "main-p-abc" }, { max: 0 }, { max: 5000 }, { block: 0 }, { bereich: "constructor" }])
+    for (const x of [{ storeId: "main-p-abc" }, { max: 0 }, { max: 5000 }, { block: 0 }, { bereich: "constructor" }, { bereich: "vorgaenge", schreiben: true }])
       await A.rejects(L.fuehreAus(x, { request: async () => { throw Error("darf nicht lesen"); } }), /textauszuege-/);
   });
   await test("Schreiben verlangt Schalter, Umgebungsvariable, Bereich und Obergrenze", () => {
@@ -57,7 +57,7 @@ const frei = "https://irights.info/artikel/beispiel";
     const an = { HELMUT_TEXTAUSZUEGE_LEEREN: "on" };
     for (const [args, env, muster] of [[["--schreiben", "--bereich=dokumente", "--max=5"], {}, /verlangt zusätzlich HELMUT_TEXTAUSZUEGE_LEEREN/],
       [["--schreiben", "--max=5"], an, /--bereich und --max/], [["--schreiben", "--bereich=dokumente"], an, /--bereich und --max/],
-      [["--execute"], an, /Unbekannte Angabe/], [["--bereich=alles"], an, /--bereich muss/], [[], an, /nicht eingerichtet/]]) {
+      [["--execute"], an, /Unbekannte Angabe/], [["--bereich=alles"], an, /--bereich muss/], [["--schreiben", "--bereich=vorgaenge", "--max=5"], an, /zählt nur/], [[], an, /nicht eingerichtet/]]) {
       const r = lauf(args, env); A.equal(r.status, 2, args.join(" ") + r.stdout); A.match(r.stdout, muster);
     }
   });
