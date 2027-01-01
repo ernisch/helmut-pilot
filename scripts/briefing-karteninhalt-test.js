@@ -4,6 +4,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const S = require("../lib/helmut/briefing-sachbelege");
+const K = require("../lib/helmut/briefing-karteninhalt");
 const C = require("../lib/helmut/briefingContract");
 const Dip = require("../lib/helmut/dip-quellfelder");
 const Dedup = require("../lib/helmut/dedup");
@@ -46,7 +47,7 @@ test("Eine Drucksache zeigt Sätze aus ihrem Text statt der Beschlussformel", ()
   const ohneFelder = { ...antrag, dip_quellfelder: undefined, summary: antrag.summary.replace("wolle beschließen: I. ", "") };
   assert.equal(textrest(S.original([ohneFelder], ko("a"), now).text), null, "ohne bekannten Aufbau kein Dokumentkopf");
   // Auch der längere Textanfang in der fertigen Ausgabe beginnt nach dem Kopf.
-  const bericht = { ...antrag, dip_quellfelder: undefined, link_type: "direct", summary: "Fraktion Beispielpartei — Deutscher Bundestag Drucksache 21/9921 21. Wahlperiode "
+  const bericht = { ...antrag, dip_quellfelder: undefined, document_type: "Unterrichtung", link_type: "direct", summary: "Fraktion Beispielpartei — Deutscher Bundestag Drucksache 21/9921 21. Wahlperiode "
     + "Die Träger der Beispielheime melden steigende Kosten in allen Ländern. Der Bericht nennt 300 offene Stellen in den Heimen. Die Länder wollen bis zum Sommer neue Zahlen vorlegen." };
   const fertig = ausgabe([{ ko: ko("a"), docs: [bericht], score: 50 }]).items[0].summary;
   assert.match(fertig, /^Die Träger .*vorlegen\.$/);
@@ -109,4 +110,71 @@ test("Ein Plenarprotokoll heißt Plenarprotokoll, auch wenn ein Ausschuss-Feed e
   assert.equal(C.buildSources(ko("pp"), [protokoll])[0].name, "Deutscher Bundestag – Plenarprotokoll 21/99");
   assert.equal(Lage.mapSource(protokoll).name, "Deutscher Bundestag – Plenarprotokoll 21/99");
   assert.equal(C.buildSources(ko("a"), [antrag])[0].name, "DIP Bundestag");
+});
+
+const F = " II. Der Deutsche Bundestag fordert die Bundesregierung auf, 1. ein Programm für die Ausbildung in Beispielheimen vorzulegen; 2. jährlich zu berichten. Berlin, den 11. Januar 2027";
+const A = "Der Bundestag wolle beschließen: I. Der Deutsche Bundestag stellt fest: ";
+const LANG = " " + "Weitere Angaben zum Zustand der Heime stehen im Bericht der Länder. ".repeat(30);
+const text = doc => S.original([doc], ko("x"), now).text;
+
+test("Abkürzungen zerschneiden keinen Satz", () => {
+  const faelle = {
+    "3 Mrd. Euro zusätzlich. Erste Forderung": drucksache("09951", "Antrag", "Beispielheime stärken", A + "Die Träger der Beispielheime brauchen nach eigenen Angaben 3 Mrd. Euro zusätzlich. Viele Häuser schließen." + F),
+    "z. B. Brandenburg, fehlen": drucksache("09952", "Antrag", "Beispielheime stärken", A + "In vielen Ländern, z. B. Brandenburg, fehlen den Beispielheimen Fachkräfte und Plätze. Viele Häuser schließen." + F),
+    "Prof. Dr. Muster sieht bei den Beispielheimen einen Mehrbedarf von 500 Mio. Euro im Jahr. Erste Frage": drucksache("09953", "Kleine Anfrage", "Gutachten zu Beispielheimen",
+      "Das Gutachten von Prof. Dr. Muster sieht bei den Beispielheimen einen Mehrbedarf von 500 Mio. Euro im Jahr. Wir fragen die Bundesregierung: 1. Welche Schlüsse zieht die Bundesregierung aus dem Gutachten zu den Beispielheimen? 2. Wann?"),
+    "auf 1,2 Mrd. Euro im Jahr": drucksache("09954", "Gesetzentwurf", "Entwurf eines Gesetzes zu Beispielheimen", "A. Problem und Ziel Die Beispielheime erhalten bislang jährlich 800 Mio. Euro aus dem Bundeshaushalt und sind dennoch unterfinanziert. "
+      + "B. Lösung Der Bund erhöht seinen Zuschuss ab 2028 auf 1,2 Mrd. Euro im Jahr und bindet ihn an Vorgaben. C. Alternativen Keine.", "Bundesregierung")
+  };
+  for (const [teil, doc] of Object.entries(faelle)) {
+    for (const d of [doc, { ...doc, summary: doc.summary + LANG }]) {
+      assert(text(d).includes(teil), text(d));
+      assert.equal(textrest(text(d)), null);
+    }
+  }
+  const Q = require("../lib/helmut/quellen-auszug");
+  assert.deepEqual(Q.saetze("Es kostet 3 Mrd. Euro. Dr. Muster widerspricht. II. Der Bund zahlt."), ["Es kostet 3 Mrd. Euro.", "Dr. Muster widerspricht.", "II. Der Bund zahlt."]);
+});
+
+test("Der Stand einer Drucksache ist ihre Dokumentart, nicht eine Behauptung in ihrem Text", () => {
+  const satz = "Die Bundesregierung hat die Kürzung der Mittel für Beispielheime bereits beschlossen. Der Bundesrat hat dem zugestimmt.";
+  for (const [typ, stand] of [["Antrag", "Antrag"], ["Entschließungsantrag", "Entschließungsantrag"]]) for (const ende of ["", LANG]) for (const felder of [true, false]) {
+    const doc = drucksache("09944", typ, "Beispielgesetz stoppen", A + satz + ende + F), d = felder ? doc : { ...doc, dip_quellfelder: undefined };
+    const b = S.original([d], ko("s"), now);
+    assert.deepEqual([b.verfahrenshinweis, b.stufen, b.belegteStufen], [stand, ["antrag"], ["antrag"]]);
+    assert.match(b.text, /^(?:Im Antrag heißt es: .*|)$/u, "mit Zuschreibung oder nur der Titel");
+  }
+  const empfehlung = drucksache("09937", "Beschlussempfehlung und Bericht", "zu dem Antrag Beispielheime retten", "A. Problem Die Antragsteller fordern ein Programm für alle Beispielheime. Der Bundestag hat den Haushalt beschlossen. "
+    + "B. Lösung Ablehnung des Antrags mit den Stimmen der Fraktionen Blau und Grün. C. Alternativen Keine.", "Ausschuss für Beispiele");
+  assert.equal(S.original([empfehlung], ko("s"), now).verfahrenshinweis, "Ausschussempfehlung");
+});
+
+test("Ohne DIP-Felder bleibt ein brauchbarer Satz oder nur der Titel", () => {
+  const ohne = (...a) => ({ ...drucksache(...a), dip_quellfelder: undefined });
+  const gesetz = S.original([ohne("09955", "Gesetzentwurf", "Entwurf eines Gesetzes zu Beispielheimen", "A. Problem und Ziel Die Beispielheime sind nach Angaben der Länder unterfinanziert und brauchen Hilfe. "
+    + "B. Lösung Der Bund erhöht seinen Zuschuss. C. Alternativen Keine.", "Bundesregierung")], ko("g"), now);
+  assert.deepEqual([gesetz.text, gesetz.verfahrenshinweis], ["Im Gesetzentwurf heißt es: Die Beispielheime sind nach Angaben der Länder unterfinanziert und brauchen Hilfe.", "Gesetzentwurf"]);
+  const bericht = S.original([ohne("09956", "Unterrichtung", "Bericht zur Lage der Beispielheime", "Inhaltsverzeichnis Seite 1 Einleitung 3 Die Bundesregierung legt hiermit den Bericht vor. Der Bundestag hat sie dazu aufgefordert.", "Bundesregierung")], ko("u"), now);
+  assert.deepEqual([bericht.titel, bericht.text], ["Bericht zur Lage der Beispielheime", ""]);
+  const vorwurf = S.original([drucksache("09960", "Antrag", "Aufklärung im Beispielfall", A + "Gegen den Leiter des Beispielamts läuft ein Ermittlungsverfahren wegen Korruption. Die Bundesregierung hat dazu geschwiegen." + F)], ko("v"), now);
+  assert.equal(vorwurf.text, "", "kein Satz, der sich auf den weggelassenen Vorwurf bezieht");
+  assert.match(text(drucksache("09940", "Antrag", "Beispielhilfe ausbauen", A + "Die Arbeitsgruppe hat Bundes- ebenso wie Landesrecht geprüft und Kinder- aber auch Jugendhilfe einbezogen." + F)), /Bundes- ebenso wie Landesrecht geprüft und Kinder- aber auch Jugendhilfe/);
+});
+
+test("Gleiche Überschrift heißt nicht gleicher Vorgang", () => {
+  const q = id => ({ name: id, title: "Unterrichtung", url: id.startsWith("http") ? id : `https://www.bundesregierung.de/breg-de/aktuelles/${id}-1234567`, publishedAt: "2027-01-11T09:00:00Z" });
+  const karte = (id, adresse, summary = "") => ({ id, vorgangId: `vg-${id}`, title: "Unterrichtung", displayTitle: "Unterrichtung", summary, decision: "Beobachten", sources: [q(adresse)] });
+  const ids = items => S.briefingsAusgabe({ engine: "v3", sachbelegVersion: 1, items }, now).items.map(i => i.id);
+  assert.deepEqual(ids([karte("1", "u1"), karte("2", "u2")]), ["1", "2"], "nur Überschrift, andere Adresse");
+  assert.deepEqual(ids([karte("1", "u1"), karte("2", "u1")]), ["1"], "gleiche Adresse");
+  assert.deepEqual(ids([karte("1", url("09961"), TEXT), karte("2", url("09962"), TEXT)]), ["1", "2"], "verschiedene Drucksachen");
+  const zwei = K.ordne([karte("1", url("09961"), TEXT), karte("2", url("09962"), TEXT), { ...karte("3", url("09963"), TEXT), displayTitle: "Andere Überschrift" }]);
+  assert.deepEqual(zwei.map(k => /Drucksache [\d/]+/u.exec(k.displayTitle)?.[0]), ["Drucksache 21/9961", "Drucksache 21/9962", undefined], "verwechselbare Drucksachen nennen ihre Nummer");
+  assert.equal(K.ordne(zwei), zwei, "die Nummer kommt nur einmal dazu");
+  const lage = id => ({ ...karte(id, id), displaySummary: TEXT, sachbelegVersion: 1 });
+  const absatz = id => ({ text: "Absatz.", vorgangIds: [`vg-${id}`], sources: [{ url: q(id).url }] });
+  const lageIds = absaetze => S.briefingsAusgabe({ engine: "v3", sachbelegVersion: 1, items: [], lageBriefing: { paragraphs: absaetze, vorgaenge: [lage("x"), lage("y")] } }, now).lageBriefing.vorgaenge.map(v => v.id);
+  assert.deepEqual([lageIds([]), lageIds([absatz("y")]), lageIds([absatz("x"), absatz("y")])], [["x"], ["y"], ["x", "y"]], "ein Absatz zeigt nie auf eine entfernte Karte");
+  const alt = S.briefingsAusgabe({ engine: "v3", sachbelegVersion: 1, items: [], lageBriefing: { paragraphs: [], vorgaenge: [{ id: "k", vorgangId: "vg-k", title: "x", sources: [{ ...q("k"), title: "Kabinett beschließt Beispielgesetz", publishedAtConflict: true }] }] } }, now);
+  assert.equal(alt.lageBriefing.vorgaenge[0].title, "Kabinett beschließt Beispielgesetz", "echter Titel statt Quellenhinweis");
 });
