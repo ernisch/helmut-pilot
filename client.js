@@ -10716,7 +10716,7 @@ function destatisSourceNoticeUrl(value) {
 
 function regierungGovdataNoticeUrl(value) {
   if (typeof value !== "string" || value.length > 550) return "";
-  return /^https:\/\/(?:www\.)?bundesregierung\.de\/breg-de\/aktuelles\/[a-z0-9-]+-[1-9]\d{5,9}$/u.test(value) ? value : "";
+  return /^https:\/\/(?:www\.)?bundesregierung\.de\/breg-de\/aktuelles\/(?:[a-z0-9-]|%[CD][0-9A-F]%[89AB][0-9A-F])+-[1-9]\d{5,9}$/u.test(value) ? value : "";
 }
 
 // Dieselben Adressen und Lizenzen wie lib/helmut/quellen-amtlich.js. Ohne lizenz gibt es nie einen Textauszug.
