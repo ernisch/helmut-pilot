@@ -150,6 +150,7 @@ const DENYLIST = new Set([
   "auth-quellen-kern-datenbank-test.js", // aktueller kleiner PostgreSQL-/PostgREST-Pflichtschritt
   "brandenburg-wp8-migration-datenbank-test.js", // reiner isolierter PostgreSQL-SQL-Vertrag der WP8-Leser-Migrationen (Erstinstallation/Upgrade/Rueckweg); GoTrue nicht erforderlich
   "anbietersteuerung-datenbank-test.js", // eigener Pflichtschritt, fehlendes PostgreSQL gilt nicht als PASS
+  "kundenweg-datenbank-test.js", // Kundenweg gegen echte lokale PostgreSQL und App-Server: PORT=5470 scripts/kundenweg-lokal.sh
   "mandatsjobs-loeschvollzug-datenbank-test.js", // eigener Pflichtschritt gegen isolierte PostgreSQL
   "jobqueue-wiedervorlage-belegt-datenbank-test.js", // eigener Pflichtschritt: beleggebundene Wiedervorlage, isolierte PostgreSQL
   "smoke-test.js", // zielt per Default auf die Production-URL
