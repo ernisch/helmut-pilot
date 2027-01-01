@@ -47,7 +47,8 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   wiederholbar und bricht ab, wenn unter derselben Kennung oder Domain schon etwas anderes steht. Der Rückweg löscht nur die eigenen
   Zeilen mit genau den eigenen Werten.
 - **Offen:** Zustimmung für Meldungen und Texte von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
-  (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
+  (Seite am 30.12. nicht erreichbar).
+- **Anzeige fremder Überschriften:** vom Betreiber am 01.01.2027 freigegeben. Gezeigt werden nur Überschrift, Medium, Datum und Link.
 
 ## Nachtrag 31.12.2026: freie Quellen, Originale gelesen am 31.12.2026
 
