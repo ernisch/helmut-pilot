@@ -760,6 +760,22 @@ api.setBriefing({ currentHelmutState: { ...fullState, versorgung: { version: 1, 
   abrufabdeckung: { geplant: 70, bestaetigt: 45, geliefert: 60 }, informationsluecken: ["Synthetischer Bereich"] } } });
 check("Briefing nennt weder Quellenzahlen noch Namen fehlender Bereiche",
   !/fälligen|von 70|Synthetischer Bereich/.test(api.render()));
+// Amtlicher Termin: am wichtigsten Vorgang und an jeder weiteren Karte, nur künftig, aktuell belegt und mit amtlichem Link.
+{
+  const in2Tagen = new Date(Date.now() + 2 * 864e5).toISOString(), ebenGelesen = new Date(Date.now() - 36e5).toISOString();
+  const termin = { beginn: in2Tagen, gelesenAm: ebenGelesen, url: "https://www.bundestag.de/resource/blob/9048/TO-48.pdf",
+    text: "Mittwoch, 13.01., 9:30 Uhr: Ausschuss für Arbeit und Soziales berät Drucksache 21/1234 (TOP 3)" };
+  const html = mehr => api.hero({ ...fullState, primaryItem: { ...fullState.primaryItem, naechsterTermin: { ...termin, ...mehr } } });
+  check("Hauptvorgang: Termin steht sichtbar vor dem Aufklapper, mit Link zur Tagesordnung",
+    html().indexOf(termin.text) > 0 && html().indexOf(termin.text) < html().indexOf("<details") && html().includes(`href="${termin.url}"`));
+  for (const [name, mehr] of [["begonnene Sitzung", { beginn: new Date(Date.now() - 1000).toISOString() }], ["Stand älter als ein Tag", { gelesenAm: new Date(Date.now() - 25 * 36e5).toISOString() }],
+    ["fremde Adresse", { url: "https://www.bundestag.de.example.test/resource/blob/9048/TO-48.pdf" }], ["ohne Lesezeit", { gelesenAm: null }]])
+    check(`Kein Termin auf der Karte: ${name}`, !html(mehr).includes("data-naechster-termin"));
+  const quelle = { name: "DIP Bundestag", url: "https://dserver.bundestag.de/btd/21/012/2101234.pdf", publishedAt: ebenGelesen };
+  api.setBriefing({ currentHelmutState: { ...fullState, items: [] }, items: [{ id: "item-vg-t", vorgangId: "vg-t", decision: "Beobachten", finalScore: 50, title: "Beispielrente stärken",
+    summary: "Die Fraktion fordert eine Stärkung der Beispielrente.", url: quelle.url, linkType: "direct", sources: [quelle], primarySource: quelle, naechsterTermin: termin }] });
+  check("Weitere Karte nennt den Termin genau einmal", api.render().split(termin.text).length === 2);
+}
 console.log(`\n${passed}/${passed + failed} Helmut-Tab-UI-Assertions erfolgreich.`);
 if (failed > 0) { console.error(`FEHLGESCHLAGEN: ${failed}`); process.exit(1); }
 
