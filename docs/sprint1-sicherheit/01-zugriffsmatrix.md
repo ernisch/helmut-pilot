@@ -93,7 +93,7 @@ ausschließlich serverseitig aus dem Session-Cookie (server.js:280-322). Ein
 Query-`politicianId`/`profileId` ist nur **Auswahl** und wird durch `pickPoliticianId`
 (auth.js:100-115) gegen die erlaubten Mandate validiert:
 - `abgeordneter` → hart an eigenes Mandat gebunden (ignoriert `requested`).
-- `referent`/`demo` → nur zugewiesene Mandate; Fremd-ID → Fallback `allowed[0]`.
+- `referent`/`demo` → nur zugewiesene Mandate; andere Angabe → Absage ohne Ersatzmandat (`waehleMandat`, 01.01.2027).
 - `admin` → darf jedes Mandat wählen (**by design**).
 - Kein Mandat → **403 `no-mandate`** (nie stiller Fremd-Fallback).
 

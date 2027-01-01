@@ -239,6 +239,7 @@ const STANDARD = new Set([
   "rls-policy-simulation-test.js",          // RLS-Policies
   "security-hardening-sql-test.js",         // SQL-Haertung (GRANT/Policy)
   "p1-security-check.js",                   // P1-Sicherheitsgate (Server/Frontend-Vertrag)
+  "zugang-haertung-test.js",               // Mandatsangabe, Kundenfelder, Push nach Entzug
   "privacy-authz-test.js",                  // Zugriffsberechtigung auf personenbezogene Daten
   "privacy-vollstaendigkeit-test.js",       // Datenschutz-Vollstaendigkeit
   "cache-isolation-test.js",                // Cache-Isolation je Mandant
@@ -381,6 +382,7 @@ const FAST_CORE = new Set([
   "cross-tenant-security-test.js",
   "tenant-guard-test.js",
   "tenant-neutrality-test.js",
+  "zugang-haertung-test.js",
   "secret-redaction-test.js",
   "source-mode-test.js",
   "flags-test.js",

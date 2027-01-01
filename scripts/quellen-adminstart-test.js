@@ -27,7 +27,7 @@ async function main() {
   replace(Date, "now", () => now);
   replace(auth, "getAuthContext", async () => ({ user }));
   replace(auth, "getAllowedPoliticianIds", async () => "all");
-  replace(auth, "pickPoliticianId", () => "synthetic-profile");
+  replace(auth, "waehleMandat", () => ({ id: "synthetic-profile", grund: "genannt", abweichend: false }));
   replace(globalThis, "fetch", async () => assert.fail("kein externer Aufruf"));
   replace(require("../lib/helmut/accounts"), "recordSystemError", async e => { errors.push(e); });
   replace(storage, "anbieterReserviere", async o => {

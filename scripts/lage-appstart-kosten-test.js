@@ -20,7 +20,7 @@ let passed = 0;
       vorgaenge: [{ id: "vg-lokal", displaySummary: "Belegte Fakten." }] };
     const sandbox = {
       url: { pathname: "/api/app/start" }, accountAuth: false, authUser: null,
-      politicianId: "local-start-test", previewMode: false, response: { setHeader() {} },
+      politicianId: "local-start-test", previewMode: false, mandatVorausgewaehlt: false, response: { setHeader() {} },
       handleAsync: (_res, work) => work(),
       activeProfile: async id => ({ id }),
       latestBriefingPayload: async opts => {
@@ -60,7 +60,7 @@ let passed = 0;
     }); };
     const sandbox = {
       url: { pathname: "/api/app/start" }, accountAuth: false, authUser: null,
-      politicianId: "isolated-tenant", previewMode: false,
+      politicianId: "isolated-tenant", previewMode: false, mandatVorausgewaehlt: false,
       response: { setHeader: (name, value) => { headers[name] = value; } },
       handleAsync: (_res, work) => work(), activeProfile: () => hold("profile", { id: "isolated-tenant" }),
       latestBriefingPayload: ({ politicianId }) => { A.equal(politicianId, "isolated-tenant"); return hold("briefing", { available: true, lageBriefing: { available: true, latestUpdatedAt: "2026-11-06T05:00:00Z" } }); },
