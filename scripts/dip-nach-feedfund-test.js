@@ -3,6 +3,8 @@
 // Befund 01.01.2027: Ein Ausschuss-Feed kannte eine Drucksache nur mit Überschrift, später lieferte DIP dasselbe PDF mit Text.
 // Der DIP-Lauf wies die Fassung als `quellenstand-nicht-bestaetigt` ab, obwohl sie vollständig im Archiv lag. Echter Abruf-,
 // Speicher- und Aufräumpfad gegen eine lokale PostgREST-Attrappe, die jsonb wie PostgreSQL ordnet. Alle Texte sind erfunden.
+// Zweiter Befund vom selben Tag: DIP meldet eine Drucksache zuerst nur mit Überschrift und Urheber, der Text folgt Tage später. Er lag dann
+// nur im Archiv. Erwähnung, Radar und Karten lesen aber die Dokumentzeile und sahen ihn nie.
 const A = require("node:assert/strict"), http = require("node:http"), { randomUUID } = require("node:crypto");
 Object.assign(process.env, { SUPABASE_URL: "http://127.0.0.1:9", SUPABASE_SERVICE_ROLE_KEY: "nur-lokale-attrappe",
   HELMUT_V3_STORE: "1", HELMUT_STORAGE_BACKEND: "supabase", HELMUT_STORE_CACHE_MS: "0", HELMUT_SUPABASE_TIMEOUT_MS: "3000",
@@ -25,6 +27,8 @@ function drucksache(nr, vorTagen = 2) {
     fundstelle: { pdf_url: pdf(nr) }, vorgangsbezug: [{ id: String(340000 + nr), titel: "Beispielregionen stärken", vorgangstyp: "Antrag" }] });
   return { ...d, ueberweisung: "Ausschussüberweisung laut DIP: Ausschuss für Tourismus (federführend).", volltext: { auszug: TEXT, zeichen: TEXT.length, hash: "a".repeat(64) } };
 }
+const ohneText = (nr, vorTagen) => ({ ...drucksache(nr, vorTagen), ueberweisung: undefined, volltext: undefined });
+const mitText = (nr, text, vorTagen) => ({ ...ohneText(nr, vorTagen), volltext: { auszug: text, zeichen: text.length, hash: "b".repeat(64) } });
 const feedfund = (nr, mehr = {}) => ({ title: `Beispielregionen stärken ${nr} (PDF)`, url: pdf(nr), linkType: "direct", sourceId: "bt-fach-tourismus-rss",
   sourceName: "Ausschuss für Tourismus — amtlicher RSS", sourceType: "committee", retrievalPathId: "rp-bt-fach-tourismus-rss",
   publishedAt: null, retrievedAt: iso(JETZT - 5 * TAG), ...mehr });
@@ -35,7 +39,7 @@ const jsonb = v => Array.isArray(v) ? v.map(jsonb) : v && typeof v === "object"
   ? Object.fromEntries(Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(k => [k, jsonb(v[k])])) : v;
 const zeitstempel = v => v == null ? v : iso(Date.parse(v)).replace("Z", "+00:00");
 const alsZeile = z => ({ ...z, ...(z.raw ? { raw: jsonb(z.raw) } : {}), published_at: zeitstempel(z.published_at), retrieved_at: zeitstempel(z.retrieved_at) });
-const db = { roh: new Map(), archiv: new Map(), jobs: [], patches: 0, verliere: null };
+const db = { roh: new Map(), archiv: new Map(), jobs: [], patches: 0, verliere: null, vorCas: null };
 const passt = (z, [k, f]) => f === "is.null" ? z[k] == null : f === "not.is.null" ? z[k] != null
   : f.startsWith("gte.") ? Date.parse(z[k]) >= Date.parse(f.slice(4))
     : f === "eq." + (z[k] && typeof z[k] === "object" ? JSON.stringify(z[k]) : z[k]);
@@ -59,6 +63,14 @@ const server = http.createServer((req, res) => {
       if (ok) { db.patches++; db.roh.set(alt.id, alsZeile({ ...alt, ...JSON.parse(body) })); }
       return antwort(200, ok ? [{ id: alt.id }] : []);
     }
+    // Nachbildung von helmut_raw_document_cas. Die echte Funktion prüft scripts/fixtures/dip-textnachtrag-datenbank.js.
+    if (tabelle === "rpc/helmut_raw_document_cas") {
+      const { p_id, p_expected, p_next } = JSON.parse(body); db.vorCas?.(p_id);
+      const alt = db.roh.get(p_id), gleich = (k, a, b) => /_at$/.test(k) ? Date.parse(a) === Date.parse(b) : JSON.stringify(jsonb(a ?? null)) === JSON.stringify(jsonb(b ?? null));
+      const ok = Boolean(alt) && Object.keys(p_expected).every(k => gleich(k, alt[k], p_expected[k]));
+      if (ok) { db.patches++; db.roh.set(p_id, alsZeile({ ...alt, ...p_next })); }
+      return antwort(200, [{ id: p_id, uebernommen: ok }]);
+    }
     if (tabelle === "helmut_store" && req.method === "GET") {
       const id = (q.get("id") || "").replace(/^eq\./, "");
       return antwort(200, db.archiv.has(id) ? [{ id, data: db.archiv.get(id) }] : []);
@@ -77,7 +89,7 @@ const server = http.createServer((req, res) => {
     return antwort(200, []);
   });
 });
-const leere = () => { db.roh.clear(); db.archiv.clear(); db.jobs = []; db.patches = 0; db.verliere = null; };
+const leere = () => { db.roh.clear(); db.archiv.clear(); db.jobs = []; db.patches = 0; db.verliere = null; db.vorCas = null; };
 const speichere = (...items) => S.persistiereRohdokumenteWarteschlange(items, { tagesauswahl: true });
 const jobZeile = (job, mehr = {}) => ({ id: randomUUID(), job_type: job.jobType, tenant_id: null, idempotency_key: job.idempotencyKey, payload: job.payload,
   status: "wartend", last_error: null, attempts: 0, max_attempts: job.maxAttempts ?? 3, priority: job.priority ?? 80, finished_at: null, due_at: iso(JETZT),
@@ -202,6 +214,98 @@ test("Gegenprobe: Veränderter, fehlender oder fremder Archivinhalt belegt nicht
   }
   leere(); const { job } = alterFehler(9894, 17); db.archiv.clear();
   A.equal((await raeumeAuf()).offen, 1); A.equal(job.status, "fehlgeschlagen");
+});
+
+// ── Der Text folgt erst nach der Überschrift, beide Male über DIP ──
+const Bezug = require("../lib/helmut/dip-bezug"), { istTextbelegteRohquelle } = require("../lib/helmut/briefing-textbeleg");
+const PERSON_TEXT = "Kleine Anfrage der Abgeordneten Mara Beispiel und der Fraktion Beispiel. Die Förderung der Beispielregionen läuft zum Jahresende aus. Wie viele Vorhaben sind davon betroffen?";
+const archivVon = id => [...db.archiv.keys()].filter(k => k.startsWith("main-rohstand-" + id.slice(3)));
+const fehlerJobs = () => db.jobs.filter(j => j.payload.artikelFehler);
+
+test("Der nachgelieferte DIP-Text steht in der Dokumentzeile und belegt Erwähnung und Karte, nur für das genannte Mandat", async () => {
+  leere(); const id = idVon(9896);
+  await dipLauf([ohneText(9896)]);
+  const vorher = db.roh.get(id);
+  A.equal(vorher.summary, "Fraktion Beispiel"); A.equal(istTextbelegteRohquelle(vorher), false);
+  const lauf = await dipLauf([mitText(9896, PERSON_TEXT)]);
+  const nachher = db.roh.get(id);
+  A.ok(nachher.summary.includes(PERSON_TEXT), "Text in der Dokumentzeile"); A.equal(istTextbelegteRohquelle(nachher), true);
+  A.equal(Bezug.auszugPasst(vorher.summary, { fullName: "Mara Beispiel" }), false);
+  A.equal(Bezug.auszugPasst(nachher.summary, { fullName: "Mara Beispiel" }), true);
+  A.equal(Bezug.auszugPasst(nachher.summary, { fullName: "Jon Muster" }), false);
+  // Radar „Über dich“ mit dem echten Ausgabevertrag: Ein Vorgang nennt die Person, der verlinkte Beitrag muss es belegen.
+  const ueberDich = (zeile, fullName) => require("../lib/helmut/briefing-bereichsvertrag").radarAnzeige(
+    { mentions: [{ id: "m", vorgangId: "vg-probe" }] }, { "vg-probe": [zeile] }, new Date(), [], { ...profil, name: fullName, fullName }).mentions.map(m => m.documentId);
+  A.deepEqual(ueberDich(vorher, "Mara Beispiel"), []);
+  A.deepEqual(ueberDich(nachher, "Mara Beispiel"), [id]); A.deepEqual(ueberDich(nachher, "Jon Muster"), []);
+  // Nur Text und Abrufzeit ändern sich. Kein zweites Dokument, beide Fassungen im Archiv.
+  const rest = ({ summary, retrieved_at, ...z }) => z;
+  A.deepEqual(rest(nachher), rest(vorher)); A.ok(Date.parse(nachher.retrieved_at) > Date.parse(vorher.retrieved_at));
+  A.equal(db.roh.size, 1); A.equal(archivVon(id).length, 2); A.equal(db.patches, 1);
+  A.deepEqual(fehlerJobs(), []); A.equal(lauf.abrufErgebnis.analyse.length, 1);
+  A.equal(lauf.abrufErgebnis.analyse[0].stand, R.standHash(nachher), "der Auftrag liest die angezeigte Fassung");
+});
+
+test("Der Nachtrag löst genau den einen Auftrag zur Textfassung aus, danach keinen weiteren", async () => {
+  leere(); const id = idVon(9896);
+  await dipLauf([ohneText(9896)]); await dipLauf([mitText(9896, PERSON_TEXT)]);
+  A.equal(db.jobs.length, 2, "Überschrift und Textfassung, wie vor der Änderung");
+  const zeile = db.roh.get(id);
+  A.ok(zeile.summary.includes(PERSON_TEXT));
+  // Spätere Läufe, auch einer ohne Text, lesen nichts neu ein und nehmen den Text nicht weg.
+  for (const doc of [mitText(9896, PERSON_TEXT), ohneText(9896)]) {
+    const lauf = await dipLauf([doc]);
+    A.deepEqual(db.roh.get(id), zeile); A.deepEqual([db.jobs.length, db.patches, archivVon(id).length], [2, 1, 2]);
+    A.equal(lauf.abrufErgebnis.analyse[0].stand, R.standHash(zeile));
+  }
+  A.deepEqual(fehlerJobs(), []);
+});
+
+test("Der bestehende Fehlstand heilt beim nächsten Abruf ohne neuen Auftrag", async () => {
+  leere(); const id = idVon(9896);
+  await dipLauf([ohneText(9896)]);
+  // So hinterließ es der alte Code: Textfassung im Archiv und ausgewertet, Dokumentzeile noch ohne Text.
+  const alt = db.roh.get(id), text = D.toRawDocumentRow({ ...dipDocToRawItem(mitText(9896, PERSON_TEXT)), retrievalPathId: "rp-dip" });
+  const fassung = { ...alt, summary: text.summary }, stand = R.standHash(fassung);
+  db.archiv.set(`main-rohstand-${id.slice(3)}-${stand}`, jsonb({ version: 1, quellenHash: stand, dokument: fassung }));
+  await enqueue(P.einzelArtikelAuftrag({ id, stand }));
+  db.jobs.at(-1).status = "erledigt"; const jobs = db.jobs.length;
+  const lauf = await dipLauf([mitText(9896, PERSON_TEXT)]);
+  A.ok(db.roh.get(id).summary.includes(PERSON_TEXT)); A.equal(db.jobs.length, jobs, "kein weiterer Auftrag");
+  A.equal(lauf.abrufErgebnis.analyse[0].stand, stand); A.equal(archivVon(id).length, 2);
+});
+
+test("Ein offener Auftrag zur Überschrift endet nach dem Nachtrag ohne Auswertung", async () => {
+  leere(); await dipLauf([ohneText(9896)]);
+  const stand = db.jobs[0].payload.quellenstaende[idVon(9896)];
+  await dipLauf([mitText(9896, PERSON_TEXT)]);
+  await A.rejects(P.HANDLER.document_understanding(P.einzelArtikelAuftrag({ id: idVon(9896), stand }), { env: { ...ENV, HELMUT_VERSTEHEN_CAS: "on" },
+    now: Date.now, ladeRohdokumente: async () => [], ladeRohdokumentStaende: S.ladeRohdokumentStaende }, {}), /^Error: nicht-mehr-relevant/);
+});
+
+test("Gegenprobe: Ändert sich die Zeile zwischen Lesen und Schreiben, wird nichts überschrieben und der Fehler gemeldet", async () => {
+  for (const aendere of [z => ({ ...z, summary: null }), z => ({ ...z, summary: "Anderer Text, den ein zweiter Lauf geschrieben hat." }), z => ({ ...z, title: "Neue Überschrift" })]) {
+    leere(); const id = idVon(9896); await dipLauf([ohneText(9896)]);
+    let fremd; db.vorCas = k => { fremd = aendere(db.roh.get(k)); db.roh.set(k, fremd); };
+    const lauf = await dipLauf([mitText(9896, PERSON_TEXT)]);
+    A.ok(fremd, "bedingter Schreibversuch"); A.deepEqual(db.roh.get(id), fremd); A.equal(db.patches, 0); A.equal(lauf.abrufErgebnis.art, "teilweise");
+    A.deepEqual(fehlerJobs().map(j => j.payload.dokumentIds), [[id]]);
+  }
+});
+
+test("Nur derselbe DIP-Beleg mit Textrecht trägt Text nach, vorhandener Text bleibt", () => {
+  const zeile = doc => alsZeile(D.toRawDocumentRow({ ...dipDocToRawItem(doc), retrievalPathId: "rp-dip" }));
+  const alt = { ...zeile(ohneText(9896)), retrieved_at: iso(JETZT - TAG) }, neu = { ...zeile(mitText(9896, PERSON_TEXT)), retrieved_at: iso(JETZT) };
+  const traegt = (n, a) => B.dipTextNachTitel({ ...neu, ...n }, { ...alt, ...a });
+  A.equal(traegt({}, {}), true);
+  const fremdeUrl = "https://www.beispielzeitung.de/btd/21/098/2109896.pdf";
+  for (const [name, n, a] of [["vorhandener Text", {}, { summary: "Fraktion Beispiel — " + TEXT }], ["ältere Lesung", { retrieved_at: iso(JETZT - 2 * TAG) }, {}],
+    ["kein Text", { summary: alt.summary }, {}], ["nur eine Überweisung", { summary: "Fraktion Beispiel — Ausschussüberweisung laut DIP am 2026-12-30: Ausschuss für Tourismus (federführend)." }, {}],
+    ["Überweisung ginge verloren", {}, { summary: "Fraktion Beispiel — Ausschussüberweisung laut DIP am 2026-12-30: Ausschuss für Tourismus (federführend)." }],
+    ["anderes Dokument", zeile(mitText(9897, PERSON_TEXT)), {}], ["andere Überschrift", { title: "Andere Überschrift" }, {}], ["ohne Beleg", { raw: { retrievalPathId: "rp-dip" } }, {}],
+    ["fremder Weg", { raw: { ...neu.raw, retrievalPathId: "rp-probe" } }, {}], ["andere Quelle", { source_id: "probe" }, { source_id: "probe" }],
+    ["Adresse ohne Textrecht", { url: fremdeUrl, canonical_url: fremdeUrl }, { url: fremdeUrl, canonical_url: fremdeUrl }]])
+    A.equal(traegt(n, a), false, name);
 });
 
 (async () => {
