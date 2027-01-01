@@ -77,8 +77,7 @@ check("thema:social -> arbeit-und-soziales", packageKeysForSource({ themeTerms: 
 check("Die Linke -> die-linke-bund", packageKeysForSource({ party: "Die Linke" }).includes("die-linke-bund"));
 check("regional trennt Thema (nur Regionalpaket)", JSON.stringify(packageKeysForSource({ regional: true, themeTerms: ["soziales"], id: "region-salzgitter-x", name: "Salzgitter Arbeit und Soziales" })) === JSON.stringify(["regional-niedersachsen"]));
 // Punkt 13: eine regionale Quelle ohne Bezug zur Region des Regionalpakets bleibt bewusst OHNE
-// Paket, statt still im Niedersachsen-Paket zu landen (mit HELMUT_SOURCE_CURATION=off waeren das
-// 30 fremde Regionen gewesen).
+// Paket, statt still im Niedersachsen-Paket zu landen (Regionsquellen ohne eigenes Paket).
 check("regionale Fremdquelle -> kein Regionalpaket", packageKeysForSource({ regional: true, themeTerms: ["soziales"], id: "region-bayern-x", name: "Bayern Arbeit und Soziales" }).length === 0);
 check("demoOnly-Personenquelle '<id>-news' -> Profilpaket 'profil-<id>' (abgeleitet, kein Mandant im Code)",
   JSON.stringify(packageKeysForSource({ demoOnly: true, id: "tenant-alpha-news" })) === JSON.stringify(["profil-tenant-alpha"]));
@@ -129,9 +128,9 @@ check("jeder Herausgeber genau einmal je Domain (Dedup)", (() => {
   const byDom = {}; for (const p of M.publishers) if (p.canonical_domain) byDom[p.canonical_domain] = (byDom[p.canonical_domain] || 0) + 1;
   return Object.values(byDom).every((c) => c === 1);
 })());
-check("BMAS: 1 Herausgeber mit >=2 Abrufwegen (Herausgeber 1:n Abrufweg)", (() => {
-  const bmas = M.publishers.find((p) => p.canonical_domain === "bmas.de");
-  return bmas && M.retrievalPaths.filter((p) => p.publisher_id === bmas.id).length >= 2;
+check("Bundestag: 1 Herausgeber mit >=2 Abrufwegen (Herausgeber 1:n Abrufweg)", (() => {
+  const bt = M.publishers.filter((p) => p.canonical_domain === "bundestag.de");
+  return bt.length === 1 && M.retrievalPaths.filter((p) => p.publisher_id === bt[0].id).length >= 2;
 })());
 
 console.log("== Integration: m:n + global genau ein Crawl ==");
@@ -146,19 +145,26 @@ const crawlSet = new Set(synthPackagePaths.map((pp) => pp.retrieval_path_id)); /
 check("Abrufweg in 2 Paketen -> 2 Referenzen", synthRc["rp-shared"].length === 2);
 check("... aber global nur EIN Crawl (dedup nach Abrufweg-ID)", crawlSet.size === 1);
 
-console.log("== Integration: Google News als Suchweg, nicht Herausgeber ==");
-const gn = M.publishers.find((p) => p.id === "aggregator-google-news");
-check("Google-News-Aggregator existiert", !!gn && gn.evidence_role === "aggregator");
-check("site:-Suche zaehlt zum echten Herausgeber (verdi.de vorhanden)", M.publishers.some((p) => p.canonical_domain === "verdi.de"));
-check("reine Themensuchen haengen am Aggregator", M.retrievalPaths.filter((p) => p.publisher_id === "aggregator-google-news").length > 50);
-check("Aggregator-Abrufwege sind googlenews_search", M.retrievalPaths.filter((p) => p.publisher_id === "aggregator-google-news").every((p) => p.method === "googlenews_search"));
+console.log("== Integration: Google News ist nicht mehr im Katalog ==");
+// Abbauplan, Schritt B (01.01.2027). In der Datenbank bleiben die Wege ausgeschaltet stehen.
+check("kein Google-News-Herausgeber im Katalog", !M.publishers.some((p) => p.id === "aggregator-google-news" || /news\.google/.test(p.canonical_domain || "")));
+check("kein Abrufweg und keine Katalogquelle laeuft ueber Google News",
+  M.retrievalPaths.every((p) => p.method !== "googlenews_search" && !/news\.google\.com/.test(p.url || ""))
+  && v1Sources.every((s) => !/news\.google\.com/.test(JSON.stringify([s.url, s.rssUrl, s.rssUrls]))));
+// Die Zuordnungsregel gilt fuer gespeicherte Altquellen weiter.
+const { altquelle } = require("./fixtures/google-altbestand");
+const altKatalog = catalog.buildCatalog({ sources: [altquelle("dgb"), altquelle("committee-gesundheit")] });
+const altHerausgeber = (id) => altKatalog.retrievalPaths.find((p) => p.legacy_source_id === id).publisher_id;
+check("alte site:-Suche zaehlt zum echten Herausgeber, freie Suche zum Aggregator",
+  altHerausgeber("dgb") === "publisher-dgb.de" && altHerausgeber("committee-gesundheit") === "aggregator-google-news"
+  && altKatalog.publishers.find((p) => p.id === "aggregator-google-news").evidence_role === "aggregator"
+  && altKatalog.retrievalPaths.filter((p) => p.legacy_source_id !== "dip").every((p) => p.method === "googlenews_search"));
 
 // ============================ MIGRATION ============================
 console.log("== Migration: Katalogabbildung ==");
-// 144 statt 143 seit der Ausschuss-Korrektur (Punkt 13, 2026-07-26): der bis dahin fehlende
-// 24. staendige Ausschuss (Wahlpruefung, Immunitaet und Geschaeftsordnung) ist ergaenzt.
+// 92 statt 247 seit dem Google-Abbau (Abbauplan, Schritt B, 01.01.2027). Untergrenze als Bestandsschutz.
 check("Erweiterter kuratierter Quellenkatalog — KEINE Personenquelle (entsteht dynamisch als '<id>-news')",
-  v1Sources.length >= 225 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
+  v1Sources.length >= 92 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
 check("Alle Katalogquellen, DIP und sechs amtliche Faktenwege im Basiskatalog abgebildet", M.retrievalPaths.length === v1Sources.length + 7);
 const hauptausschussVerlauf = M.retrievalPaths.find(p => p.legacy_source_id === "be-hauptausschuss-verlauf");
 check("Berliner Hauptausschuss-Verlauf ist als pausierter manueller Faktenweg im Basispaket vorbereitet",
@@ -167,17 +173,9 @@ check("Berliner Hauptausschuss-Verlauf ist als pausierter manueller Faktenweg im
   && M.packagePaths.some(pp => pp.package_id === "pkg-berlin-basis" && pp.retrieval_path_id === hauptausschussVerlauf.id));
 check("keine unzugeordnete Quelle (unmapped=0)", M.unmapped.length === 0);
 check("jeder Abrufweg traegt legacy_source_id (ID-Kompatibilitaet)", M.retrievalPaths.every((p) => !!p.legacy_source_id));
-// Ist-Zustand: ZWEI Abrufwege gehoeren BEWUSST zu je zwei Paketen ->
-// 144 Wege + 2 Doppelzuordnungen = 146.
-//   - fraction-linke: bund-basis (neutraler Fraktions-Suchweg) + die-linke-bund (funktionierender
-//     Ersatz fuer die zwei defekten Original-RSS-Wege der Partei, P8-Paketfix).
-//   - ausschuss-arbeit-soziales: bund-basis (Vollzaehligkeit "alle Ausschuesse" des neutralen
-//     Pflichtpakets) + arbeit-und-soziales (Kernquelle des Fachthemas, Punkt 13).
-// Begruendung + Test: quellenarchitektur/paket-vollstaendigkeit.js, paketvollstaendigkeit-test.js.
 check("Jede Katalogquelle zugeordnet; fachliche Mehrfachbindungen vorhanden", M.packagePaths.length > M.retrievalPaths.length);
-check("fraction-linke in bund-basis UND die-linke-bund",
-  M.packagePaths.some((pp) => pp.package_id === "pkg-die-linke-bund" && pp.retrieval_path_id === "rp-fraction-linke") &&
-  M.packagePaths.some((pp) => pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === "rp-fraction-linke"));
+check("Parteipaket und Basispaket bleiben getrennt: Linksfraktion nur in die-linke-bund",
+  M.packagePaths.filter((pp) => pp.retrieval_path_id === "rp-linksfraktion").map((pp) => pp.package_id).join() === "pkg-die-linke-bund");
 
 console.log("== Migration: Bundesbasis nicht verloren (Bestandsschutz) ==");
 const legacyIds = new Set(M.retrievalPaths.map((p) => p.legacy_source_id));
@@ -189,17 +187,12 @@ check("Rechtepause gilt für beide Direktfeeds im Fallback und im erzeugten Kata
 }));
 const bundBasis = M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").length;
 const bundVorbereitet = ["rp-bundestag-abstimmungslisten", "rp-bundesregierung-presse-govdata-rss", "rp-amt-eu-vertretung-rss", "rp-amt-bgbl-1-rss"];
-check("Bund-Basis-Paket trägt 57 Bestandswege und vier vorbereitete Wege: Abstimmungen, GovData, EU-Vertretung, Bundesgesetzblatt",
-  bundBasis === 57 + bundVorbereitet.length && bundVorbereitet.every(id =>
+check("Bund-Basis-Paket trägt sechs Bestandswege und vier vorbereitete Wege: Abstimmungen, GovData, EU-Vertretung, Bundesgesetzblatt",
+  bundBasis === 6 + bundVorbereitet.length && bundVorbereitet.every(id =>
     M.packagePaths.some(pp => pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === id)
     && M.retrievalPaths.some(p => p.id === id && p.status === "paused" && p.activation_mode === "manual")));
-check("Bestehende Sozialquellen bleiben erhalten", M.packagePaths.filter((pp) => pp.package_id === "pkg-arbeit-und-soziales").length >= 84);
-// 11 = 7 benannte Pflichtwege (vorbereitet, status 'paused') + 4 ergaenzende Themensuchen.
-check("Regional Niedersachsen = 11 Abrufwege (7 benannt/vorbereitet + 4 Themensuchen)", M.packagePaths.filter((pp) => pp.package_id === "pkg-regional-niedersachsen").length === 11);
-check("die 7 benannten Niedersachsen-Wege sind paused + manual (kein Abruf)", (() => {
-  const nds = M.retrievalPaths.filter((p) => /^rp-(nds-|news-haz|news-ndr|news-braunschweiger-zeitung|news-salzgitter-zeitung|news-regionalheute)/.test(p.id));
-  return nds.length === 7 && nds.every((p) => p.status === "paused" && p.activation_mode === "manual");
-})());
+check("Direkte Sozialquellen bleiben erhalten", M.packagePaths.filter((pp) => pp.package_id === "pkg-arbeit-und-soziales").length >= 9);
+check("Regional Niedersachsen hat keinen Abrufweg mehr (alle elf waren Google-Suchen)", !M.packagePaths.some((pp) => pp.package_id === "pkg-regional-niedersachsen"));
 
 console.log("== Migration: Orphans + defekte Pflichtquellen ==");
 // Orphans werden DATENGETRIEBEN klassifiziert: die zu pruefenden Legacy-IDs kommen aus
@@ -222,37 +215,23 @@ check("ohne Datenkontext nur explizite Eintraege (dip)", (() => {
   return rows.length === 1 && rows[0].legacy_source_id === "dip" && rows[0].classification === "active_uncatalogued";
 })());
 const broken = M.retrievalPaths.filter((p) => p.status === "broken").map((p) => p.legacy_source_id);
-check("P1-5: keine defekten Direkt-Feeds mehr (alle 6 verifiziert repariert, Sprint 9B)", broken.length === 0);
+check("P1-5: keine defekten Direkt-Feeds mehr (verifiziert repariert, Sprint 9B)", broken.length === 0);
 check("P1-5: Bundesregierung needs_review, Bundestagswebsite wegen Rechten pausiert, beide weiter kritisch -> nicht still archiviert", (() => {
   const bt = M.retrievalPaths.find((p) => p.legacy_source_id === "bundestag");
   const br = M.retrievalPaths.find((p) => p.legacy_source_id === "bundesregierung");
   return bt.status === "paused" && bt.activation_mode === "manual" && bt.is_critical && br.status === "needs_review" && br.is_critical;
 })());
-check("P1-5: die 6 reparierten Bundeswege tragen ihre verifizierte Ersatz-URL", (() => {
+check("P1-5: die 3 verbliebenen reparierten Bundeswege tragen ihre verifizierte Ersatz-URL", (() => {
   const byId = new Map(M.retrievalPaths.map((p) => [p.legacy_source_id, p]));
   return byId.get("bundestag").url === "https://www.bundestag.de/static/appdata/includes/rss/hib.rss"
     && byId.get("bundesregierung").url === "https://www.bundesregierung.de/service/rss/breg-de/1151242/feed.xml"
     && byId.get("bundesregierung").method === "rss"
-    && byId.get("die-linke").url === "https://news.google.com/rss/search?q=site:die-linke.de&hl=de&gl=DE&ceid=DE:de"
-    && byId.get("linksfraktion").url === "https://www.dielinkebt.de/presse/pressemitteilungen/feed.rss"
-    && byId.get("ausschuss-arbeit-soziales").url === "https://news.google.com/rss/search?q=site:bundestag.de%20%22Ausschuss%20f%C3%BCr%20Arbeit%20und%20Soziales%22&hl=de&gl=DE&ceid=DE:de"
-    && byId.get("dgb").url === "https://news.google.com/rss/search?q=site:dgb.de&hl=de&gl=DE&ceid=DE:de";
+    && byId.get("linksfraktion").url === "https://www.dielinkebt.de/presse/pressemitteilungen/feed.rss";
 })());
-// Regression: JEDE Google-News-Feed-URL im Katalog muss Ausgabe und Sprache pinnen. Ohne
-// &hl=de&gl=DE&ceid=DE:de waehlt Google die Edition nach Egress-IP des Runners aus — moeglich
-// waere eine leere oder englischsprachige Ausgabe. Der ausschuss-arbeit-soziales-Weg war beim
-// Uebernehmen der P1-5-Reparatur als einziger ungepinnt; dieser Check verhindert den Rueckfall.
-check("Alle Google-News-Feeds pinnen Ausgabe/Sprache (hl=de, gl=DE, ceid=DE:de)", (() => {
-  const googleFeeds = v1Sources.filter((s) => String(s.rssUrl || "").includes("news.google.com"));
-  if (googleFeeds.length < 5) return false; // Vorbedingung: es gibt ueberhaupt Google-Feeds
-  return googleFeeds.every((s) => /[?&]hl=de(&|$)/.test(s.rssUrl) && /[?&]gl=DE(&|$)/.test(s.rssUrl) && /[?&]ceid=DE:de(&|$)/.test(s.rssUrl));
-})());
-check("P1-5: Herausgeber-Identitaet bei googlenews-Ersatz erhalten (site:-Filter haelt die Original-Domain)", (() => {
+check("P1-5: Herausgeber-Identitaet der reparierten Direktwege erhalten", (() => {
   const byId = new Map(M.retrievalPaths.map((p) => [p.legacy_source_id, p]));
   return byId.get("bundesregierung").publisher_id === "publisher-bundesregierung.de"
-    && byId.get("die-linke").publisher_id === "publisher-die-linke.de"
-    && byId.get("dgb").publisher_id === "publisher-dgb.de"
-    && byId.get("ausschuss-arbeit-soziales").publisher_id === "publisher-bundestag.de";
+    && byId.get("bundestag").publisher_id === "publisher-bundestag.de";
 })());
 check("DIP als amtlicher API-Abrufweg (healthy, always_on, Bund Basis)", (() => {
   const dip = M.retrievalPaths.find((p) => p.legacy_source_id === "dip");
@@ -311,12 +290,12 @@ check("P0-2: KEIN Abrufweg der Linke-Berlin-Partei-/Fraktions-/Personenquellen i
   const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
   const L = buildLandesmodulSeed();
   const pilotPathIds = new Set(L.retrievalPaths
-    .filter((p) => ["be-partei_pilot", "be-fraktion_pilot", "be-person_pilot"].includes(p.legacy_source_id))
+    .filter((p) => ["be-partei_pilot", "be-fraktion_pilot"].includes(p.legacy_source_id))
     .map((p) => p.id));
-  if (pilotPathIds.size !== 3) return false; // Vorbedingung: die 3 Pilotwege existieren wirklich
+  if (pilotPathIds.size !== 2) return false; // Vorbedingung: die 2 Pilotwege existieren wirklich
   const imBasis = L.packagePaths.some((pp) => pp.package_id === "pkg-berlin-basis" && pilotPathIds.has(pp.retrieval_path_id));
   const imParteipaket = L.packagePaths.filter((pp) => pp.package_id === "pkg-die-linke-berlin" && pilotPathIds.has(pp.retrieval_path_id)).length;
-  return !imBasis && imParteipaket === 3; // raus aus dem Pflichtpaket UND drin im Parteipaket
+  return !imBasis && imParteipaket === 2; // raus aus dem Pflichtpaket UND drin im Parteipaket
 })());
 check("Bund Basis ist Pflicht-Basispaket (is_base)", (() => { const b = M.packages.find((p) => p.key === "bund-basis"); return b.is_base === true; })());
 check("kein Paket traegt mehr ein always_on-Flag (Daueraktivierung lebt auf Abrufweg-Ebene)", M.packages.every((p) => p.always_on === undefined));

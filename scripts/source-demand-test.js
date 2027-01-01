@@ -339,9 +339,9 @@ async function main() {
 
   abschnitt("11 · 24h-Plan streut ab Berliner Tagesbeginn und kappt Morgenabrufe am letzten offenen Quellenfenster");
   {
-    const { v1Sources } = require("../lib/helmut/sources");
-    const ids = ["radar-arbeitszeit", "radar-pflege", "radar-tariftreue", "committee-entwicklung"];
-    const quellen = v1Sources.filter(quelle => ids.includes(quelle.id));
+    // Eingefrorene Kennungen und Adressen: die festen Uhrzeiten hängen genau daran.
+    const { altquelle } = require("./fixtures/google-altbestand");
+    const quellen = ["radar-arbeitszeit", "radar-pflege", "radar-tariftreue", "committee-entwicklung"].map(altquelle);
     const plane = async tag => {
       const plan = await SD.kompiliereQuellenbedarf({
         profile: [profil()], jetztMs: Date.parse(tag), ganztags: true,

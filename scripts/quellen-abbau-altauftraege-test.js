@@ -7,6 +7,7 @@ const P = require("../lib/helmut/scalable-pipeline"), Auf = require("../lib/helm
 const Katalog = require("../lib/helmut/sources"), Rechte = require("../lib/helmut/quellenrechte");
 const Frist = require("../lib/helmut/quellen-medienfrist"), R = require("../lib/helmut/artikel-tagesrelevanz");
 const { erzeugeSpeicherWarteschlange } = require("./fixtures/jobqueue-speicher-treiber");
+const { altwege, altquelle } = require("./fixtures/google-altbestand");
 
 const TAG = 86400000, ENTSTANDEN = Date.parse("2026-12-31T03:00:00Z"), JETZT = ENTSTANDEN + TAG + 1800000;
 const ENV = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_JOB_DISPATCH_MODE: "off" };
@@ -21,7 +22,9 @@ async function ohneKatalog(weg, lauf) {
 }
 const quelle = (id, url) => ({ id, retrievalPathId: "rp-" + id, type: "media", category: "probe", crawlMethod: "rss",
   url, rssUrl: url, rssUrls: [url], active: true });
-const ausKatalog = id => { const { rechtePause, rechtePauseSeit, ...q } = VOLL.find(s => s.id === id); return { ...q, retrievalPathId: "rp-" + id }; };
+const ausKatalog = id => { const { rechtePause, rechtePauseSeit, ...q } = VOLL.find(s => s.id === id) || altquelle(id); return { ...q, retrievalPathId: "rp-" + id }; };
+// Seit Schritt B stehen diese Wege wirklich nicht mehr im Katalog; die Liste ist eingefroren.
+const GOOGLE_IDS = altwege.map(w => w.id).filter(id => Frist.GESPERRTE_MEDIENQUELLEN.has(id));
 function leererPlan() {
   const tag = "2027-01-01";
   return { version: 1, tag, auftraege: [], tagesplan: null, cursor: 0, zustand: "fertig",
@@ -96,16 +99,13 @@ async function raeumtAuf(sourceId, tage, priority = 80) {
 const wartefrist = (id, prioritaet = 80) => P.artikelFristen([{ source_id: id }], prioritaet).fensterMs / TAG;
 
 test("Entfernte Google-News-Wege behalten 3 Tage, beim Aufräumen und beim Warten", async () => {
-  const ids = VOLL.filter(istGoogle).map(q => q.id);
-  A(ids.length > 0);
-  const vorher = ids.map(id => wartefrist(id));
-  await ohneKatalog(istGoogle, async () => {
-    A(!Katalog.v1Sources.some(istGoogle));
-    A.deepEqual(ids.map(id => wartefrist(id)), vorher);
-    for (const id of ids) { A.equal(wartefrist(id), 3, id); A.equal(await raeumtAuf(id, 4), true, id); A.equal(await raeumtAuf(id, 2), false, id); }
-    // Die Auftragsklasse geht weiter vor: amtliche Priorität bleibt bei 14 Tagen.
-    A.equal(wartefrist(ids[0], 40), 14); A.equal(await raeumtAuf(ids[0], 4, 40), false);
-  });
+  const ids = GOOGLE_IDS;
+  A.equal(ids.length, 155); A.equal(Frist.GESPERRTE_MEDIENQUELLEN.size, 189);
+  A(!VOLL.some(istGoogle), "kein Google-News-Weg im Katalog");
+  A(!VOLL.some(q => ids.includes(q.id)), "keine Altkennung im Katalog");
+  for (const id of ids) { A.equal(wartefrist(id), 3, id); A.equal(await raeumtAuf(id, 4), true, id); A.equal(await raeumtAuf(id, 2), false, id); }
+  // Die Auftragsklasse geht weiter vor: amtliche Priorität bleibt bei 14 Tagen.
+  A.equal(wartefrist(ids[0], 40), 14); A.equal(await raeumtAuf(ids[0], 4, 40), false);
 });
 
 test("Jede gesperrte Katalogquelle behält nach dem Entfernen höchstens ihre heutige Frist", async () => {

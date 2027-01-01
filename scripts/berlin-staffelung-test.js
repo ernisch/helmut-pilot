@@ -38,7 +38,8 @@ const ausfuehrbar = (s) => s.split("\n").filter((l) => !/^\s*--/.test(l)).join("
 const SCHRITTE = B.ausfuehrungsschritte();
 const S1 = B.stufenWege(1);
 const S2 = B.stufenWege(2);
-const landesSeed = buildLandesmodulSeed();
+// Die zwei alten Berliner Google-Wege stehen nicht mehr im Code, aber weiter in der Datenbank.
+const landesSeed = require("./fixtures/google-altbestand").landesbestand(buildLandesmodulSeed());
 
 // ── In-Memory-Datenbank + Ausführung der deklarativen Schritte ────────────────────────────────
 // Der Ausgangszustand ist der am 2026-07-26 read-only GEMESSENE Production-Ist:

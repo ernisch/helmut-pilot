@@ -101,8 +101,8 @@ assert.ok(!seed.retrievalPaths.some((entry) => /pardok-wp19\.xml$/.test(entry.ur
 assert.ok(LANDESQUELLEN.some((source) => source.id === "be-landtag-pardok-wp20" && source.wahlperiode === 20));
 const bbParty = seed.packagePaths.filter((link) => link.retrieval_path_id === "rp-bb-partei_pilot");
 assert.deepEqual(bbParty.map((link) => link.package_id), ["pkg-die-linke-brandenburg"]);
-assert.ok(seed.publishers.some((publisher) => publisher.name === "Märkische Allgemeine (MAZ)"));
-assert.ok(seed.publishers.some((publisher) => publisher.name === "Lausitzer Rundschau"));
+assert.ok(!seed.publishers.some((publisher) => ["maz-online.de", "lr-online.de", "news.google.com"].includes(publisher.canonical_domain)),
+  "MAZ und LR waren nur ueber Google News erreichbar und stehen nicht mehr im Katalog");
 assert.equal(new Set(seed.retrievalPaths.map((entry) => entry.id)).size, seed.retrievalPaths.length);
 assert.deepEqual(seed.pathExpectedGeographies.filter((entry) => entry.retrieval_path_id === "rp-rbb24-politik").map((entry) => entry.geography_id).sort(), ["geo-land-berlin", "geo-land-brandenburg"]);
 
