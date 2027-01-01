@@ -221,11 +221,15 @@ Code: `lib/helmut/quellen-bundesregierung-govdata.js`. In Production gibt es den
   Ausnahme: Nennt der Feed später eine andere Überschrift, ist der Text der Datei überholt. Dann bleibt die neuere Überschrift stehen, bis die Datei nachzieht.
 - **Korrekturen:** Ändert die Datei Text, Überschrift oder Datum einer Mitteilung, ersetzt die neue Fassung die gespeicherte. Auszug, Auswertung und
   Lizenzbeleg gehören damit immer zusammen.
-- **Pflichtbereich „Mitteilungen der Bundesregierung“ (geändert am 01.01.2027 mit Abbau F):** Die Datei trägt ihn, Klasse `regierung_bund`. Gedeckt ist
-  er, wenn die Datei fristgerecht abgerufen ist und keiner ihrer Artikel hängt. Fällt sie aus, bleibt die Lücke offen, auch wenn der RSS-Feed
-  liefert. Artikel, die nur als Überschrift vorliegen dürfen, halten ihn nicht mehr offen, denn Helmut darf sie nie lesen.
-  **Grenze:** Kabinettsthemen und Erklärseiten stehen allein im RSS-Feed und bleiben ungelesene Überschriften. Von den 45 neuesten Mitteilungen der Datei
-  stammen viele vom Kulturstaatsminister oder betreffen Gespräche des Kanzlers.
+- **Pflichtbereich „Mitteilungen der Bundesregierung“ (geändert am 01.01.2027 mit Abbau F):** Er besteht aus zwei Teilen und ist nur mit beiden
+  gedeckt (`TEILE` in `morgen-abdeckung.js`). Die Datei trägt „Texte der Pressemitteilungen“, der RSS-Feed „übrige Meldungen, nur Überschriften“.
+  Ein Abruf ohne neue Meldung zählt als bestätigt. Fällt ein Weg aus, ist er pausiert oder fehlt er im Plan, bleibt genau sein Teil als Lücke offen,
+  und Health Watch warnt am Morgen. Ungelesene Überschriften allein halten nichts offen, denn Helmut darf diese Artikel nie lesen. Hängt ein Artikel
+  der Datei, bleibt ihr Teil offen.
+  **Grenze:** Kabinettsthemen und Erklärseiten stehen allein im RSS-Feed und bleiben ungelesene Überschriften. Die Verwaltung nennt das in der Liste
+  „Nur Überschriften erlaubt“. Von den 45 neuesten Mitteilungen der Datei stammen viele vom Kulturstaatsminister oder betreffen Gespräche des Kanzlers.
+- **Leere Datei:** Die Datei ist ein Archiv seit Mai 2025 und nie leer. Kommt sie ohne einen Eintrag (`<items></items>`), gilt der Abruf als gescheitert
+  (`govdata-datei-leer`). Früher zählte er als ruhiger Tag.
 - **Aktualität:** Die neueste Mitteilung war vom 28.12.2026. Ob die Datei nachhängt oder seitdem keine erschien, ist mit einem Abruf nicht zu unterscheiden.
   Pausen von mehr als vier Tagen gab es seit Mai 2025 neunzehnmal. Einen Zeitstempel für die Erstellung nennt die Datei nicht.
 - **Menge:** je Abruf die 12 neuesten, im Mittel rund eine Mitteilung am Tag (640 seit dem 07.05.2025). Überschriften über 300 Zeichen fallen weg (3 von 640).

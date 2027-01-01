@@ -3076,6 +3076,7 @@ function renderAdmQuellen() {
   const abdeckung = src && src.abdeckung;
   const abdeckungLabels = { unbekannt: "Noch nicht verlässlich prüfbar", ohne_aktiven_bedarf: "Derzeit kein aktiver Bedarf", eingeschraenkt: "Lücken oder ungeprüfte Quellen", versorgung_belegt: "Versorgung in den geprüften Belegen bestätigt" };
   const nichtAbgedeckt = (abdeckung && Array.isArray(abdeckung.nichtAbgedeckt) ? abdeckung.nichtAbgedeckt : []);
+  const nurUeberschriften = (abdeckung && Array.isArray(abdeckung.nurUeberschriften) ? abdeckung.nurUeberschriften : []);
   const abdeckungText = abdeckung && abdeckung.status === "versorgung_belegt" && nichtAbgedeckt.length
     ? "Erlaubte Quellen in den geprüften Belegen bestätigt, nicht alle Bereiche abgedeckt"
     : abdeckungLabels[abdeckung && abdeckung.status] || "Noch nicht verlässlich prüfbar";
@@ -3089,6 +3090,9 @@ function renderAdmQuellen() {
       ${nichtAbgedeckt.length ? `<h3>Nicht abgedeckt, keine Erlaubnis</h3>
       <p class="adm-note">Für diese Bereiche darf Helmut heute keine Quelle nutzen. Das ist keine Störung. Mit einer Erlaubnis und einem passenden Abrufweg werden sie wieder verlangt.</p>
       ${admTableShell("qw-nicht-abgedeckt", ["Bereich", "Betroffene Mandate"], nichtAbgedeckt.map((b) => `<tr><td data-label="Bereich">${escapeHtml(b.bereich)}</td><td data-label="Betroffene Mandate">${admNum(b.mandate)}</td></tr>`).join(""))}` : ""}
+      ${nurUeberschriften.length ? `<h3>Nur Überschriften erlaubt</h3>
+      <p class="adm-note">Aus diesen Bereichen darf Helmut nur Überschriften lesen. Inhalte und Einzelheiten fehlen. Ein bestätigter Abruf heißt hier nicht, dass Helmut die Meldungen kennt.</p>
+      ${admTableShell("qw-nur-ueberschriften", ["Bereich", "Betroffene Mandate"], nurUeberschriften.map((b) => `<tr><td data-label="Bereich">${escapeHtml(b.bereich)}${b.hinweis ? `<br><span class="adm-note">${escapeHtml(b.hinweis)}</span>` : ""}</td><td data-label="Betroffene Mandate">${admNum(b.mandate)}</td></tr>`).join(""))}` : ""}
       <p class="adm-note">${pruefung ? `Letzte automatische Prüfung im Quellenlauf: ${escapeHtml(admDateTime(pruefung.erhobenAm))} · ${escapeHtml(abdeckungLabels[pruefung.status] || "Unbekannt")}` : "Noch kein gespeicherter automatischer Prüflauf vorhanden."}</p>
       ${(abdeckung.limits || []).map((note) => `<p class="adm-note">${escapeHtml(note)}</p>`).join("")}`);
 

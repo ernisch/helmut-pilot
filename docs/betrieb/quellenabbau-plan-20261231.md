@@ -114,6 +114,14 @@ Rechteliste mindestens einen Weg des Pakets für ihn erlaubt (`darfLiefern` in `
 in `morgen-abdeckung.js`). Es gibt keine zweite Namensliste. Kommt eine Erlaubnis samt Weg dazu, wird der Bereich von
 selbst wieder Pflicht.
 
+Zwei Regeln für Überschriften und für Bereiche mit mehreren nötigen Wegen:
+
+- **Teile:** Tragen mehrere Wege einen Bereich nur gemeinsam, ist jeder Teil eine eigene Pflicht mit eigenem Namen (`TEILE` in
+  `morgen-abdeckung.js`). Heute gilt das für die Mitteilungen der Bundesregierung: „Texte der Pressemitteilungen“ (GovData-Datei) und
+  „übrige Meldungen, nur Überschriften“ (RSS). Fällt ein Weg aus, nennen Ergebnisstand und Quellenübersicht den fehlenden Teil.
+- **Überschriften ersetzen keinen Text:** Gibt es einen erlaubten Weg mit Text, zählt nur er, auch wenn er ausfällt. Sind nur Überschriften
+  erlaubt, belegt der bestätigte Abruf den Bereich. Sein Name sagt „nur Überschriften“, und die Verwaltung führt ihn in einer eigenen Liste.
+
 | Mandat | Pflicht | Ohne Erlaubnis, keine Pflicht mehr |
 |---|---|---|
 | Bundestag, Basis | Mitteilungen der Bundesregierung, Drucksachen und Vorgänge (DIP), Plenartagesordnungen, Sitzungskalender | Parlamentsmeldungen, Bundespolitische Berichterstattung |
@@ -124,6 +132,10 @@ selbst wieder Pflicht.
 | Bayern | vier Bereiche | Rest |
 | Hessen, Schleswig-Holstein | je zwei Bereiche | Rest |
 | Übrige Länder | keine, der Stand bleibt „unbekannt“ | alles |
+
+Brandenburg folgt derselben Regel: Alle vier Bereiche heißen „nur Überschriften“, weil der Landtag keine Texte freigibt. Ihre Wege sind
+erlaubt, aber ausgeschaltet und als ungeklärt markiert. Sie bleiben deshalb eine offene Lücke, bis jemand sie prüft und einschaltet. Das ist
+ein eigener Schritt und nicht Teil von F. Betroffen sind nur Landtagsmandate aus Brandenburg.
 
 Abweichungen vom ersten Entwurf: „Ausschuss über DIP“ ist keine Pflicht, weil DIP keine Ausschussmeldungen liefert.
 GDELT-Suchen sind Titelquellen und begründen keine Pflicht.

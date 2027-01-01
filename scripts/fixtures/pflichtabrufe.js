@@ -12,13 +12,16 @@ const PFLICHTBEREICHE = Object.freeze([
   "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)",
   "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
   "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)",
-  "Mitteilungen der Bundesregierung (Bund Basis)",
+  // Zwei Teile, zwei Wege: Keiner ersetzt den anderen. Der Prüfstand öffnet die Textrechte, deshalb fehlt hier „nur Überschriften“.
+  "Mitteilungen der Bundesregierung (Bund Basis): Texte der Pressemitteilungen",
+  "Mitteilungen der Bundesregierung (Bund Basis): übrige Meldungen",
   "Parlamentarische Vorgänge und Drucksachen (Bund Basis)",
   "Plenartagesordnungen (Bund Basis)",
   "Sitzungskalender (Bund Basis)"
 ]);
 // Erlaubte Wege, die den Terminwegen und DIP für diese Bereiche noch fehlen.
-const PFLICHTWEGE = Object.freeze(["rp-bundesregierung", require("../../lib/helmut/quellen-wirtschaftsdienst").PATH_ID, "rp-fach-irights-rss"]);
+const PFLICHTWEGE = Object.freeze(["rp-bundesregierung", "rp-" + require("../../lib/helmut/quellen-bundesregierung-govdata").ID,
+  require("../../lib/helmut/quellen-wirtschaftsdienst").PATH_ID, "rp-fach-irights-rss"]);
 const BELEGT = new Set(["keine-funde", "rohfassungen", "terminstand", "faktenstand", "bestaetigt_unveraendert"]);
 
 async function pflichtabrufe(db, { profil, schnitt }) {

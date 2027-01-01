@@ -42,7 +42,7 @@ const paketerholung = (process.argv[2] === "pilot-paketerholung" || siebentage) 
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
 const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung || pflichtquellen) && require("./fixtures/pilot-dreitage");
 // 35 amtliche Feeds, fünf Terminwege und DIP. Die drei Feeds mit eigenem Format prüft ihr eigener Test (fixtures/quellen-pruefstand.js).
-const PILOT_PFLICHTWEGE = 41;
+const PILOT_PFLICHTWEGE = 42;
 const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
 const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag || pilotMorgen || zweiMandate || Boolean(livePlan);
