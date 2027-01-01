@@ -216,9 +216,10 @@ async function main() {
       const before = gateway.messung.anfragen;
       const rows = await meta(["ko-seiten"]);
       assert.equal(rows.length, 1001); assert.equal(new Set(rows.map(r => r.raw_documents.id)).size, 1001);
-      // Je Lesestapel vier begrenzte Pfade: Zeitstempel (hier zwei Seiten à 1000) und je ein
-      // expliziter Artikelstandspfad fuer Bundestag, Berlin und Brandenburg (jeweils ohne Treffer -> 1 Seite).
-      assert.equal(gateway.messung.anfragen - before, 5);
+      // Je Lesestapel fuenf begrenzte Pfade: Zeitstempel (hier zwei Seiten à 1000), je ein expliziter
+      // Artikelstandspfad fuer Bundestag, Berlin und Brandenburg und einer fuer spaeter ueberwiesene
+      // Drucksachen (jeweils ohne Treffer -> 1 Seite).
+      assert.equal(gateway.messung.anfragen - before, 6);
     });
     await test("101 Wissensobjekte werden in zwei Stapeln gelesen", async () => {
       reset();
@@ -229,8 +230,29 @@ async function main() {
       const ids = Array.from({ length: 101 }, (_, i) => `ko-stapel-${i + 1}`);
       const before = gateway.messung.anfragen;
       assert.equal((await meta(ids)).length, 101);
-      // Zwei Stapel zu je vier begrenzten Pfaden (Zeitstempel, Bundestag-Stand, Berlin-Stand, Brandenburg-Stand).
-      assert.equal(gateway.messung.anfragen - before, 8);
+      // Zwei Stapel zu je fuenf begrenzten Pfaden (Zeitstempel, Bundestag-Stand, Berlin-Stand, Brandenburg-Stand, Ueberweisung).
+      assert.equal(gateway.messung.anfragen - before, 10);
+    });
+    await test("Aeltere Drucksache wird ueber ihren Ueberweisungstag gelesen", async () => {
+      reset();
+      const url = "https://dserver.bundestag.de/btd/21/076/2107601.pdf";
+      const doc = { ...require("../lib/helmut/dip").normalizeDrucksache({ id: "707601", typ: "Dokument", titel: "Entwurf eines synthetischen Gesetzes",
+        datum: "2026-07-01", drucksachetyp: "Gesetzentwurf", dokumentart: "Drucksache", dokumentnummer: "21/7601", herausgeber: "BT", wahlperiode: 21,
+        urheber: [{ titel: "Bundesregierung", bezeichnung: "BRg" }], vorgangsbezug: [], vorgangsbezug_anzahl: 0,
+        fundstelle: { id: "1", dokumentart: "Drucksache", herausgeber: "BT", datum: "2026-07-01", dokumentnummer: "21/7601", pdf_url: url } }),
+        ueberweisung: require("../lib/helmut/dip-bezug").ueberweisungstext([{ ausschuss: "Ausschuss für Arbeit und Soziales", federfuehrung: true, datum: "2026-09-10" }]) };
+      const row = require("../lib/helmut/dedup").toRawDocumentRow(require("../lib/helmut/scheduler").dipDocToRawItem(doc));
+      psql(`insert into public.knowledge_objects values ('ko-ueberwiesen');
+        insert into public.raw_documents(id,title,url,canonical_url,published_at,summary,source_name,source_type,source_id,retrieved_at,raw)
+        values (${[row.id, row.title, row.url, row.canonical_url, "2026-07-01T00:00:00Z", row.summary, row.source_name, row.source_type].map(sqlString).join(",")},
+          'dip','2026-09-11T05:00:00Z',${sqlString(JSON.stringify(row.raw))}::jsonb);
+        insert into public.ko_document_links(knowledge_object_id,raw_document_id) values ('ko-ueberwiesen',${sqlString(row.id)});`);
+      const docs = (await meta(["ko-ueberwiesen"])).map(r => r.raw_documents);
+      assert.deepEqual(docs.map(d => d.id), [row.id]); assert.equal(docs[0].source_name, row.source_name);
+      assert.equal((await bound("ko-ueberwiesen", docs)).length, 1);
+      psql(`update public.raw_documents set summary=replace(summary,'2026-09-10','2026-07-20') where id=${sqlString(row.id)};`);
+      assert.equal((await meta(["ko-ueberwiesen"])).length, 0);
+      reset();
     });
     for (const field of ["title", "url", "canonical_url", "published_at"]) {
       await test(`Geaendertes ${field} wird beim echten Folgelesen verweigert`, async () => {

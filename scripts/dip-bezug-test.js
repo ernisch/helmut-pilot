@@ -251,6 +251,46 @@ const stumm = async fn => {
     A.equal(belege[0].quellenbelege[0].veroeffentlichtAm, "2026-07-01");
     A.equal(belege[0].quellenbelege[0].dokumentangaben.ueberweisungLautDIP.datum, "2026-09-10");
   });
+  await test("Überweisungen außerhalb des Auswertungsfensters zählen weder als Bedarf noch als Lieferung", async () => {
+    const R = require("../lib/helmut/artikel-tagesrelevanz"), T = (n) => new Date(zeit + 3600000 - n * 86400000).toISOString().slice(0, 10);
+    const akten = vorlagen(7801, 3).map(n => drucksache(n, "Vorlage " + n)).map(d => ({ ...d, datum: "2026-07-01", fundstelle: { ...d.fundstelle, datum: "2026-07-01" } }));
+    const tage = [T(3), T(R.TAGE_AMTLICH - 1), T(R.TAGE_AMTLICH + 2)];
+    const { wert: r, zeilen } = await stumm(() => lies([fach], {
+      "/drucksache": p => akten.filter(d => p.has("f.dokumentnummer") && p.getAll("f.dokumentnummer").includes(d.dokumentnummer)),
+      "/vorgangsposition": () => akten.map((d, i) => position(d.dokumentnummer, tage[i], AUS)) }));
+    A.equal(stand(r).get("arbeit-soziales"), "2 von 2");
+    A(zeilen.some(z => z.includes("außerhalb des Auswertungsfensters: 1")), "Das Ausgelassene wird benannt");
+    // Was als geliefert zählt, muss die Tagesauswahl auch lesen.
+    for (const d of r.docs) A.equal(R.pruefe(zeile(d), { jetztMs: zeit, tage: R.TAGE_AMTLICH }).geeignet, true, d.url);
+  });
+  await test("Ältere Vorlage mit Auszug und Lektürebeleg besteht die Vorauswahl der Lage", async () => {
+    const S2 = require("../lib/helmut/storage"), L = require("../lib/helmut/quellen-lektuerebeleg"), AB = require("../lib/helmut/artikel-abschnitte");
+    const jetzt = new Date("2026-09-12T06:00:00Z"), B = require("../lib/helmut/dip-bezug");
+    const roh = drucksache("21/7601", "Entwurf eines Gesetzes zur Stärkung der Tarifbindung");
+    const doc = { ...DIP.normalizeDrucksache({ ...roh, datum: "2026-07-01", fundstelle: { ...roh.fundstelle, datum: "2026-07-01" } }),
+      ueberweisung: B.ueberweisungstext([{ ausschuss: AUS, federfuehrung: true, datum: "2026-09-10" }]),
+      volltext: { auszug: "Die Bundesregierung will die Tarifbindung stärken und öffentliche Aufträge an Tariftreue knüpfen. ".repeat(28).trim(), zeichen: 2800, hash: "abcdabcdabcdabcd" } };
+    const row = D.toRawDocumentRow(S.dipDocToRawItem(doc));
+    A(row.summary.length > 1400);
+    const voll = { ...row, source_id: "dip", retrieved_at: "2026-09-11T05:00:00+00:00", dip_quellfelder: row.raw.helmutDipQuellfelder };
+    const { abschnitte, ...meta } = AB.segmentiere(voll.summary);
+    const b = L.quellenLektuereBeleg(L.quelleMitAbschnitt(voll, 0, null, { ...meta, ...abschnitte[0] }), 2);
+    const q = { dokumentId: voll.id, hashVersion: 2, quellenHash: b.quellenHash, textstandHash: b.textstandHash, abschnitt: b.abschnitt, geleseneAbschnitte: [b.textstandHash] };
+    const ko = { id: "ko-1", vorgang_id: "vg-1", ko_version: 1, source_document_count: 1, understanding_status: "complete", status: "active",
+      headline: "Tarifbindung stärken", was_ist_passiert: "Die Bundesregierung will die Tarifbindung stärken.",
+      classification_confidence: { helmut_quellen_lektuere: { version: 2, vorgangId: "vg-1", koVersion: 1, quellen: [q], belegHash: L.hash([2, "vg-1", 1, [q]]) } } };
+    // Wie PostgREST: nur die angeforderten Spalten kommen zurück.
+    const rows = await S2.listAktuelleLageQuellen(["ko-1"], jetzt, { ready: () => true, request: async pfad => {
+      if (!pfad.includes("source_id=eq.dip") || !pfad.includes("offset=0")) return [];
+      const felder = /raw_documents!inner\((.*?)\)&/.exec(decodeURIComponent(pfad))[1].split(",").map(f => f.split(":")[0]);
+      return [{ knowledge_object_id: "ko-1", raw_documents: Object.fromEntries(felder.map(f => [f, voll[f] ?? null])) }]; } });
+    A.equal(rows.length, 1);
+    const baue = (d, vorauswahl) => require("../lib/helmut/lage-quellenbeleg").baueEingabe([ko], { "vg-1": [d] }, jetzt, {}, null, { metadatenVorauswahl: vorauswahl });
+    A.equal(baue(voll, false).length, 1, "Endfassung");
+    A.equal(baue(rows[0].raw_documents, true).length, 1, "Vorauswahl");
+    const { source_name, ...ohne } = rows[0].raw_documents;
+    A(source_name); A.equal(baue(ohne, true).length, 0, "Gegenprobe: ohne Herausgeber passt der Lektürebeleg nicht");
+  });
   await test("Der Personenbezug behält das Datumsfenster, am selben Tag geht federführend vor", async () => {
     const B = require("../lib/helmut/dip-bezug");
     const { wert: r } = await stumm(() => lies([verkehr], { "/person": () => [person("55", "Erika", "von der", "Beispielfrau")],
