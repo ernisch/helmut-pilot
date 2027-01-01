@@ -741,7 +741,7 @@ async function main(){
       A.deepEqual(await karten("2026-11-28T08:00:00Z", fremd), []);
       A.deepEqual(await karten("2026-12-02T12:00:00Z", profile), []);
     });
-    // Eine Absage steht oft nur im Linktext der amtlichen Liste oder als Satz im Original, ohne neue Fassungsnummer.
+    // Eine Absage zählt nur aus der amtlichen Liste. Freier Text im Original lässt den Termin stehen.
     const sitzungsradar = async ({ zusatz = "", zeile = "", kopf = "", fuss = "", jetzt = "2026-11-10T08:00:00Z", beginn = "11. November", meldungen = [] } = {}) => {
       const M = require("../lib/helmut/radar-veroeffentlichungen"), zeit = new Date(jetzt);
       const html = `<tr><td>6. November 2026</td><td>${zeile}</td><td><a href="${pd().url}">59. Sitzung am Mittwoch, den ${beginn} 2026, 10:30 Uhr – nicht öffentlich${zusatz}</a></td></tr>`;
@@ -754,12 +754,10 @@ async function main(){
         meldungen, zeit, profile).currentRadarState;
       return { sitzung: kontext.belege[0].sitzungen[0], karten: radar.anzeige?.environment.committees || [] };
     };
-    await test("Eine abgesagte Sitzung erscheint nicht als Termin, auch wenn nur Liste oder Grundfassung die Absage nennt", async () => {
+    await test("Eine abgesagte Sitzung erscheint nicht als Termin, wenn die amtliche Liste die Absage nennt", async () => {
       A.equal((await sitzungsradar()).karten.length, 1);
       for (const fall of [{ zusatz: " – abgesagt" }, { zusatz: " (entfällt)" }, { zusatz: " - aufgehoben PDF | 91 KB | Tagesordnung" },
-        { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" }, { zeile: "Entfällt" }, { zeile: "Die 59. Sitzung wurde abgesagt." },
-        { kopf: "Die Sitzung entfällt." }, { kopf: "– ABGESAGT –" }, { kopf: "Absage der Sitzung" }, { kopf: "Die Sitzung wird auf den 18. November 2026 verschoben." },
-        { kopf: "Die Sitzung des Ausschusses für Wirtschaft und Energie\nam Mittwoch, dem 11. November 2026, 10:30 Uhr, wird aufgehoben." }]) {
+        { zusatz: ", abgesagt." }, { zeile: "Entfällt" }, { zeile: "abgesagt" }]) {
         const { sitzung, karten } = await sitzungsradar(fall);
         A.deepEqual(karten, [], JSON.stringify(fall));
         A.equal(sitzung.stand, "ungeklaert"); A.equal(sitzung.beginn, null);
@@ -775,7 +773,11 @@ async function main(){
         // Gegenproben der Abnahme vom 01.01.2027, im Titel eines Tagesordnungspunkts und an fester Stelle im Kopf.
         ...["Absage der Sitzung des Rates der EU und Folgen", "„Die Sitzung des Beirats wurde abgesagt“", "Die Sitzung des Beirats wurde abgesagt.", "Die Sitzung des Ausschusses für Gesundheit entfällt.",
           "Die Sitzung ist nicht öffentlich, eine Anmeldung entfällt."].flatMap(satz => [{ kopf: satz }, { fuss: satz }]),
-        { fuss: "Die Sitzung entfällt." }]) {
+        { fuss: "Die Sitzung entfällt." },
+        // Zweite Abnahme: Teilabsagen und umbrochene Zeilen. Freier Text im Kopf zählt deshalb nie, auch keine ganze Absage.
+        { kopf: "Der öffentliche Teil der\nSitzung entfällt." }, { kopf: "Die gemeinsame\nSitzung entfällt." }, { kopf: "Die Sitzung entfällt." }, { kopf: "– ABGESAGT –" },
+        { zusatz: " – Anhörung: entfällt" }, { zusatz: " – öffentlicher Teil: abgesagt" }, { zusatz: " – gemeinsame Sitzung entfällt" }, { zusatz: " – nicht abgesagt" },
+        { zeile: "Anhörung entfällt" }, { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" }]) {
         const { sitzung, karten } = await sitzungsradar(fall);
         A.equal(karten.length, 1, JSON.stringify(fall));
         A.equal(sitzung.stand, "geplant");
