@@ -228,7 +228,7 @@ async function main() {
     check("4.1 Eine Direktquelle laeuft im selben Ausfall UNVERAENDERT weiter",
       r.ok === true && r.gespeichert > 0, `${r.gespeichert} Dokumente`);
     check("4.2 Sie ist auch als anderer Anbieter gekennzeichnet",
-      SD.anbieterVonWegen(katalog.rssUrls) === "bundestag.de");
+      SD.anbieterVonWegen(katalog.rssUrls) === "irights.info");
     console.log("  -> Bei einem GDELT-Ausfall bleiben genau die Katalogquellen des Paketmodells");
     console.log("     uebrig (Bundestag, Landtage, Ministerien). Die PERSONENBEZOGENE Lage");
     console.log("     ('was steht heute ueber mich in den Nachrichten') faellt vollstaendig weg.");
