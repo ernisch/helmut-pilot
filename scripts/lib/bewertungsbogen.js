@@ -41,10 +41,22 @@ function frage3(stand) {
   return maengel;
 }
 
-// Kein Termin der Ausgabe liegt vor dem Lesetag.
+// Kein Termin liegt vor dem Lesetag, und nichts Älteres als eine Woche ist ohne kommenden Termin dringend.
+const WOCHE_MS = 7 * 86400000;
+function kommenderTermin(karte, tag) {
+  const text = [karte.summary, karte.whyItMatters, ...(karte.sources || []).map(q => q.summary)].join(" ");
+  const monate = ["januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "dezember"];
+  return [...text.matchAll(/(\d{1,2})\.\s*(?:(\d{1,2})\.|(\p{L}+))\s*(20\d{2})/gu)].some(m => {
+    const monat = m[2] ? Number(m[2]) : monate.indexOf(String(m[3]).toLowerCase()) + 1;
+    return monat > 0 && `${m[4]}-${String(monat).padStart(2, "0")}-${m[1].padStart(2, "0")}` >= tag;
+  });
+}
 function frage5(stand, tag) {
   const anlaesse = [stand?.currentHelmutState?.tagesAnlass, ...(stand?.currentHelmutState?.items || []).map(i => i.tagesAnlass)].filter(Boolean);
-  return anlaesse.filter(a => a.termin && a.termin < tag).map(a => `Termin ${a.termin} liegt vor dem ${tag}`);
+  const grenze = Date.parse(tag) - WOCHE_MS;
+  return [...anlaesse.filter(a => a.termin && a.termin < tag).map(a => `Termin ${a.termin} liegt vor dem ${tag}`),
+    ...(stand?.items || []).filter(i => i.decision === "Sofort reagieren" && Date.parse(i.primarySource?.publishedAt || "") < grenze
+      && !/überwiesen/u.test(i.whyItMatters || "") && !kommenderTermin(i, tag)).map(i => `„${i.title}“ ist dringend, obwohl älter als eine Woche`)];
 }
 
 // Der Bezug steht im Text oder als genannte Zuständigkeit an der Karte. `fachwoerter` nennt
