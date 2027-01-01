@@ -14,10 +14,10 @@ const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name);
 const modell = buildFullModel(), nachId = new Map(v1Sources.map(s => [s.id, s]));
 const aktiverWeg = a => ({ ...modell.retrievalPaths.find(p => p.id === a.PATH_ID), status: "needs_review", activation_mode: "auto" });
 const quelle = a => M.toCrawlerSource(aktiverWeg(a), nachId);
-async function lauf(a, antworten, q = quelle(a), now = JETZT) {
+async function lauf(a, antworten, q = quelle(a), now = JETZT, ablage = async () => []) {
   const abrufe = [], warn = console.warn, warnungen = [], beobachtung = {}; console.warn = z => warnungen.push(z);
   try {
-    const items = await C.crawlSource(q, { now: () => now, abrufBeobachtung: beobachtung, fetchUrl: async (url, _tiefe, o = {}) => {
+    const items = await C.crawlSource(q, { now: () => now, abrufBeobachtung: beobachtung, leseQuellenbeitraege: ablage, fetchUrl: async (url, _tiefe, o = {}) => {
       R.pruefeAbruf(url, { artikelseite: Boolean(o.allowedHost) }); abrufe.push(url);
       const w = antworten[url];
       if (w instanceof Error) throw w;
@@ -255,6 +255,44 @@ const statSeite = (kurz, { lizenz = STAT_LIZENZ, koerper = "", kopf = "pm-header
     A.equal(alteLuecke.teilausfall, false); A.match(alteLuecke.warnungen.join(), /1 von 2 Meldungen gestört/);
     // Ein abweichender Rechtehinweis ist geprüft und keine Störung.
     A.equal((await lauf(EU, { ...gut, [frisch]: euSeite(frisch, { koerper: '<p>Lizenz: <a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a></p>' }) })).teilausfall, false);
+  });
+  await test("Bekannte Meldungen: nach dem Tagesfenster nicht täglich neu laden, Korrekturen weiter erkennen", async () => {
+    const s1 = "401-2026", STUNDE = 3600000, TAG = 24 * STUNDE;
+    for (const [a, url, liste, seite] of [
+      [EU, e1, titel => euFeed([[e1, titel]]), koerper => euSeite(e1, { koerper })],
+      [STAT, statAdresse(s1), titel => statListe([statEintrag(s1, titel, { datum: "23.12.2026" })]), koerper => statSeite(s1, { koerper })]]) {
+      const abruf = a.abrufUrl(url), alt = { [a.URL]: liste("Beispiel"), [abruf]: seite("") }, neu = { ...alt, [abruf]: seite("<p>KORREKTUR Dieser Satz kam später hinzu und ist lang genug für den Auszug.</p>") };
+      const erst = await lauf(a, alt, quelle(a), new Date("2026-12-23T06:00:00Z")), [gespeichert] = erst.rows;
+      A(gespeichert.summary && gespeichert.url === url);
+      const fragen = [], ablage = rows => async (q, urls) => { fragen.push([q.id, urls]); return rows; };
+      const am = (tag, antworten, rows = [gespeichert]) => lauf(a, antworten, quelle(a), new Date(Date.parse(gespeichert.published_at) + tag * TAG + 7 * STUNDE), ablage(rows));
+      // Im Tagesfenster und am siebten Tag wird gelesen, eine Korrektur kommt an.
+      for (const tag of [0, 1, 2, 7]) {
+        const r = await am(tag, neu);
+        A.deepEqual(r.abrufe, [a.URL, abruf], `${a.KURZ} Tag ${tag}`); A.match(r.rows[0].summary, /KORREKTUR/);
+      }
+      A.deepEqual(fragen, [], "Ohne ältere Meldung wird die Ablage nicht gelesen");
+      // Danach reicht die Liste, und das Ergebnis ist genau das gespeicherte Dokument mit Lizenz und Herkunft.
+      for (const tag of [4, 5, 6, 8, 12]) {
+        const r = await am(tag, neu);
+        A.deepEqual(r.abrufe, [a.URL], `${a.KURZ} Tag ${tag}`); A.equal(r.teilausfall, false);
+        for (const k of ["url", "title", "summary", "published_at", "content_hash"]) A.deepEqual(r.rows[0][k], gespeichert[k], k);
+        A.deepEqual(r.rows[0].raw.parlamentsdatenHerkunft, gespeichert.raw.parlamentsdatenHerkunft);
+      }
+      A.deepEqual(fragen[0], [a.ID, [url]]);
+      // Im Zweifel laden: neue Überschrift, fehlender Auszug, veränderte oder fremde Zeile, leere Ablage.
+      A.deepEqual((await am(5, { ...neu, [a.URL]: liste("Beispiel, korrigiert") })).abrufe, [a.URL, abruf]);
+      for (const rows of [[], [{ ...gespeichert, summary: null }], [{ ...gespeichert, summary: gespeichert.summary + " x" }], [{ ...gespeichert, source_id: "fremd" }],
+        [{ ...gespeichert, summary: "veränderte neueste Fassung" }, gespeichert]])
+        A.deepEqual((await am(5, neu, rows)).abrufe, [a.URL, abruf]);
+      const ohne = await lauf(a, neu, quelle(a), new Date(Date.parse(gespeichert.published_at) + 5 * TAG + 7 * STUNDE), async () => { throw Error("Ablage weg"); });
+      A.deepEqual(ohne.abrufe, [a.URL, abruf]); A.match(ohne.warnungen.join(), /Ablage nicht lesbar/);
+    }
+    // Eine gestörte frische Seite bleibt neben einer bekannten Meldung als Teilausfall sichtbar.
+    const e3 = euAdresse("dritte-meldung", "2026-12-30"), feed = euFeed([[e3, "Neu", "Wed, 30 Dec 2026 00:00:00 +0100"], [e1, "Beispiel"]]);
+    const [bekannt] = (await lauf(EU, { [EU.URL]: euFeed([[e1, "Beispiel"]]), [e1]: euSeite(e1) }, quelle(EU), new Date("2026-12-23T06:00:00Z"))).rows;
+    const s = await lauf(EU, { [EU.URL]: feed, [e3]: new Error("HTTP 503") }, quelle(EU), new Date("2027-01-01T06:00:00Z"), async () => [bekannt]);
+    A.deepEqual(s.rows.map(x => x.url), [e1]); A.equal(s.teilausfall, true);
   });
   await test("Fremde Feedadresse und veränderte Zeilen verlieren die Herkunft", async () => {
     for (const a of Q.ANBIETER) await A.rejects(lauf(a, {}, { ...quelle(a), url: "https://angreifer.example/feed" }), /feedidentitaet/);

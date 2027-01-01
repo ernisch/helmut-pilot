@@ -165,6 +165,9 @@ genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der 
   [Presseseite](https://www.statistik-berlin-brandenburg.de/presse/) und einzelne Pressemitteilungen. Berichte, Datenbanken und Downloads
   bleiben gesperrt. Ein Feed wurde nicht gefunden. Die Presseseite nennt Datum, Art und Überschrift der sechs neuesten Einträge;
   die Sitemap wurde nicht abgerufen.
+- **Artikelseiten nicht täglich neu laden (EU-Vertretung und Statistik, 01.01.2027):** Eine Meldung wird täglich gelesen, solange sie höchstens drei Tage alt ist,
+  und noch einmal am siebten Tag. Dazwischen und danach gilt der gespeicherte Auszug mit seiner geprüften Herkunft. Ändern sich Überschrift oder
+  Datum in der Liste, wird die Seite sofort neu geladen. Eine reine Textkorrektur nach dem siebten Tag fällt nicht mehr auf.
 - **Zuordnung der Statistik:** Der Weg hängt nur an `regional-berlin` und `regional-brandenburg`. Abgerufen wird er, wenn eines dieser Pakete
   aktiv ist und ein passendes Mandat besteht. Danach liegt die Meldung wie jede andere im gemeinsamen Bestand. Ein Mandat aus einem anderen
   Land kann sie über ein gemeinsames Fachthema sehen; diesen Teil der Auswahl ändert der Stand nicht.
