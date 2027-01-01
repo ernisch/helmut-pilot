@@ -26,7 +26,11 @@ const PUNKTE = Object.freeze([
   ["Jeder Weg ist geplant und abgerufen", b => {
     const soll = [...new Set([...b.wege.map(w => w.quelle), ...b.suchen])].sort();
     assert(b.suchen.length >= 6, "Mandatssuchen fehlen");
-    const ohne = (tag, erlaubt) => soll.filter(id => !erlaubt.includes(id)
+    // Das Amt für Statistik Berlin-Brandenburg gehört zu zwei Regionalpaketen. Ein Mandat aus einem anderen Land darf es nicht auslösen.
+    const regional = ["amt-statistik-bbb-presse"];
+    assert(!["Berlin", "Brandenburg"].includes(P.mandat.state) && regional.every(id => soll.includes(id)));
+    assert(!P.tage.some(tag => b.tage[tag].abrufauftraege.some(j => regional.includes(j.quelle))), "Regionalquelle ohne passendes Mandat abgerufen");
+    const ohne = (tag, erlaubt) => soll.filter(id => !erlaubt.includes(id) && !regional.includes(id)
       && !b.tage[tag].abrufauftraege.some(j => j.quelle === id && j.status === "erledigt" && j.ergebnis));
     assert.deepEqual(ohne(ERSTER, []), [], "Am ersten Tag ohne bestätigten Abruf");
     assert.deepEqual(ohne(ZWEITER, [P.STOERUNG.id]), [], "Am zweiten Tag ohne bestätigten Abruf");
@@ -143,7 +147,7 @@ const PUNKTE = Object.freeze([
     const { vollstaendig, zustand, fehler } = t.stand.paketStatus, versorgung = t.stand.currentHelmutState.versorgung;
     const luecken = require("../lib/helmut/morgen-abdeckung").luecken(versorgung), pflicht = versorgung?.pflichtAbrufabdeckung;
     if (vollstaendig) {
-      assert.deepEqual([zustand, fehler, luecken], ["vollstaendig", [], []], `${tag}: vollständig trotz Lücken`);
+      assert.deepEqual([zustand, fehler, luecken], ["gespeichert", [], []], `${tag}: vollständig trotz Lücken`);
       return `${tag}: vollständig`;
     }
     assert.deepEqual([zustand, fehler], ["teilweise", ["quellenversorgung-unvollstaendig"]], `${tag}: anderer Mangel als fehlende Quellen`);

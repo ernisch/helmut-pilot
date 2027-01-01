@@ -11,12 +11,12 @@ const zlib = require("node:zlib");
 
 const ORDNER = path.join(__dirname, "../../supabase/migrations");
 const SPERRE = "20261230210000_quellenrechte_sperre.sql";
-// In Production nicht angewendet (docs/CURRENT_STATE.md). Nach einer Freigabe hier streichen und WEGE_IN_PRODUCTION anpassen.
-const NICHT_ANGEWENDET = Object.freeze(["20261231190000_diw_wochenbericht_quelle.sql",
-  "20261231200000_amtliche_quellen.sql", "20270101130000_regionalpakete_be_bb.sql"]);
+// In Production nicht angewendet (docs/CURRENT_STATE.md). Derzeit keine. Eine neue Datenmigration kommt hier hinein.
+// Vor der Freigabe den Namen lokal streichen, WEGE_IN_PRODUCTION anpassen und `live-woche` laufen lassen. So ist ihre Wirkung vorher geprüft.
+const NICHT_ANGEWENDET = Object.freeze([]);
 // Aktive Katalogwege ohne die Personensuche je Mandat. Eine neue Datenmigration verändert die Zahl und macht den Lauf rot,
 // bis jemand entschieden hat, ob sie in Production schon gilt.
-const WEGE_IN_PRODUCTION = 20;
+const WEGE_IN_PRODUCTION = 23;
 const tage = Object.freeze(["2027-01-12", "2027-01-13"]);
 const STOERUNG = Object.freeze({ tag: tage[1], id: "fach-destatis-aktuell-rss" });
 
@@ -44,29 +44,35 @@ function migrationen() {
   return { zurueckgehalten: ab, angewendet: ab.filter(name => !NICHT_ANGEWENDET.includes(name)) };
 }
 
-// Wege, die erst eine spätere Migration anlegt, standen vor der Sperre nicht in der Datenbank.
+// Wege und Pakete, die erst eine spätere Migration anlegt, standen vor der Sperre nicht in der Datenbank.
+// Die Kennungen stehen direkt im Insert oder in einer Hilfstabelle davor.
 function spaeterAngelegt(namen) {
   const ids = new Set();
-  for (const name of namen) for (const [befehl] of fs.readFileSync(path.join(ORDNER, name), "utf8")
-    .matchAll(/insert into public\.retrieval_paths[\s\S]*?;/g)) for (const [, id] of befehl.matchAll(/'(rp-[a-z0-9-]+)'/g)) ids.add(id);
+  for (const name of namen) {
+    const sql = fs.readFileSync(path.join(ORDNER, name), "utf8");
+    for (const [tabelle, kennung] of [["retrieval_paths", /'(rp-[a-z0-9-]+)'/g], ["source_packages", /'(pkg-[a-z0-9-]+)'/g]]) {
+      if (!sql.includes(`insert into public.${tabelle}`)) continue;
+      for (const [befehl] of sql.matchAll(new RegExp(`insert into (?:public\\.${tabelle}|(?!public\\.)\\w+ values)[\\s\\S]*?;`, "g")))
+        for (const [, id] of befehl.matchAll(kennung)) ids.add(id);
+    }
+  }
   return ids;
 }
 
-function katalogVorDerSperre() {
+function katalogVorDerSperre(mandate = [mandat]) {
   const modell = require("./google-altbestand").mitAltbestand(require("../../lib/helmut/quellenarchitektur").buildFullModel());
   const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
   const { serienKennung } = require("../../lib/helmut/landesfakten-abruf");
   const { GOOGLE_NEWS_PUBLISHER_ID } = require("../../lib/helmut/quellenarchitektur/model");
   const neu = spaeterAngelegt(migrationen().zurueckgehalten);
-  const person = `${mandat.id}-news`, personenpaket = `profil-${mandat.id}`;
   const wege = [...modell.retrievalPaths.filter(w => !neu.has(w.id)),
     ...QUELLEN.map(q => ({ id: q.retrievalPathId, legacy_source_id: q.id, publisher_id: "publisher-bundestag.de",
       name: q.name || q.id, method: q.crawlMethod, url: q.url, parser: "bundestag-termine-v2" })),
     { id: "rp-rbb24-politik", legacy_source_id: "rbb24-politik", publisher_id: "publisher-rbb24.de", name: "rbb24",
       method: "rss", url: "https://www.rbb24.de/politik/index.xml/feed=rss.xml", parser: "rss-regex" },
-    { id: `rp-${person}`, legacy_source_id: person, publisher_id: GOOGLE_NEWS_PUBLISHER_ID, name: "Personensuche",
+    ...mandate.map(m => ({ id: `rp-${m.id}-news`, legacy_source_id: `${m.id}-news`, publisher_id: GOOGLE_NEWS_PUBLISHER_ID, name: "Personensuche",
       method: "googlenews_search", parser: "googlenews-batchexecute", represents_type: "person",
-      url: `https://news.google.com/rss/search?q=${encodeURIComponent(`"${mandat.fullName}"`)}%20when%3A7d&hl=de&gl=DE&ceid=DE:de` }];
+      url: `https://news.google.com/rss/search?q=${encodeURIComponent(`"${m.fullName}"`)}%20when%3A7d&hl=de&gl=DE&ceid=DE:de` }))];
   assert.equal(new Set(wege.map(w => w.id)).size, wege.length, "Katalogweg doppelt");
   const spalten = (zeile, namen) => Object.fromEntries(namen.filter(n => zeile[n] !== undefined).map(n => [n, zeile[n]]));
   const retrievalPaths = wege.map(w => ({ ...spalten(w, ["id", "legacy_source_id", "publisher_id", "name", "method", "url", "query",
@@ -77,14 +83,15 @@ function katalogVorDerSperre() {
     publisher_type: "media", evidence_role: "journalistic" }].map(p => [p.id, p]));
   const benutzt = new Set(retrievalPaths.map(w => w.publisher_id));
   for (const id of benutzt) assert(herausgeber.has(id), `Herausgeber fehlt: ${id}`);
-  const packagePaths = [...modell.packagePaths.filter(l => !neu.has(l.retrieval_path_id)),
+  const packagePaths = [...modell.packagePaths.filter(l => !neu.has(l.retrieval_path_id) && !neu.has(l.package_id)),
     ...QUELLEN.map(q => ({ package_id: q.packageId, retrieval_path_id: q.retrievalPathId })),
-    { package_id: `pkg-${personenpaket}`, retrieval_path_id: `rp-${person}` }]
+    ...mandate.map(m => ({ package_id: `pkg-profil-${m.id}`, retrieval_path_id: `rp-${m.id}-news` }))]
     .map(l => ({ package_id: l.package_id, retrieval_path_id: l.retrieval_path_id }));
   // Production hat jedes Paket eingeschaltet, dem ein aktiver Weg gehört. Die Fraktionspakete bleiben ohne Weg.
-  const packages = [...modell.packages.map(p => ({ ...spalten(p, ["id", "key", "name", "purpose", "is_base", "political_level"]), status: "active" })),
-    { id: `pkg-${personenpaket}`, key: personenpaket, name: "Mandat", status: "active", is_base: false, political_level: "bund" }];
-  return { publishers: [...herausgeber.values()].filter(p => benutzt.has(p.id) || p.id === "publisher-bundesregierung.de")
+  const packages = [...modell.packages.filter(p => !neu.has(p.id)).map(p => ({ ...spalten(p, ["id", "key", "name", "purpose", "is_base", "political_level"]), status: "active" })),
+    ...mandate.map(m => ({ id: `pkg-profil-${m.id}`, key: `profil-${m.id}`, name: "Mandat", status: "active", is_base: false, political_level: "bund" }))];
+  return { geographies: modell.geographies.map(g => ({ id: g.id, level: g.level, name: g.name, parent_id: g.parent_id ?? null })),
+    publishers: [...herausgeber.values()].filter(p => benutzt.has(p.id) || p.id === "publisher-bundesregierung.de")
     .map(p => spalten(p, ["id", "name", "canonical_domain", "publisher_type", "evidence_role"])), retrievalPaths, packages, packagePaths };
 }
 
@@ -170,10 +177,12 @@ const PRESSE = Object.freeze([
 const kopfzeile = (pfad, i) => JSON.stringify({ date: "2027-01-12T00:00:00Z", lang: "de", outletName: "Beispielmedium",
   title: `Wetterbericht der Beispielstadt ${i}`, url: `https://wetter.example/${pfad}/${i}`, desc: SPERRTEXT, author: "Autor Beispiel" });
 
-function antworten(uhr) {
+// `plan` tauscht einzelne Antworten aus: `quelle`, `stoere`, `meldungen`, `terminTag` (Woche in live-woche.js).
+function antworten(uhr, plan = {}) {
   const F = require("./quellen-pruefstand"), { recht } = require("../../lib/helmut/quellenrechte");
   const tagesbetrieb = require("../../lib/helmut/quellen-tagesbetrieb"), T = require("../../lib/helmut/quellen-bundestag-termine");
   const zaehler = new Map(), proOriginal = new Map(), unbekannt = [], injizierteAntworten = [], abrufe = [], modellarbeit = [], termine = new Map();
+  const erster = plan.erster || tage[0];
   const betriebstag = () => tagesbetrieb.betriebstag(uhr.now())?.tag || new Date(uhr.now()).toISOString().slice(0, 10);
   const json = wert => ({ type: "application/json", body: JSON.stringify(wert) });
 
@@ -203,33 +212,34 @@ function antworten(uhr) {
   }
 
   function quelle(url, tag) {
-    const href = url.href, jetzt = uhr.now();
+    const href = url.href, jetzt = uhr.now(), eigene = plan.quelle?.(url, tag) || require("./freie-quellen").antwort(url, erster);
+    if (eigene) return eigene;
     if (href === `${BREG}/service/rss/breg-de/1151242/feed.xml`) return feed([...bisher(tag).map(m => ({ ...m, text: `${SPERRTEXT} ${m.satz}` })),
-      { ...nurImRss, zeit: rfc(vortag(tage[0]), "08:00"), text: SPERRTEXT }].reverse());
+      { ...nurImRss, zeit: rfc(vortag(erster), "08:00"), text: SPERRTEXT }].reverse());
     if (href === `${BREG}/service/opendata/breg-de/pressemitteilungen-1584990.xml`) return { type: "application/xml; charset=utf-8",
       body: `<?xml version="1.0" encoding="UTF-8"?><items>${bisher(tag).reverse().map(m => `<item><title>${xml(m.titel)}</title><link>${m.url.slice(BREG.length)}</link>`
         + `<pubDate>${m.zeit}</pubDate><text><![CDATA[<p>${m.satz}</p><p>${m.text.trim()}</p>]]></text></item>`).join("")}</items>` };
-    if (Object.hasOwn(titelquellen, href)) return feed([{ url: titelquellen[href][0], titel: titelquellen[href][1], zeit: rfc(vortag(tage[0]), "09:00"), text: SPERRTEXT }]);
+    if (Object.hasOwn(titelquellen, href)) return feed([{ url: titelquellen[href][0], titel: titelquellen[href][1], zeit: rfc(vortag(erster), "09:00"), text: SPERRTEXT }]);
     if (href === "https://www.destatis.de/SiteGlobals/Functions/RSSFeed/DE/RSSNewsfeed/Aktuell.xml") {
       if (tag === STOERUNG.tag) {
         injizierteAntworten.push({ tag, id: STOERUNG.id, antwort: 503, gelesenAm: new Date(jetzt).toISOString() });
         return { status: 503, body: "Synthetischer Ausfall" };
       }
       return feed([{ url: "https://www.destatis.de/DE/Presse/Pressemitteilungen/2027/01/PD27_010_621.html", titel: "Tarifverdienste im Jahr 2026 gestiegen",
-        zeit: rfc(vortag(tage[0]), "07:00"), text: "Die Tarifverdienste sind nach erfundenen Beispielzahlen im Jahr 2026 um drei Prozent gestiegen." }]);
+        zeit: rfc(vortag(erster), "07:00"), text: "Die Tarifverdienste sind nach erfundenen Beispielzahlen im Jahr 2026 um drei Prozent gestiegen." }]);
     }
     if (href === "https://bundespuls.de/feed/vorgang") return feed([{ url: "https://bundespuls.de/vorgang/349001", titel: "Kontrollen zum Arbeitsschutz auf Baustellen",
-      zeit: rfc(vortag(tage[0]), "10:00"), text: "Kleine Anfrage · Beratungsstand: Noch nicht beantwortet · Initiative: Fraktion Beispiel" }]);
+      zeit: rfc(vortag(erster), "10:00"), text: "Kleine Anfrage · Beratungsstand: Noch nicht beantwortet · Initiative: Fraktion Beispiel" }]);
     if (href === "https://irights.info/feed") { const t = irightsText(); return feed([{ url: "https://irights.info/artikel/offene-lizenzen-verwaltung/33001",
-      titel: "Offene Lizenzen in der Verwaltung", zeit: rfc(vortag(tage[0]), "11:00"), autor: "Jana Muster", text: t.absatz, voll: t.voll }]); }
+      titel: "Offene Lizenzen in der Verwaltung", zeit: rfc(vortag(erster), "11:00"), autor: "Jana Muster", text: t.absatz, voll: t.voll }]); }
     const iab = "https://iab-forum.de/tarifbindung-in-beispielbetrieben/";
-    if (href === "https://iab-forum.de/feed/") return feed([{ url: iab, titel: "Tarifbindung in Beispielbetrieben", zeit: rfc(vortag(tage[0]), "09:30"), text: "Ganzen Artikel lesen" }]);
+    if (href === "https://iab-forum.de/feed/") return feed([{ url: iab, titel: "Tarifbindung in Beispielbetrieben", zeit: rfc(vortag(erster), "09:30"), text: "Ganzen Artikel lesen" }]);
     if (href === iab) return { body: iabSeite(iab, "Tarifbindung in Beispielbetrieben") };
     const doi = "10.2478/wd-2027-0001", wd = `https://reference-global.com/article/${doi}`;
-    if (href === "https://reference-global.com/2/rss/journal/WD") return feed([{ url: wd, titel: "Tarifbindung", zeit: rfc(vortag(tage[0]), "10:30"), text: SPERRTEXT }]);
-    if (href === wd) return { body: wirtschaftsdienstSeite(wd, doi, tage[0]) };
+    if (href === "https://reference-global.com/2/rss/journal/WD") return feed([{ url: wd, titel: "Tarifbindung", zeit: rfc(vortag(erster), "10:30"), text: SPERRTEXT }]);
+    if (href === wd) return { body: wirtschaftsdienstSeite(wd, doi, erster) };
     if (url.origin === "https://edoc.rki.de") return { type: "text/xml; charset=utf-8", body: rkiSatz() };
-    if (url.origin + url.pathname === "https://publications.europa.eu/webapi/rdf/sparql") return cellar(tage[0]);
+    if (url.origin + url.pathname === "https://publications.europa.eu/webapi/rdf/sparql") return cellar(erster);
     if (url.origin === "https://search.dip.bundestag.de") return dip(url, tag);
     if (url.origin === "https://dserver.bundestag.de") {
       const stand = tage.map(t => F.dipProbe(t, true)).find(d => d.original === href), [dokument] = stand ? F.dokumente(stand.datum, true) : [];
@@ -241,18 +251,19 @@ function antworten(uhr) {
       const A = require("../../lib/helmut/bundestag-abstimmungslisten");
       if (url.pathname === "/robots.txt") return { type: "text/plain", body: "User-agent: *\nDisallow: /xml/\n" };
       if (href === A.INDEX_URL) return { body: `<html><body><div data-js-config="{&quot;endpoint&quot;: &quot;${new URL(A.LISTEN_URL).pathname}&quot;}"></div></body></html>` };
-      if (href === A.LISTEN_URL) return { body: `<template data-js-document-results="table"><tr class="e-table__row"><td class="e-table__data">${deutsch(vortag(tage[0]))}</td>`
-        + `<td><a href="https://www.bundestag.de${abstimmungsPdf(tage[0])}">PDF</a></td></tr></template><template data-js-document-results="list"></template>` };
-      if (url.pathname === abstimmungsPdf(tage[0])) return { type: "application/pdf", body: F.pdf(["67. Sitzung des Deutschen Bundestages",
-        "Endgültiges Ergebnis der Namentlichen Abstimmung Nr. 1", `Berlin, den ${deutsch(vortag(tage[0]))} Beginn: 16:08`, "Ende: 16:19", "Drucksachen 21/7867 und 21/8140",
+      if (href === A.LISTEN_URL) return { body: `<template data-js-document-results="table"><tr class="e-table__row"><td class="e-table__data">${deutsch(vortag(erster))}</td>`
+        + `<td><a href="https://www.bundestag.de${abstimmungsPdf(erster)}">PDF</a></td></tr></template><template data-js-document-results="list"></template>` };
+      if (url.pathname === abstimmungsPdf(erster)) return { type: "application/pdf", body: F.pdf(["67. Sitzung des Deutschen Bundestages",
+        "Endgültiges Ergebnis der Namentlichen Abstimmung Nr. 1", `Berlin, den ${deutsch(vortag(erster))} Beginn: 16:08`, "Ende: 16:19", "Drucksachen 21/7867 und 21/8140",
         "Abgegebene Stimmen insgesamt: 578", "Nicht abgegebene Stimmen: 52", "Ja-Stimmen: 307", "Nein-Stimmen: 194", "Enthaltungen: 77", "Ungültige: 0"]) };
-      if (!termine.has(tag)) termine.set(tag, F.termine(true, true, tag, true));
-      return termine.get(tag).get(url.pathname)?.(tag);
+      const stichtag = plan.terminTag?.(tag) ?? tag;
+      if (!termine.has(stichtag)) termine.set(stichtag, F.termine(true, true, stichtag, "ohne-drucksachen"));
+      return termine.get(stichtag).get(url.pathname)?.(stichtag);
     }
     return null;
   }
 
-  function antwort(url, methode, modellAnfrage) {
+  function antwort(url, methode, modellAnfrage, kopf) {
     const tag = betriebstag(), gdelt = url.origin === "https://data.gdeltproject.org", modell = url.origin === F.AZURE;
     const art = gdelt ? "gdelt" : modell ? "modell" : url.pathname.startsWith("/resource/") ? "original" : "sonstige", key = `${tag}|${art}`;
     zaehler.set(key, (zaehler.get(key) || 0) + 1);
@@ -263,7 +274,9 @@ function antworten(uhr) {
       if (fehler === "timeout") return { haengen: true };
       if (fehler) return require("../lokal-umgebung/ki-modi").fehlerAntwort(fehler);
       const { art, url: adresse, antwort: wert } = modellAntwort(modellAnfrage?.text?.format?.schema, modellAnfrage?.input);
-      modellarbeit.push({ tag, art, ...(adresse ? { url: adresse } : {}) });
+      const unbrauchbar = plan.modellFehler?.(tag, art);
+      modellarbeit.push({ tag, art, ...(adresse ? { url: adresse } : {}), ...(unbrauchbar ? { unbrauchbar } : {}) });
+      if (unbrauchbar) return require("../lokal-umgebung/ki-modi").fehlerAntwort(unbrauchbar);
       const text = JSON.stringify(wert);
       return json({ id: "fixture-antwort", status: "completed", output_text: text, output: [{ type: "message", content: [{ type: "output_text", text }] }],
         usage: { input_tokens: 400, output_tokens: 2 } });
@@ -271,11 +284,19 @@ function antworten(uhr) {
     // Die Rechteliste entscheidet unabhängig vom Produktabruf noch einmal. Nur die fünf Terminquellen haben den Faktenweg.
     const fakten = T.QUELLEN.some(q => T.faktenadresse(q.id, url.href));
     abrufe.push({ tag, url: url.href, erlaubt: fakten || recht(url.href).nutzung !== "nein" });
+    const vorab = plan.vorab?.(url, kopf);
+    if (vorab) return vorab;
+    const gestoert = plan.stoere?.(url, tag);
+    if (gestoert) {
+      injizierteAntworten.push({ tag, url: url.href, antwort: gestoert.status, gelesenAm: new Date(uhr.now()).toISOString() });
+      return gestoert;
+    }
     if (gdelt) {
       const zeit = /^\/gdeltv3\/gal\/(\d{8})(\d{2})(\d{2})00\.gal\.json\.gz$/.exec(url.pathname);
       if (!zeit || Number(zeit[3]) % 15) return { status: 404, body: "" };
-      const meldungen = tage.some(t => vortag(t).replaceAll("-", "") === zeit[1]) && zeit[2] === "17" && zeit[3] === "00"
-        ? PRESSE.map(([u, title]) => JSON.stringify({ date: "2027-01-11T17:00:00Z", lang: "de", outletName: "Beispielmedium", title, url: u, desc: SPERRTEXT })) : [];
+      const liste = plan.meldungen ? plan.meldungen(zeit[1], zeit[2] + zeit[3]) : tage.some(t => vortag(t).replaceAll("-", "") === zeit[1]) && zeit[2] === "17" && zeit[3] === "00"
+        ? PRESSE : [];
+      const meldungen = liste.map(([u, title]) => JSON.stringify({ date: "2027-01-11T17:00:00Z", lang: "de", outletName: "Beispielmedium", title, url: u, desc: SPERRTEXT }));
       return { type: "application/gzip", body: zlib.gzipSync([...meldungen, ...Array.from({ length: 30 }, (_, i) => kopfzeile(zeit[0].slice(13, 27), i))].join("\n")) };
     }
     // Der Volltext im Amtsblatt fehlt hier. Dann bleibt die amtliche Überschrift, wie im Betrieb.
@@ -291,15 +312,15 @@ function antworten(uhr) {
 // ── Modell ─────────────────────────────────────────────────────────────────
 // Die Antworten wiederholen nur Angaben aus der Eingabe. Geprüft wird der Weg durch das Produkt, nicht die Sprachqualität.
 const ersterSatz = text => /^[\s\S]*?[.!?](?=\s|$)/.exec(String(text || ""))?.[0] || "";
-const DIP_SATZ = "Die Bundesregierung wird aufgefordert, ein Konzept zur Arbeitsmarktpolitik vorzulegen.";
-const sachverhalt = q => q.auszug?.includes(DIP_SATZ) ? DIP_SATZ : ersterSatz(q.auszug) || `${q.titel}.`;
+const sachverhalt = q => /Die Bundesregierung wird aufgefordert, [^.]+\./.exec(q.auszug || "")?.[0] || ersterSatz(q.auszug) || `${q.titel}.`;
 const leer = basis => Object.fromEntries(Object.entries(basis).map(([k, v]) => [k, Array.isArray(v) ? [] : v]));
 const alsJson = text => { try { return JSON.parse(text); } catch { return null; } };
 
 function modellAntwort(schema, eingabe) {
   const basis = require("./z3-plattform").baueSchemaAntwort(schema), felder = schema?.properties || {};
   const zeilen = String(eingabe || "").split("\n"), nach = anfang => alsJson(zeilen.find(z => z.startsWith(anfang))?.slice(anfang.length));
-  const mandatsbezug = { feld: "ausschuss", wert: "Arbeit und Soziales" }, grund = "Der Ausschuss Arbeit und Soziales ist für diesen Sachverhalt zuständig.";
+  const bezug = text => ({ feld: "ausschuss", wert: /Pflege|Krankenh|Gesundheit/.test(text) ? "Gesundheit" : "Arbeit und Soziales" });
+  const grund = text => `Der Ausschuss ${bezug(text).wert} ist für diesen Sachverhalt zuständig.`;
   if (felder.paragraphs) {
     const vorgaenge = zeilen.filter(z => z.startsWith("[vg-")).map(z => alsJson(z.slice(z.indexOf("] ") + 2))).filter(v => v?.quellenbelege?.length);
     const gesehen = new Set();
@@ -307,12 +328,12 @@ function modellAntwort(schema, eingabe) {
       .sort((a, b) => Date.parse(b.q.veroeffentlichtAm) - Date.parse(a.q.veroeffentlichtAm))
       .filter(({ q }) => !gesehen.has(sachverhalt(q)) && gesehen.add(sachverhalt(q))).slice(0, 3);
     return { art: "lage", antwort: { ...basis, paragraphs: belegt.map(({ v, q }) => ({ text: `Laut ${q.quelle}: ${sachverhalt(q)}`, vorgang_ids: [v.vorgang_id],
-      quelle_id: q.quelle_id, auswahlbegruendung: grund, mandatsbezug })) } };
+      quelle_id: q.quelle_id, auswahlbegruendung: grund(sachverhalt(q)), mandatsbezug: bezug(sachverhalt(q)) })) } };
   }
   if (felder.pruefungen && felder.vergleiche) {
     const absaetze = nach("ABSAETZE: ") || [], paare = absaetze.flatMap((_, a) => absaetze.slice(a + 1).map((_, b) => [a, a + 1 + b]));
     return { art: "lagepruefung", antwort: { pruefungen: absaetze.map((p, absatz) => ({ absatz, quelle_id: p.quelle_id, belegfeld: "auszug", pruefbegruendung: "Die Angabe steht wörtlich im Auszug.",
-      vollstaendig_belegt: true, themenrein: true, mandatsbegruendung: grund, profilbezug: true, textart: "konkreter_sachverhalt" })),
+      vollstaendig_belegt: true, themenrein: true, mandatsbegruendung: grund(p.text), profilbezug: true, textart: "konkreter_sachverhalt" })),
       vergleiche: paare.map(([erster_absatz, zweiter_absatz]) => ({ erster_absatz, zweiter_absatz, eigenstaendige_sachverhalte: true,
         pruefbegruendung: "Die Absätze beschreiben verschiedene Sachverhalte." })) } };
   }
@@ -320,9 +341,9 @@ function modellAntwort(schema, eingabe) {
   const quellen = zeilen.filter(z => z.startsWith("{")).map(alsJson).filter(q => q?.quelle_id && q.titel), [q] = quellen;
   if (!q) return { art: "unbekannt", antwort: basis };
   return { art: "verstehen", url: q.url, antwort: { ...leer(basis), headline: q.titel, display_title: q.titel, confidence_score: 80, source_document_count: quellen.length, status: "neu",
-    zeitdruck: "keiner", decision_level: "bund", event_type: "sonstiges", was_ist_passiert: sachverhalt(q), warum_wichtig: "Der Beitrag betrifft die Arbeit im Ausschuss.",
+    zeitdruck: "keiner", decision_level: new URL(q.url).hostname.endsWith("statistik-berlin-brandenburg.de") ? "land" : "bund", event_type: "sonstiges", was_ist_passiert: sachverhalt(q), warum_wichtig: "Der Beitrag betrifft die Arbeit im Ausschuss.",
     wer_ist_betroffen: "Die in der Quelle genannten Stellen.", handlungsempfehlung: "Die weitere Beratung beobachten." } };
 }
 
-module.exports = { tage, mandat, UMGEBUNG, STOERUNG, SPERRE, NICHT_ANGEWENDET, WEGE_IN_PRODUCTION, SPERRTEXT, PRESSE, mitteilungen, nurImRss, titelquellen,
+module.exports = { TITEL: "zwei Betriebstage mit dem heutigen Abrufplan", feed, rfc, xml, iabSeite, wirtschaftsdienstSeite, kopfzeile, tage, mandat, UMGEBUNG, STOERUNG, SPERRE, NICHT_ANGEWENDET, WEGE_IN_PRODUCTION, SPERRTEXT, PRESSE, mitteilungen, nurImRss, titelquellen,
   migrationen, katalogVorDerSperre, antworten, vortag };

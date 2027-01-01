@@ -277,8 +277,8 @@ function termine(saubererMorgen, wiederanlauf, monatstag, tagesaktuell = false) 
       // Im gebundenen Pilotszenario führen fremde Tagesordnungen keine
       // Drucksache auf, für die das Fixture keine amtliche Antwort kennt.
       // Eine Tagesordnung nennt nur Drucksachen, die es an dem Tag schon gibt.
-      const tops = tag => ["pilot-dreitage", "pilot-paketerholung", "pilot-siebentage", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen",
-        "pilottage", "wiederanlauf", "live-plan"].includes(process.argv[2]) && !pilotAusschuss
+      const tops = tag => (tagesaktuell === "ohne-drucksachen" || ["pilot-dreitage", "pilot-paketerholung", "pilot-siebentage", "pilot-pflichtquellen", "zwei-mandate-morgen", "zwei-mandate-teilmorgen",
+        "pilottage", "wiederanlauf", "live-plan"].includes(process.argv[2])) && !pilotAusschuss
         ? ["Tagesordnungspunkt 1", "Mitteilungen zum weiteren Sitzungsablauf"]
         : drucksachen.filter(nr => !(wiederanlauf && !monatstag && pilotAusschuss) || nr - 9900 <= Number(tag.slice(-2))).flatMap((nr, index) => [`Tagesordnungspunkt ${pilotAusschuss ? i + index + 1 : 1}`,
           "Beratung zum Arbeitsmarkt", `BT-Drucksache 21/${nr}`]);
@@ -713,7 +713,7 @@ async function transport(uhr, { saubererMorgen = false, stoertag = null, monat =
         if (rendezvous?.(req.headers["x-helmut-fixture-ziel"])) return;
         const daten = Buffer.concat(teile);
         const r = fixtures.antwort(new URL(req.headers["x-helmut-fixture-ziel"]), req.method,
-          !azure && daten.length ? JSON.parse(daten) : null);
+          !azure && daten.length ? JSON.parse(daten) : null, req.headers);
         if (r.weiterleiten) {
           // Nur dieser POST geht weiter, bytegleich und ohne Eingangsheader.
           const ablauf = http.request(`http://127.0.0.1:${azure.port}${weg}`, { method: "POST",
