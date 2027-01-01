@@ -34,14 +34,13 @@ const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds
 const { httpProbe, controlOkFromProbes } = require("./sprint9b-verify-abrufwege");
 
 // --- Auswahl (Ergebnis der Kartierung + adversarialen Isolationsprüfung) ---------------------
-// GENAU diese 6 Wege. Reihenfolge = Priorität in der Begründung.
+// GENAU diese 5 Wege. Reihenfolge = Priorität in der Begründung.
 const SELECTED = [
   "be-plenum",               // opendata_xml  · amtliche Primärquelle Berlin (4 Pflichtklassen)
   "bb-plenum",               // opendata_xml  · amtliche Primärquelle Brandenburg (4 Pflichtklassen)
   "be-regionale_leitmedien", // rss           · Tagesspiegel Berlin (Leitmedium)
   "rbb24-politik",           // rss           · rbb24 (ÖR, deckt BE+BB)
-  "be-landesregierung",      // googlenews    · Senat/Exekutive Berlin
-  "bb-landesregierung"       // googlenews    · Landesregierung/Staatskanzlei Brandenburg
+  "be-landesregierung"       // rss           · Senat/Exekutive Berlin (Landespressedienst)
 ];
 // HARTE SPERRE: Bot-gesperrte Parteiquellen sind vollständig ausgeschlossen und dürfen NIE
 // in die Auswahl geraten (Sicherheitsnetz gegen versehentliche Aufnahme).
