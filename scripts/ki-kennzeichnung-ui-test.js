@@ -20,6 +20,7 @@ const K = require("../lib/helmut/ki-kennzeichnung");
 const MERKMAL = `data-ki-erzeugt="true" data-digital-source-type="${K.DIGITAL_SOURCE_TYPE}"`;
 const client = require("./lib/briefing-ansichten").loadClient("2027-01-01T08:00:00Z", `
   globalThis.__helmutTest = { ...globalThis.__helmutTest, mitKiHinweis, kiMerkmal,
+    xErsatz: d => channelFallbackStatement(d, "x"),
     sheet: v => vsheetContentHtml(v),
     hero: (state, b = {}) => { briefing = { ...b, currentHelmutState: state }; return renderUiBriefingHero(state); },
     karten: (items, b) => { briefing = b; return renderHstandStandKarten(items); },
@@ -69,6 +70,15 @@ async function fall(name, pruefe) {
     const fest = await client.kommunikation("regel", "Wann liegen belastbare Zahlen und ein Zeitplan vor?", d);
     assert.equal(fest.kopiert, "Wann liegen belastbare Zahlen und ein Zeitplan vor?");
     assert(!fest.html.includes("data-ki-erzeugt"));
+  });
+  await fall("Kommunikation: eine frühe Zahl mit Punkt trennt den X-Ersatztext nicht", async () => {
+    for (const statement of ["Rund 1.000 Beschäftigte sind von der geplanten Schließung unmittelbar betroffen.",
+      "Vom 1. bis 3. März berät der Ausschuss über die geplante Schließung des Standorts."]) {
+      const d = { id: "d1", title: "Thema", statement, action: "" };
+      const text = client.xErsatz(d);
+      assert.equal(text, statement);
+      assert((await client.kommunikation("regel", text, d)).kopiert.endsWith(K.HINWEIS), statement);
+    }
   });
   await fall("Büroauftrag: jeder Versandweg trägt den Hinweis nur bei Aufgaben aus einem Briefingvorgang", async () => {
     const eigen = { id: "t1", title: "Raum buchen", dueDate: "2027-01-04T10:00:00Z", status: "open" };
@@ -149,6 +159,19 @@ async function fall(name, pruefe) {
       antwort = { aiEnabled: false, degraded: true, text: "Ersatz" };
       await ruf("POST", "/api/communication/generate", { prompt: "p", channel: "press", decision: {} });
       assert.equal((await protokoll()).length, 1);
+    });
+    await fall("Protokoll: höchstens 400 ki.text, andere Einträge werden nicht verdrängt", async () => {
+      const { readAuthStore, writeAuthStore } = require("../lib/helmut/storage");
+      const store = await readAuthStore(), zuvor = store.auditEvents;
+      // Voller Ring: 599 fremde Eintraege (privacy.delete am aeltesten Ende), 401 Pruefwerte.
+      const eintrag = (action, i) => ({ id: `${action}-${i}`, action, createdAt: new Date().toISOString() });
+      await writeAuthStore({ ...store, auditEvents: [...Array.from({ length: 401 }, (_, i) => eintrag("ki.text", i)),
+        ...Array.from({ length: 598 }, (_, i) => eintrag("auth.login", i)), eintrag("privacy.delete", 0)] });
+      await accounts.recordAudit({ action: "ki.text", detail: "neu" });
+      const nachher = await accounts.listAuditEvents(2000), ki = nachher.filter(e => e.action === "ki.text");
+      assert.deepEqual([ki.length, ki[0].detail, ki.at(-1).id], [400, "neu", "ki.text-398"]);
+      assert.equal(nachher.filter(e => e.action !== "ki.text").length, 599, "kein anderer Eintrag fällt weg");
+      await writeAuthStore({ ...await readAuthStore(), auditEvents: zuvor });
     });
     await fall("Auskunft enthält Merkmal und Prüfwert, die Löschung entfernt den Prüfwert", async () => {
       const auskunft = await ruf("GET", "/api/privacy/export");
