@@ -3,6 +3,7 @@
 // Rückgabe stellt die echte Rechteliste wieder her.
 // `simuliertesNetz` öffnet auch den Abruf und die Feedtexte. Das ist nur dem Quellenprüfstand erlaubt: Dort beantwortet ein
 // lokaler Ersatz jede Anfrage, und die Netzsperre des Betriebssystems lässt nichts nach außen.
+// `darfLiefern` bleibt immer echt: Pflichtbereiche bestimmt auch im Prüfstand die wirkliche Rechteliste.
 module.exports = function quellenrechteOffen({ simuliertesNetz = false } = {}) {
   const Q = require("../../lib/helmut/quellenrechte"), { recht, quelleGesperrt, pruefeAbruf, nurTitel } = Q;
   if (simuliertesNetz) {

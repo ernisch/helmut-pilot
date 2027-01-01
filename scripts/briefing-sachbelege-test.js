@@ -14,6 +14,8 @@ const doc = { id: "rd-dip-sachbeleg", url: "https://dserver.bundestag.de/btd/21/
   title: "Antrag zur Beratung über Arbeitsmarktpolitik", source_type: "bundestag", source_name: "DIP Bundestag",
   published_at: "2026-11-22T11:00:00Z", link_type: "direct",
   summary: "Deutscher Bundestag Drucksache 21/9900 Antrag zur Beratung über Arbeitsmarktpolitik " + motion + " Begründung: " + committee };
+// Nur Meldungen belegen Verfahrensschritte im Text; eine Drucksache belegt allein ihre Dokumentart.
+const meldung = { ...doc, url: "https://www.bundesregierung.de/breg-de/aktuelles/beispiel-1234567" };
 const ko = { id: "ko-dip-sachbeleg", vorgang_id: "dip-sachbeleg", status: "neu", understanding_status: "complete",
   created_at: doc.published_at, display_title: unsupported, headline: unsupported,
   display_summary: "Der Bundestag hat die Anhörung beschlossen.", was_ist_passiert: unsupported,
@@ -23,8 +25,10 @@ test("Die Azure-Fehlzuschreibung ist reproduzierbar und verschwindet aus der Aus
   const belege = S.original([doc], ko, now);
   assert.equal(belege.titel, doc.title);
   assert.equal(belege.text, `${motion} ${committee}`);
-  assert.deepEqual(belege.stufen, ["antrag", "beschluss"]);
-  assert.equal(belege.verfahrenshinweis, "Antrag · Ausschussbeschluss");
+  assert.deepEqual(belege.stufen, ["antrag"], "ein Beschluss im Antragstext ist eine Behauptung des Urhebers");
+  assert.equal(belege.verfahrenshinweis, "Antrag");
+  const gemeldet = S.original([{ ...meldung, title: "Anhörung zur Arbeitsvermittlung", summary: committee }], ko, now);
+  assert.equal(gemeldet.verfahrenshinweis, "Ausschussbeschluss");
   const args = { profile: { parliamentType: "Bundestag", focusTopics: ["Arbeitsmarktpolitik"] },
     decisions: [{ knowledge_object_id: ko.id, vorgang_id: ko.vorgang_id, decision: "Beobachten", score: 50 }],
     kosById: { [ko.id]: ko }, sourcesByVorgang: { [ko.vorgang_id]: [doc] }, now };
@@ -38,7 +42,7 @@ test("Die Azure-Fehlzuschreibung ist reproduzierbar und verschwindet aus der Aus
 
 test("Mandatsbezogene Satzwahl übernimmt nur sichtbare Verfahrensstufen", () => {
   const relevant = "Der Bundestag hat den Antrag zur Pflegefinanzierung beraten.";
-  const quelle = { ...doc, title: "Bericht aus dem Parlament",
+  const quelle = { ...meldung, title: "Bericht aus dem Parlament",
     summary: "Der Bundestag hat den Antrag zur Verkehrsfinanzierung abgelehnt. "
       + relevant + " Der Bundestag hat den Entwurf zur Pflegeversorgung beraten." };
   const b = S.original([quelle], ko, now, { passtSachtext: (_titel, text) => text.startsWith(relevant) });
@@ -109,7 +113,7 @@ test("Die Paketquittung gibt amtliche Alttexte ohne Abschnittsnachweis nicht fre
 
 test("Ausschussfragen folgen dem nachgewiesenen Gremium im ausgewählten Original", () => {
   const auswahl = require("../lib/helmut/buero-auswahl");
-  const quelle = { ...doc, title: "Beratung über Pflegeversorgung", summary:
+  const quelle = { ...meldung, title: "Beratung über Pflegeversorgung", summary:
     "Der Bundestag hat den Gesetzentwurf zur Pflegeversorgung im Ausschuss für Gesundheit beraten." };
   const beleg = S.original([quelle], ko, now);
   const item = { id: "pflege", vorgangId: "vg-pflege", knowledgeObjectId: "ko-pflege", title: quelle.title,
@@ -123,7 +127,7 @@ test("Ausschussfragen folgen dem nachgewiesenen Gremium im ausgewählten Origina
   const [neu] = auswahl.ansicht({ items: [{ ...item, buero: { ...zustaendig, text: beleg.text + " Der Bundestag informierte über die Beratung." } }] }, now);
   assert.notEqual(basis.bueroQuellenbindung, neu.bueroQuellenbindung);
   assert.deepEqual(auswahl.ansicht({ items: [{ ...item, buero: { ...zustaendig, version: undefined } }] }, now), []);
-  const gemischt = { ...doc, title: "Gynäkologische Versorgung", summary:
+  const gemischt = { ...meldung, title: "Gynäkologische Versorgung", summary:
     "Der Ausschuss für Gesundheit hat den Antrag zur gynäkologischen Versorgung für behinderte Frauen beraten. "
     + "Der Bundestag hat den Antrag des Verteidigungsausschusses zu einer Anhörung zur Luftabwehr angenommen." };
   const auszug = S.original([gemischt], ko, now);
