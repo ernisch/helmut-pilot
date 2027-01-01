@@ -352,6 +352,31 @@ Nur nach Betreiberfreigabe.
   - *Weiter offen:* alter Hetzner-Testserver und die GitHub-Umgebungen `helmut-hetzner-ci`, `helmut-ci-originals`,
     `helmut-ci-public`; AWS-Reste (62 Code-Dateien, hängen am laufenden Code); Aufteilen von `client.js`,
     `server.js`, `storage.js`; `renderLageEinordnung`; `embedding-backfill`.
+- **Befund 01.01.2027, 07:15 Uhr Berlin (nur gelesen, nichts geändert): Schutzabfragen hängen an der alten
+  Vercel-Kennung.** Mehrere Schutzstellen erkennen „Production“ ausschließlich an `VERCEL_ENV === "production"`.
+  Auf Hetzner sind `VERCEL*`-Variablen verboten (`infra/hetzner/install-app-briefing.sh`), die Stellen greifen
+  dort seit dem Hostingwechsel (14.12.2026) also nicht mehr:
+  - `lib/helmut/job-dispatch.js` `selbstweckErlaubt`: die Production-Sperre des Selbstwecks ist wirkungslos
+    (Ergebnis `umgebung-lokal`, erlaubt). Wirksam bleibt nur die Sperre über das Quellen-Arbeitsfenster.
+  - `lib/helmut/testkosten-budget.js` `aktiv`: die Kommunikationssperre für Testläufe
+    (`HELMUT_TESTLAUF_KOMMUNIKATION=gesperrt`) wird nie aktiv.
+  - `lib/helmut/mail-transport.js`: die Sperre „Mailpit in Production“ prüft nur `VERCEL`/`VERCEL_ENV`.
+  - `lib/helmut/betriebskosten-budget.js`: die Tagesgrenze nimmt immer den Basiswert (Einmalfreigabe wirkungslos;
+    nach heutigem Stand unschädlich).
+  - `server.js` Z. 210: der Operator-Aufruf antwortet auf Hetzner immer `operator-nur-production` (geschlossen, tot).
+  Anmeldung und Cookies sind nicht betroffen (`NODE_ENV=production` wird auf Hetzner erzwungen). Ob eine der
+  offenen Stellen heute ausnutzbar ist, ist **nicht geprüft**. Die Stellen einfach zu löschen wäre falsch; richtig
+  ist die Umstellung der Production-Erkennung auf Hetzner, je Stelle mit unabhängiger Abnahme. **Entscheidung des
+  Betreibers offen.**
+- **Befund 01.01.2027: 500 Testmandate in Production.** `profiles` enthält 504 Zeilen, davon 500 mit Kennung
+  `test-kohorte-%` (rein lesend gezählt). Der 500er-Unterbau im Kern (37 Module) ist damit wirksame Schutzlogik
+  und wird nicht ausgebaut, solange diese Profile bestehen. Ihre Löschung ist eine Änderung an Production-Daten
+  und braucht eine eigene Freigabe.
+- **AWS-Transport (SQS/Lambda):** laut `ARCHITECTURE.md` §7f.1 „NICHT ausgerollt“; heutiger Antrieb ist
+  `cron-queue`. Ausbau wäre die Aufgabe der vorbereiteten OP-30-Zielarchitektur — Betreiberentscheidung. Die
+  Production-Werte von `HELMUT_JOB_DISPATCH_MODE`/`HELMUT_JOB_TRANSPORT` sind von hier nicht lesbar.
+- **Aufteilen von `client.js`/`server.js`/`storage.js`:** nicht begonnen. Der Quellen-Thread ändert laut
+  Abbauplan dieselben Dateien (Schritte C, D, I); erst danach sinnvoll.
 - [Liste der technischen Punkte](roadmap/aktuell.md): Zeilen ohne Datum 12.12. oder 23.12. nachprüfen.
 
 **Storage-Modularisierung (#1876/#1877, live in `eae46f32`).** Die frühere Storage-Bereinigung und die Modularisierung der Quellen-, Ausgabe- und Transportmodule sind in [#1876](https://github.com/ernisch/helmut-pilot/pull/1876)/[#1877](https://github.com/ernisch/helmut-pilot/pull/1877) auf `main`, App und Worker übernommen. Zuständigkeiten und Module stehen in [ARCHITECTURE §6](ARCHITECTURE.md#6--datenbank); die lokalen Stufenbelege bleiben in der Git-Historie. Kein Stufen-Review offen.
