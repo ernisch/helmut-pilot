@@ -5,7 +5,6 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const https = require("node:https");
 const { EventEmitter } = require("node:events");
-const { spawnSync } = require("node:child_process");
 const C = require("../lib/helmut/crawler");
 const D = require("../lib/helmut/dedup");
 const G = require("../lib/helmut/quellenarchitektur/dedup-global");
@@ -464,12 +463,8 @@ async function transport(body, status, fn) {
     assert.notEqual(S.assessLink("https://example.europa.eu/").trust, "hoch");
     assert.notEqual(S.assessLink("https://eur-lex.europa.eu.example.org/").trust, "hoch");
   });
-  await test("Kurationslimit schneidet vorbereitete Ergänzungen nicht ab", () => {
-    const child = spawnSync(process.execPath, ["-e", 'process.stdout.write(JSON.stringify(require("./lib/helmut/sources").v1Sources.map(s=>s.id)))'], {
-      cwd: path.join(__dirname, ".."), env: { ...process.env, HELMUT_SOURCE_TARGET: "1" }, encoding: "utf8"
-    });
-    assert.equal(child.status, 0, child.stderr);
-    const ids = JSON.parse(child.stdout);
+  await test("Vorbereitete Ergänzungen stehen vollständig im Katalog", () => {
+    const ids = v1Sources.map((s) => s.id);
     for (const source of sources) assert(ids.includes(source.id));
   });
   await test("Nur explizit aktivierte relationale Zeilen starten trotz inaktiver Legacy-Seeds", async () => {

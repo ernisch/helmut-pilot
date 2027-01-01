@@ -44,7 +44,8 @@ const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // ── Fixtures: produktionsförmiger Katalog ─────────────────────────────────────────────────────
 // Gebaut aus dem ECHTEN Landesmodul-Abbild (seeds/landesmodule-quellen.js) plus neutralen
 // Bund-Platzhaltern. Enthält KEINE Production-Daten und keine reale Mandantenidentität.
-const landesSeed = buildLandesmodulSeed();
+// Die zwei alten Berliner Google-Wege stehen nicht mehr im Code, aber weiter in der Datenbank.
+const landesSeed = require("./fixtures/google-altbestand").landesbestand(buildLandesmodulSeed());
 const BUND_WEGE = [
   { id: "rp-kern-1", legacy_source_id: "kern-1", name: "Kernquelle 1", method: "rss", url: "https://kern1.example/rss", parser: "rss-regex", status: "healthy", activation_mode: "always_on", priority: 100 },
   { id: "rp-kern-2", legacy_source_id: "kern-2", name: "Kernquelle 2", method: "rss", url: "https://kern2.example/rss", parser: "rss-regex", status: "healthy", activation_mode: "always_on", priority: 99 },
@@ -282,7 +283,8 @@ function weiter() {
 // ══ 6) Wege technisch: URL/Domain/Query/Parser/Ebene/Geografie ═══════════════════════════════
 const wege = B.berlinWegeAusSeed();
 const aktivierte = wege.filter((w) => w.aktiviert);
-check("6a Plan kennt genau 12 Berliner Wege (9 Basis + 3 Partei; Staatskanzlei im LPD-Feedweg aufgegangen)", wege.length === 12);
+check("6a Plan kennt genau 10 Berliner Wege (8 Basis + 2 Partei; ohne die zwei entfernten Google-Wege)", wege.length === 10
+  && !wege.some((w) => B.ALTWEGE_IN_DATENBANK.includes(w.id)));
 check("6b Jeder Weg ist entweder im Aktivierungsset oder hat einen benannten Nicht-Grund",
   wege.every((w) => w.aktiviert || w.nichtAktiviertGrund), wege.filter((w) => !w.aktiviert && !w.nichtAktiviertGrund).map((w) => w.id).join(","));
 check("6c Aktivierungsset = 3 Wege (LPD-Feed, Tagesspiegel, rbb24; Staatskanzlei im LPD-Feed aufgegangen)",
@@ -313,18 +315,17 @@ check("6m Zu jedem Weg existiert eine benannte Einschränkung (auch zu den unbes
   wege.every((w) => B.EINSCHRAENKUNGEN.some((e) => e.weg === w.id) || B.UMHAENGUNG.wege.includes(w.id)));
 check("6n Jede Einschränkung nennt Ausfallform, Monitoring-Signal und Alternative",
   B.EINSCHRAENKUNGEN.every((e) => e.ausfallform && e.monitoring && e.alternative));
-check("6o Pflichtklassen ehrlich: 5 von 12 liefernd, 7 nur vorbereitet, 0 ohne Weg",
+check("6o Pflichtklassen ehrlich: 5 von 12 liefernd, 6 nur vorbereitet, 1 ohne Weg (Landesfraktionen)",
   (() => {
     const a = B.pflichtklassenAbdeckung(wege);
-    return a.basisGesamt === 12 && a.basisLiefernd.length === 5 && a.basisNurVorbereitet.length === 7 && a.basisOhneWeg.length === 0;
+    return a.basisGesamt === 12 && a.basisLiefernd.length === 5 && a.basisNurVorbereitet.length === 6 && gleich(a.basisOhneWeg, ["landesfraktionen"]);
   })());
-// Die 7 nicht liefernden Klassen sind die 4 PARDOK-Klassen PLUS die 3, die an den zwei
-// veralteten Wegen hingen (landesparlament + ausschuesse an rp-be-landesparlament,
-// landesfraktionen an rp-be-landesfraktionen). Ein Weg, dessen juengstes Item Monate alt ist,
+// Die 6 nur vorbereiteten Klassen sind die 5 PARDOK-Klassen PLUS landesparlament.
+// landesfraktionen hing am entfernten Google-Weg und steht jetzt offen ohne Weg. Ein Weg, dessen juengstes Item Monate alt ist,
 // zaehlt hier NICHT als liefernd — das ist der Unterschied zwischen erreichbar und liefernd.
-check("6p Die 7 nicht liefernden Klassen sind die PARDOK-Klassen plus die 3 veralteten",
+check("6p Die 6 nur vorbereiteten Klassen sind die PARDOK-Klassen plus landesparlament",
   gleich(B.pflichtklassenAbdeckung(wege).basisNurVorbereitet.slice().sort(),
-    ["ausschuesse", "drucksachen", "gesetzgebung", "landesfraktionen", "landesparlament", "plenum", "schriftliche_anfragen"]));
+    ["ausschuesse", "drucksachen", "gesetzgebung", "landesparlament", "plenum", "schriftliche_anfragen"]));
 check("6q Der relationale Plan hält für jeden aktiven Weg die Crawler-Quelle mit URL bereit (Originalabruf nachvollziehbar)",
   pAktiv.aktiv.filter((a) => berlinIds.includes(a.id)).every((a) => a.source && (a.source.rssUrl || a.source.url)));
 check("6r Globale URL-Dedup: derselbe Weg erscheint auch bei zwei Berliner Profilen genau einmal",

@@ -16,17 +16,17 @@ const { mergeIntoDocuments } = require("../lib/helmut/quellenarchitektur/dedup-g
 let fail = 0;
 function check(name, cond) { console.log(`${cond ? "PASS" : "FAIL"}  ${name}`); if (!cond) fail += 1; }
 
-// --- 1. Auswahl: genau 6, keine Bot-Quelle, beide Länder, Methoden-Mix ------------------------
+// --- 1. Auswahl: genau 5, keine Bot-Quelle, beide Länder, Methoden-Mix ------------------------
 const wege = selectedWege();
-check("genau 6 Wege ausgewählt", SELECTED.length === 6 && wege.length === 6);
+check("genau 5 Wege ausgewählt, keiner ueber Google News", SELECTED.length === 5 && wege.length === 5 && wege.every((w) => !/news\.google/.test(w.url)));
 check("keine der 3 Bot-Parteiquellen in der Auswahl", !SELECTED.some((id) => BOT_EXCLUDED.includes(id)));
 check("Bot-Ausschlussliste = die 3 bekannten (be-partei/be-fraktion/bb-partei)",
   JSON.stringify([...BOT_EXCLUDED].sort()) === JSON.stringify(["bb-partei_pilot", "be-fraktion_pilot", "be-partei_pilot"]));
 const laender = new Set(wege.flatMap((w) => String(w.land).split("+")));
 check("beide Länder abgedeckt (berlin + brandenburg)", laender.has("berlin") && laender.has("brandenburg"));
 const methoden = wege.reduce((m, w) => { m[w.method] = (m[w.method] || 0) + 1; return m; }, {});
-check("Methoden-Mix: 1x api (be-plenum, vorbereitet), 1x opendata_xml (bb-plenum), 3x rss (inkl. LPD-Feed be-landesregierung), 1x googlenews_search",
-  methoden.api === 1 && methoden.opendata_xml === 1 && methoden.rss === 3 && methoden.googlenews_search === 1);
+check("Methoden-Mix: 1x api (be-plenum, vorbereitet), 1x opendata_xml (bb-plenum), 3x rss (inkl. LPD-Feed be-landesregierung)",
+  methoden.api === 1 && methoden.opendata_xml === 1 && methoden.rss === 3 && Object.keys(methoden).length === 3);
 check("2 kritische amtliche Primärquellen (be-plenum/bb-plenum kritisch)",
   wege.filter((w) => w.critical).length >= 2);
 

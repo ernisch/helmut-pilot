@@ -279,7 +279,9 @@ test("Bundesparteipakete verlangen getrennte Belege von Partei und direkter Bund
     ["Die Linke", "Die Linke", "die-linke-bund", "unbestätigt"]
   ];
   const profiles = cases.map(([party, faction]) => ({ ...profile, id: party, party, faction }));
-  const r = run({ catalog: buildFullModel(), profiles, documents: [], telemetrie: [] });
+  // Die alte Fraktionssuche liegt nur noch als ausgeschaltete Datenbankzeile vor.
+  const catalog = require("./fixtures/google-altbestand").mitAltbestand(buildFullModel());
+  const r = run({ catalog, profiles, documents: [], telemetrie: [] });
   for (const [, , key, factionState] of cases) {
     const row = r.packages.find((p) => p.key === key);
     assert.deepEqual(row.requiredClasses, ["parteiquellen_bund", "bundestagsfraktionen"]);

@@ -43,9 +43,9 @@ const atomRecent = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Ato
 const seedWege = buildLandesmodulSeed().retrievalPaths;
 const wege = buildWege();
 const landWege = wege.filter((w) => w.herkunft === "land");
-check("buildWege liefert alle Landeswege des Seeds plus 6 Bundeswege", seedWege.length > 0 && wege.length === seedWege.length + 6);
-check("davon 6 Bundeswege", wege.filter((w) => w.gruppe === "BUND").length === 6);
-check("jeder Landesweg des Seeds ist genau einmal enthalten (BE/BB/BE+BB, einschließlich LR)",
+check("buildWege liefert alle Landeswege des Seeds plus 3 Bundeswege", seedWege.length > 0 && wege.length === seedWege.length + 3);
+check("davon 3 Bundeswege, keiner ueber Google News", wege.filter((w) => w.gruppe === "BUND").length === 3 && wege.every((w) => !/news\.google/.test(w.url)));
+check("jeder Landesweg des Seeds ist genau einmal enthalten (BE/BB/BE+BB)",
   landWege.length === seedWege.length && new Set(landWege.map((w) => w.id)).size === seedWege.length
   && seedWege.every((p) => landWege.some((w) => w.id === p.legacy_source_id && w.url === p.url)));
 check("jeder Weg hat url + method", wege.every((w) => w.url && w.method));

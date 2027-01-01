@@ -61,11 +61,42 @@ const ZUGELASSEN_MIT_AUSNAHMEN = {
 };
 const ABGESCHLOSSEN = new Set(["vollstaendig", "vollstaendig_mit_belegten_ausnahmen"]);
 
-// Die 7 BENANNTEN Pflichtwege des Regionalpakets Niedersachsen (vorbereitet, status 'paused').
-const NDS_BENANNT = [
-  "rp-nds-landtag", "rp-nds-landesregierung", "rp-news-haz", "rp-news-ndr",
-  "rp-news-braunschweiger-zeitung", "rp-news-salzgitter-zeitung", "rp-news-regionalheute"
+// Die elf Niedersachsen-Wege waren Google-News-Suchen und sind seit 01.01.2027 entfernt
+// (Abbauplan, Schritt B). Sieben Probewege mit benannten Herausgebern halten die Regeln des
+// Regionalpakets pruefbar, ohne dass eine Quelle im Katalog steht.
+const PROBE_NDS = [
+  ["probe-nds-landtag", "landesparlament", "official_primary", "Landtag Niedersachsen"],
+  ["probe-nds-regierung", "landesregierung", "official_primary", "Landesregierung Niedersachsen"],
+  ["probe-nds-leitmedium", "regionale_leitmedien", "journalistic", "Leitmedium Niedersachsen"],
+  ["probe-nds-sender", "oer_landesberichterstattung", "journalistic", "Sender Niedersachsen"],
+  ["probe-nds-braunschweig", "wahlkreismedien", "journalistic", "Zeitung Braunschweig"],
+  ["probe-nds-salzgitter", "wahlkreismedien", "journalistic", "Zeitung Salzgitter"],
+  ["probe-nds-wolfenbuettel", "wahlkreismedien", "journalistic", "Zeitung Wolfenbüttel"]
 ];
+const mitNds = (ohne = [], rolle = null) => {
+  const wege = PROBE_NDS.filter(([id]) => !ohne.includes(id));
+  return assessPackageCompleteness({ ...CM,
+    publishers: [...CM.publishers, ...wege.map(([id, , r]) => ({ id: "publisher-" + id, evidence_role: rolle || r }))],
+    paths: [...CM.paths, ...wege.map(([id, klasse, r, name]) => ({ id, name, publisher_id: "publisher-" + id,
+      evidence_role: rolle || r, klassen: [klasse, "regionalquellen"], status: "paused", activation_mode: "manual" }))],
+    packagePaths: [...CM.packagePaths, ...wege.map(([id]) => ({ package_id: "pkg-regional-niedersachsen", retrieval_path_id: id }))]
+  }).pakete.find((p) => p.key === "regional-niedersachsen");
+};
+// Offene Pflichtklassen nach dem Google-Abbau. Feste Liste: jede weitere Luecke wird hier rot.
+const OFFEN_NACH_GOOGLE = {
+  "bund-basis": ["allgemeine_bundespolitik", "bundestagsausschuesse", "bundestagsfraktionen"],
+  "arbeit-und-soziales": ["mediensignale", "prozessquellen", "themenbuendel", "themenradar", "verbaende_gewerkschaften"],
+  "die-linke-bund": ["bundestagsfraktionen"],
+  "regional-niedersachsen": ["landesparlament", "landesregierung", "oer_landesberichterstattung", "regionale_leitmedien", "regionalquellen", "wahlkreismedien"],
+  "berlin-basis": ["landesfraktionen"],
+  "brandenburg-basis": ["landesfraktionen", "landesregierung", "ministerien", "regionale_leitmedien", "staatskanzlei"],
+  "die-linke-berlin": ["person_pilot"]
+};
+const offenWieErwartet = (key, soll) => {
+  const p = byKey.get(key);
+  return p.pflichtklassen.length === soll && JSON.stringify(p.fehlend.slice().sort()) === JSON.stringify(OFFEN_NACH_GOOGLE[key])
+    && !ABGESCHLOSSEN.has(p.ergebnis);
+};
 
 // ============ 1 · Kein erwartetes Paket fehlt, keines kommt still dazu ============
 console.log("== 1 · Paketbestand ==");
@@ -84,9 +115,10 @@ check("kein Paketzweck nennt eine konkrete Person oder Mandats-Id",
 
 // ============ 2 · Kein Paket ohne gueltige Paketzuordnungen ============
 console.log("== 2 · Zuordnungen vorhanden ==");
-check("Jedes aktive Paket trägt Abrufwege", A.pakete.filter((p) => p.status === "active").every((p) => p.wege > 0));
-check("Leere vorbereitete Pakete werden ausdrücklich blockiert ausgewiesen",
-  A.pakete.filter((p) => p.wege === 0).every((p) => p.status === "prepared" && p.ergebnis === "blockiert"));
+check("Jedes aktive Paket trägt Abrufwege; einzig Regional Niedersachsen steht offen ohne Weg",
+  A.pakete.filter((p) => p.status === "active" && p.wege === 0).map((p) => p.key).join() === "regional-niedersachsen");
+check("Leere Pakete werden ausdrücklich blockiert ausgewiesen",
+  A.pakete.filter((p) => p.wege === 0).every((p) => p.ergebnis === "blockiert" && p.maengel.includes("kein-abrufweg")));
 for (const key of ["regional-berlin", "regional-brandenburg"]) {
   const paket = byKey.get(key);
   const hatVorbereitetesAmtsblatt = key === "regional-brandenburg"
@@ -139,22 +171,12 @@ console.log("== 5 · Pflichtklassen ==");
 check("Pflichtklassenlücken werden nicht vollständig genannt",
   A.pakete.filter((p) => p.fehlend.length > 0).every((p) => !ABGESCHLOSSEN.has(p.ergebnis)));
 check("jeder Abrufweg traegt mindestens eine fachliche Klasse", A.pakete.every((p) => p.wegeOhneKlasse.length === 0));
-check("bund-basis: alle 7 Pflichtklassen besetzt", (() => {
-  const p = byKey.get("bund-basis");
-  return p.pflichtklassen.length === 7 && p.fehlend.length === 0;
-})());
-check("arbeit-und-soziales: alle 10 Pflichtklassen besetzt", (() => {
-  const p = byKey.get("arbeit-und-soziales");
-  return p.pflichtklassen.length === 10 && p.fehlend.length === 0;
-})());
-check("berlin-basis: 12 von 12 neutralen Pflichtklassen besetzt", (() => {
-  const p = byKey.get("berlin-basis");
-  return p.pflichtklassen.length === 12 && p.vorhandeneKlassen.length === 12 && p.fehlend.length === 0;
-})());
-check("brandenburg-basis: 12 von 12 neutralen Pflichtklassen besetzt", (() => {
-  const p = byKey.get("brandenburg-basis");
-  return p.pflichtklassen.length === 12 && p.vorhandeneKlassen.length === 12 && p.fehlend.length === 0;
-})());
+check("bund-basis: von 7 Pflichtklassen sind genau drei als offen ausgewiesen", offenWieErwartet("bund-basis", 7));
+check("arbeit-und-soziales: von 10 Pflichtklassen sind genau fuenf als offen ausgewiesen", offenWieErwartet("arbeit-und-soziales", 10));
+check("berlin-basis: von 12 Pflichtklassen ist nur die Fraktionsklasse offen", offenWieErwartet("berlin-basis", 12));
+check("brandenburg-basis: von 12 Pflichtklassen sind genau fuenf offen", offenWieErwartet("brandenburg-basis", 12));
+check("die uebrigen Google-Luecken sind ebenfalls genau benannt",
+  offenWieErwartet("die-linke-bund", 2) && offenWieErwartet("regional-niedersachsen", 6) && offenWieErwartet("die-linke-berlin", 3));
 check("Landes-Basispakete tragen KEINE Partei-/Fraktions-/Personenklasse (P0-2 bleibt gewahrt)",
   ["berlin-basis", "brandenburg-basis"].every((k) =>
     ["partei_pilot", "fraktion_pilot", "person_pilot"].every((c) => !byKey.get(k).vorhandeneKlassen.includes(c))));
@@ -168,19 +190,20 @@ check("jede Katalogquelle erhaelt >=1 Klasse", v1Sources.every((s) => catalogPat
 check("Klassenableitung ist deterministisch (zwei Laeufe identisch)",
   JSON.stringify(v1Sources.map((s) => catalogPathClasses(s))) === JSON.stringify(v1Sources.map((s) => catalogPathClasses(s))));
 check("Themen-Buendel gelten NICHT als Ausschussquelle (Namensverankerung greift)", (() => {
-  const buendel = v1Sources.filter((s) => /^bundle-/.test(s.id));
+  const { altwege, altquelle } = require("./fixtures/google-altbestand");
+  const buendel = altwege.filter((w) => /^bundle-/.test(w.id)).map((w) => altquelle(w.id));
   return buendel.length > 0 && buendel.every((s) => !catalogPathClasses(s).includes("bundestagsausschuesse"));
 })());
 check("der institutionelle Ausschuss-Weg gilt als Ausschussquelle",
-  catalogPathClasses(v1Sources.find((s) => s.id === "ausschuss-arbeit-soziales")).includes("bundestagsausschuesse"));
+  catalogPathClasses(v1Sources.find((s) => s.ausschussKey === "arbeit-soziales")).includes("bundestagsausschuesse"));
 // 7 der 24 amtlichen Bezeichnungen beginnen NICHT mit "Ausschuss ": Petitionsausschuss,
 // Auswärtiger Ausschuss, Innenausschuss, Finanzausschuss, Haushaltsausschuss,
 // Verteidigungsausschuss, Verkehrsausschuss. Genau deshalb ist `istInstitutionellerAusschuss`
 // kennungsbasiert und nicht namensbasiert. (Vorher 5: die Korrektur der amtlichen Bezeichnungen
 // von Innen- und Verkehrsausschuss hat zwei weitere Kompositum-Namen hinzugefuegt.)
 check("die 7 Ausschuesse ohne 'Ausschuss '-Praefix werden trotzdem erkannt (Kennung statt Name)", (() => {
-  const ohnePraefix = v1Sources.filter((s) => s.ausschussKey && !s.preparedOnly && !/^Ausschuss /.test(s.name));
-  const namen = ohnePraefix.map((s) => s.name).sort();
+  const ohnePraefix = v1Sources.filter((s) => s.ausschussKey && !/^Ausschuss /.test(s.name));
+  const namen = ohnePraefix.map((s) => s.name.split(" — ")[0]).sort();
   return ohnePraefix.length === 7
     && JSON.stringify(namen) === JSON.stringify([
       "Auswärtiger Ausschuss", "Finanzausschuss", "Haushaltsausschuss", "Innenausschuss",
@@ -204,102 +227,87 @@ check("bund-basis hat amtliche UND journalistische Beleglage", (() => {
   const r = byKey.get("bund-basis").rollen;
   return (r.official_primary || 0) > 0 && (r.journalistic || 0) > 0;
 })());
-check("arbeit-und-soziales hat amtliche, interessengebundene, Daten- und journalistische Beleglage", (() => {
-  const r = byKey.get("arbeit-und-soziales").rollen;
-  return (r.official_primary || 0) > 0 && (r.direct_interest || 0) > 0 && (r.data_source || 0) > 0 && (r.journalistic || 0) > 0;
+check("arbeit-und-soziales hat amtliche, Daten- und journalistische Beleglage; die interessengebundene fehlt sichtbar", (() => {
+  const p = byKey.get("arbeit-und-soziales"), r = p.rollen;
+  return (r.official_primary || 0) > 0 && (r.data_source || 0) > 0 && (r.journalistic || 0) > 0
+    && !r.direct_interest && p.fehlendeRollen.join() === "direct_interest" && p.maengel.includes("herausgeberklasse-fehlt");
 })());
 check("Parteipakete haben eine Primaerquelle des Eigeninteresses (nicht nur Aggregator)",
   ["die-linke-bund", "die-linke-berlin", "die-linke-brandenburg"].every((k) => (byKey.get(k).rollen.direct_interest || 0) > 0));
-check("regional-niedersachsen hat benannte Herausgeber (amtlich UND journalistisch)", (() => {
+check("regional-niedersachsen ist ohne Weg blockiert (kein Ersatz, kein falsches Gruen)", (() => {
   const p = byKey.get("regional-niedersachsen");
-  return p.nichtAggregatorWege >= MIN_NICHT_AGGREGATOR_WEGE
-    && (p.rollen.official_primary || 0) >= 1 && (p.rollen.journalistic || 0) >= 1;
+  return p.wege === 0 && p.ergebnis === "blockiert" && p.unmoeglich.length === 0;
 })());
-check("regional-niedersachsen: alle 6 Pflichtklassen besetzt, keine Ausnahme noetig", (() => {
-  const p = byKey.get("regional-niedersachsen");
-  return p.pflichtklassen.length === 6 && p.fehlend.length === 0 && p.unmoeglich.length === 0;
+check("Gegenprobe: mit benannten amtlichen und journalistischen Wegen waere das Regionalpaket vollstaendig", (() => {
+  const p = mitNds();
+  return p.ergebnis === "vollstaendig" && p.pflichtklassen.length === 6 && p.fehlend.length === 0
+    && p.nichtAggregatorWege >= MIN_NICHT_AGGREGATOR_WEGE && p.rollen.official_primary >= 1 && p.rollen.journalistic >= 1
+    && p.vollzaehligkeit.some((v) => v.regel === "alle_genannten_regionen" && v.erfuellt && v.soll === 4);
 })());
 check("Negativkontrolle: ein rein aggregatorbasiertes Regionalpaket wird abgelehnt", (() => {
-  const benannt = new Set(NDS_BENANNT);
-  const mutiert = {
-    ...CM,
-    packagePaths: CM.packagePaths.filter((pp) => !(pp.package_id === "pkg-regional-niedersachsen" && benannt.has(pp.retrieval_path_id)))
-  };
-  const p = assessPackageCompleteness(mutiert).pakete.find((x) => x.key === "regional-niedersachsen");
+  const p = mitNds([], "aggregator");
   return !ABGESCHLOSSEN.has(p.ergebnis)
     && p.maengel.includes("nur-aggregator-beleglage")
     && p.maengel.includes("regionspaket-ohne-amtliche-oder-journalistische-beleglage");
 })());
 check("Negativkontrolle: fehlender benannter Regionalherausgeber der Wahlkreisregion wird erkannt", (() => {
-  const wk = new Set(["rp-news-braunschweiger-zeitung", "rp-news-salzgitter-zeitung", "rp-news-regionalheute"]);
-  const mutiert = {
-    ...CM,
-    packagePaths: CM.packagePaths.filter((pp) => !(pp.package_id === "pkg-regional-niedersachsen" && wk.has(pp.retrieval_path_id)))
-  };
-  const p = assessPackageCompleteness(mutiert).pakete.find((x) => x.key === "regional-niedersachsen");
-  return !ABGESCHLOSSEN.has(p.ergebnis) && p.fehlend.includes("wahlkreismedien");
+  const p = mitNds(["probe-nds-braunschweig", "probe-nds-salzgitter", "probe-nds-wolfenbuettel"]);
+  return !ABGESCHLOSSEN.has(p.ergebnis) && JSON.stringify(p.fehlend) === '["wahlkreismedien"]';
 })());
 check("Negativkontrolle: ohne amtliche Ebene ist das Regionalpaket nicht abgeschlossen", (() => {
-  const amtlich = new Set(["rp-nds-landtag", "rp-nds-landesregierung"]);
-  const mutiert = {
-    ...CM,
-    packagePaths: CM.packagePaths.filter((pp) => !(pp.package_id === "pkg-regional-niedersachsen" && amtlich.has(pp.retrieval_path_id)))
-  };
-  const p = assessPackageCompleteness(mutiert).pakete.find((x) => x.key === "regional-niedersachsen");
+  const p = mitNds(["probe-nds-landtag", "probe-nds-regierung"]);
   return !ABGESCHLOSSEN.has(p.ergebnis)
     && p.fehlend.includes("landesparlament") && p.fehlend.includes("landesregierung")
     && p.maengel.includes("regionspaket-ohne-amtliche-oder-journalistische-beleglage");
 })());
-check("die 7 benannten Niedersachsen-Wege sind vorbereitet und werden NICHT abgerufen", (() => {
-  const p = byKey.get("regional-niedersachsen");
-  const benannt = NDS_BENANNT.map((id) => CM.paths.find((x) => x.id === id)).filter(Boolean);
-  return benannt.length === 7
-    && benannt.every((x) => x.status === "paused" && x.activation_mode === "manual")
-    && p.wegeVorbereitet === 11 && p.wegeAktivierbar === 0;
-})());
-check("Niedersachsen ist NICHT aktiviert: kein benannter Weg im aktiven Plan (Probe hat Zaehne)", (() => {
+check("Ausgeschaltete Altzeilen in der Datenbank bleiben fuer ein Mandat der Region aus (Probe hat Zaehne)", (() => {
+  const { mitAltbestand } = require("./fixtures/google-altbestand");
   const profil = { id: "tenant-gamma", name: "Testprofil Gamma", politische_ebene: "bundestag", aktiv: true, wahlkreis: "Salzgitter", partei: "SPD" };
-  const akt = computeGlobalActivation({
-    profiles: [profil], packages: PACKAGE_DEFINITIONS,
-    packagePaths: CM.packagePaths, // Die Themensuchen sind seit der Rechtesperre pausiert. Eine wird hier zur Probe geöffnet.
-    retrievalPaths: CM.paths.map((x) => x.id === "rp-region-salzgitter-arbeit-soziales" ? { ...x, status: "needs_review", activation_mode: "auto" } : x)
-  });
-  const aktiv = new Set(akt.activePathIds);
-  // Wirksamkeitsnachweis: das Regionalpaket IST aktiv (die Themensuchen laufen), die benannte
-  // Basis aber nicht — sonst waere die Aussage trivial erfuellt.
-  return aktiv.has("rp-region-salzgitter-arbeit-soziales") && NDS_BENANNT.every((id) => !aktiv.has(id));
+  const db = mitAltbestand({ publishers: CM.publishers, retrievalPaths: CM.paths, packagePaths: CM.packagePaths });
+  const offen = "rp-region-salzgitter-arbeit-soziales";
+  const nds = db.packagePaths.filter((pp) => pp.package_id === "pkg-regional-niedersachsen").map((pp) => pp.retrieval_path_id);
+  const aktiv = (pfade) => new Set(computeGlobalActivation({ profiles: [profil], packages: PACKAGE_DEFINITIONS,
+    packagePaths: db.packagePaths, retrievalPaths: pfade }).activePathIds);
+  // Wirksamkeitsnachweis: eine zur Probe geoeffnete Zeile wuerde ueber das Paket aktiv.
+  const probe = aktiv(db.retrievalPaths.map((x) => x.id === offen ? { ...x, status: "needs_review", activation_mode: "auto" } : x));
+  const heute = aktiv(db.retrievalPaths);
+  return nds.length === 11 && nds.every((id) => !heute.has(id)) && nds.filter((id) => probe.has(id)).join() === offen;
 })());
 
 // ============ 7 · Vollzaehligkeit ============
 console.log("== 7 · Vollzaehligkeit ==");
-check("alle Vollzaehligkeitsregeln erfuellt", A.pakete.every((p) => p.vollzaehligkeit.every((v) => v.erfuellt)));
+check("verletzte Vollzaehligkeitsregeln: genau Ausschuesse, Fraktionen und Region Niedersachsen", (() => {
+  const offen = A.pakete.flatMap((p) => p.vollzaehligkeit.filter((v) => !v.erfuellt).map((v) => `${p.key}:${v.regel}`)).sort();
+  return JSON.stringify(offen) === JSON.stringify(["bund-basis:alle_bundestagsfraktionen",
+    "bund-basis:alle_institutionellen_ausschuesse", "regional-niedersachsen:alle_genannten_regionen"]);
+})());
 // Sollmenge EXTERN verankert (24 staendige Ausschuesse des 21. Bundestages, Drucksache 21/150),
 // nicht aus dem Katalog abgeleitet. Ausfuehrlich: scripts/bundestag-ausschuesse-test.js.
-check("bund-basis enthaelt alle 24 staendigen Ausschuesse der 21. Wahlperiode", (() => {
+check("bund-basis misst weiter gegen alle 24 staendigen Ausschuesse der 21. Wahlperiode", (() => {
   const r = byKey.get("bund-basis").vollzaehligkeit.find((v) => v.regel === "alle_institutionellen_ausschuesse");
-  return r && r.erfuellt && r.soll === 24 && r.ist === 24 && r.wahlperiode === 21;
+  return r && !r.erfuellt && r.soll === 24 && r.ist === 0 && r.fehlend.length === 24 && r.wahlperiode === 21;
 })());
 check("die Ausschuss-Sollmenge ist NICHT katalogrelativ (Vergleich gegen den Einsetzungsbeschluss)",
   pruefeAusschussSollmenge().vollstaendig === true && pruefeAusschussSollmenge().soll === 24);
-check("bund-basis enthaelt alle 5 Fraktionen der 21. Wahlperiode (extern verankert)", (() => {
+check("bund-basis misst weiter gegen alle 5 Fraktionen der 21. Wahlperiode (extern verankert)", (() => {
   const r = byKey.get("bund-basis").vollzaehligkeit.find((v) => v.regel === "alle_bundestagsfraktionen");
-  return r && r.erfuellt && r.soll === 5 && r.ist === 5 && r.wahlperiode === 21;
+  return r && !r.erfuellt && r.soll === 5 && r.ist === 0 && r.fehlend.length === 5 && r.wahlperiode === 21;
 })());
 check("die Fraktions-Sollmenge ist NICHT katalogrelativ (Vergleich gegen die Sitzverteilung)",
-  pruefeFraktionsSollmenge().vollstaendig === true && pruefeFraktionsSollmenge().soll === 5);
-check("regional-niedersachsen deckt jede im Zweck genannte Region ab", (() => {
+  pruefeFraktionsSollmenge().vollstaendig === false && pruefeFraktionsSollmenge().ist === 0 && pruefeFraktionsSollmenge().soll === 5);
+check("regional-niedersachsen nennt jede der 4 Regionen als fehlend", (() => {
   const r = byKey.get("regional-niedersachsen").vollzaehligkeit.find((v) => v.regel === "alle_genannten_regionen");
-  return r && r.erfuellt && r.soll === 4;
+  return r && !r.erfuellt && r.soll === 4 && r.fehlend.length === 4;
 })());
 // Negativkontrolle: wird der Ausschuss-Weg aus bund-basis entfernt, MUSS die Regel rot werden.
-check("Negativkontrolle Vollzaehligkeit: fehlt ein Ausschuss, schlaegt die Regel an", (() => {
-  const mutiert = {
-    ...CM,
-    packagePaths: CM.packagePaths.filter((pp) => !(pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === "rp-committee-gesundheit"))
-  };
-  const p = assessPackageCompleteness(mutiert).pakete.find((x) => x.key === "bund-basis");
-  return p.ergebnis !== "vollstaendig" && p.maengel.includes("vollzaehligkeit-verletzt")
-    && p.vollzaehligkeit.some((v) => v.regel === "alle_institutionellen_ausschuesse" && v.fehlend.includes("gesundheit"));
+check("Negativkontrolle Vollzaehligkeit: fehlt EIN Ausschuss, schlaegt die Regel an", (() => {
+  const messe = (ohne) => assessPackageCompleteness({ ...CM, packagePaths: [...CM.packagePaths,
+    ...v1Sources.filter((s) => s.ausschussKey && s.ausschussKey !== ohne).map((s) => ({ package_id: "pkg-bund-basis", retrieval_path_id: `rp-${s.id}` }))]
+  }).pakete.find((x) => x.key === "bund-basis");
+  const regel = (p) => p.vollzaehligkeit.find((v) => v.regel === "alle_institutionellen_ausschuesse");
+  const p = messe("gesundheit");
+  return regel(messe(null)).erfuellt && p.ergebnis !== "vollstaendig" && p.maengel.includes("vollzaehligkeit-verletzt")
+    && JSON.stringify(regel(p).fehlend) === '["gesundheit"]';
 })());
 
 // ============ 8 · Ueberschneidungen ============
@@ -307,7 +315,7 @@ console.log("== 8 · Ueberschneidungen ==");
 check("keine unbegruendete Mehrfachzuordnung", A.pakete.every((p) => p.unbegruendeteUeberschneidungen.length === 0));
 check("jede Mehrfachzuordnung traegt eine nachvollziehbare Begruendung",
   A.pakete.every((p) => p.ueberschneidungen.every((u) => u.begruendet && typeof u.grund === "string" && u.grund.length > 40)));
-check("genau die 3 deklarierten Mehrfachzuordnungen bestehen", (() => {
+check("genau die deklarierten Mehrfachzuordnungen bestehen", (() => {
   const zaehler = new Map();
   for (const pp of CM.packagePaths) zaehler.set(pp.retrieval_path_id, (zaehler.get(pp.retrieval_path_id) || 0) + 1);
   const mehrfach = [...zaehler.entries()].filter(([, n]) => n > 1).map(([id]) => id).sort();
@@ -319,13 +327,13 @@ check("kein Abrufweg liegt in beiden Landes-BASISpaketen ausser dem Zwei-Laender
   const beide = bb.filter((id) => be.has(id));
   return JSON.stringify(beide) === JSON.stringify(["rp-rbb24-politik"]);
 })());
-check("Bund-Fachthemenpaket und Bund-Basispaket teilen NUR den staendigen Fachausschuss", (() => {
+check("Bund-Fachthemenpaket und Bund-Basispaket teilen keinen Abrufweg", (() => {
   const basis = new Set(CM.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").map((pp) => pp.retrieval_path_id));
   const fach = CM.packagePaths.filter((pp) => pp.package_id === "pkg-arbeit-und-soziales").map((pp) => pp.retrieval_path_id);
-  return JSON.stringify(fach.filter((id) => basis.has(id))) === JSON.stringify(["rp-ausschuss-arbeit-soziales"]);
+  return basis.size > 0 && fach.length > 0 && !fach.some((id) => basis.has(id));
 })());
 check("Negativkontrolle Ueberschneidung: eine undeklarierte Doppelzuordnung wird erkannt", (() => {
-  const mutiert = { ...CM, packagePaths: [...CM.packagePaths, { package_id: "pkg-bund-basis", retrieval_path_id: "rp-dgb" }] };
+  const mutiert = { ...CM, packagePaths: [...CM.packagePaths, { package_id: "pkg-bund-basis", retrieval_path_id: "rp-bmas" }] };
   const p = assessPackageCompleteness(mutiert).pakete.find((x) => x.key === "bund-basis");
   return p.maengel.includes("unbegruendete-ueberschneidung") && p.ergebnis !== "vollstaendig";
 })());
@@ -358,7 +366,7 @@ check("vorbereitete Landesbasis- und Landesparteipakete stehen auf 'prepared'",
 check("kein Landespaket ist 'active'", VORBEREITET.every((k) => byKey.get(k).status !== "active"));
 check("Alle bisherigen Landesmodul-Wege bleiben needs_review + manual", (() => {
   const L = buildLandesmodulSeed();
-  return L.retrievalPaths.length === 21
+  return L.retrievalPaths.length === 12
     && L.retrievalPaths.every((p) => p.status === "needs_review" && p.activation_mode === "manual");
 })());
 check("kein Landesmodul-Weg ist auto/always_on", (() => buildLandesmodulSeed().summary.aktiveAbrufwege === 0)());
@@ -410,7 +418,7 @@ check("kein Paket traegt eine unbegruendete oder ueberfluessige Ausnahme",
   A.pakete.every((p) => p.unbegruendeteAusnahmen.length === 0 && p.ueberfluessigeAusnahmen.length === 0));
 check("jedes Paket mit Einschraenkungen fuehrt sie ausgeschrieben",
   A.pakete.every((p) => p.einschraenkungen.every((e) => typeof e === "string" && e.length > 30)));
-check("regional-niedersachsen dokumentiert seine vier belegten Grenzen", byKey.get("regional-niedersachsen").einschraenkungen.length === 4);
+check("regional-niedersachsen dokumentiert, warum es keinen Weg hat", byKey.get("regional-niedersachsen").einschraenkungen.some((e) => /ohne Abrufweg/.test(e) && /Luecke/.test(e)));
 check("Negativkontrolle: ein Paket ohne fachliche Anforderung gilt als 'blockiert'", (() => {
   const mutiert = {
     ...CM,
@@ -468,11 +476,11 @@ check("Vorbereitete Erweiterungen erzeugen keine zusätzlichen automatischen Que
   // Alle übrigen Wege sind vorbereitet oder wegen fehlender Rechte pausiert.
   return !z.auto && z.always_on === 2 && z.manual === m.retrievalPaths.length - 2 && !z.dev_only;
 })());
-check("Erweiterungen ergänzen Paketbindungen ohne Verlust des Bestands", buildFullModel().packagePaths.length >= 264);
-check("der zusaetzliche Google-Weg im Basispaket ist pausiert (kein neuer Abruf)", (() => {
-  const p = buildFullModel().retrievalPaths.find((x) => x.id === "rp-ausschuss-arbeit-soziales");
-  return !!p && p.activation_mode === "manual" && p.status === "paused";
+check("Der Google-Abbau nimmt nur Google-Bindungen weg: jeder Katalogweg behaelt ein Paket", (() => {
+  const m = buildFullModel(), gebunden = new Set(m.packagePaths.map((pp) => pp.retrieval_path_id));
+  return m.packagePaths.length === 117 && m.retrievalPaths.every((p) => gebunden.has(p.id));
 })());
+check("kein Katalogweg laeuft ueber Google News", CM.paths.every((p) => p.method !== "googlenews_search" && !/news\.google\.com/.test(p.url || "")));
 check("Nur DIP ist als bestätigter Weg healthy", (() => {
   const healthy = buildFullModel().retrievalPaths.filter((p) => p.status === "healthy").map((p) => p.legacy_source_id).sort();
   return JSON.stringify(healthy) === JSON.stringify(["dip"]);

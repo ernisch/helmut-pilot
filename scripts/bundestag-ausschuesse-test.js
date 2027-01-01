@@ -94,9 +94,11 @@ check("jede Ausschussquelle wird als institutioneller Ausschuss erkannt",
   v1Sources.filter((s) => s.ausschussKey).every((s) => istInstitutionellerAusschuss(s)));
 check("jede Ausschussquelle traegt die Klasse 'bundestagsausschuesse'",
   v1Sources.filter((s) => s.ausschussKey).every((s) => catalogPathClasses(s).includes("bundestagsausschuesse")));
-check("kein Themen-Buendel wird als Ausschuss gezaehlt (25 Buendel mit type 'committee')", (() => {
-  const buendel = v1Sources.filter((s) => /^bundle-/.test(s.id) && s.type === "committee");
-  return buendel.length === 25 && buendel.every((s) => !s.ausschussKey && !istInstitutionellerAusschuss(s));
+check("kein altes Themen-Buendel wuerde als Ausschuss gezaehlt (25 Buendel mit type 'committee', nicht mehr im Katalog)", (() => {
+  const { altwege, altquelle } = require("./fixtures/google-altbestand");
+  const buendel = altwege.filter((w) => /^bundle-/.test(w.id) && w.type === "committee").map((w) => altquelle(w.id));
+  return buendel.length === 25 && buendel.every((s) => !istInstitutionellerAusschuss(s))
+    && !v1Sources.some((s) => /^bundle-/.test(s.id));
 })());
 check("keine Prozessquelle wird als Ausschuss gezaehlt",
   v1Sources.filter((s) => /^process-/.test(s.id)).every((s) => !istInstitutionellerAusschuss(s)));
@@ -154,9 +156,9 @@ check("Negativkontrolle: eine ZUSAMMENLEGUNG wird erkannt (zwei Kennungen auf ei
 })());
 
 check("Negativkontrolle: eine Ausschussquelle OHNE Kennung faellt aus der Ist-Menge", (() => {
-  // Beide Wege des Ausschusses (Suchweg und amtlicher RSS) verlieren die Kennung.
+  // Der einzige Weg des Ausschusses (amtlicher RSS) verliert die Kennung.
   const betroffen = v1Sources.filter((s) => s.ausschussKey === "wahlpruefung-immunitaet-geschaeftsordnung");
-  if (betroffen.length !== 2 || !betroffen.some((s) => s.id === "committee-wahlpruefung")) return false;
+  if (betroffen.length !== 1 || !IST_AMTLICHER_RSS(betroffen[0])) return false;
   const ohneKey = v1Sources.map((s) => s.ausschussKey === "wahlpruefung-immunitaet-geschaeftsordnung" ? { ...s, ausschussKey: undefined } : s);
   const r = pruefeAusschussSollmenge(ohneKey);
   return !r.vollstaendig && r.fehlend.some((f) => f.key === "wahlpruefung-immunitaet-geschaeftsordnung");
@@ -170,61 +172,51 @@ function VERALTETE_AUSSCHUESSE_FIXTURE() {
 }
 
 // ============ 4 · Wirkung auf das Pflicht-Basispaket ============
-console.log("== 4 · bund-basis deckt alle 24 ab ==");
+// Die 24 Google-Suchwege sind seit 01.01.2027 entfernt (Abbauplan, Schritt B). Die amtlichen
+// RSS-Wege liegen im jeweiligen Fachpaket. Im Basispaket steht die Luecke deshalb offen.
+console.log("== 4 · bund-basis weist die Ausschussluecke aus ==");
 const A = assessPackageCompleteness(buildCompletenessModel());
 const bundBasis = A.pakete.find((p) => p.key === "bund-basis");
 const regel = bundBasis.vollzaehligkeit.find((v) => v.regel === "alle_institutionellen_ausschuesse");
 check("Vollzaehligkeitsregel nennt die gepruefte Wahlperiode", regel && regel.wahlperiode === 21);
-check("bund-basis deckt alle 24 staendigen Ausschuesse ab", regel && regel.erfuellt && regel.soll === 24 && regel.ist === 24);
+check("bund-basis meldet ehrlich 0 von 24 Ausschuessen und nennt jeden fehlenden", regel && !regel.erfuellt
+  && regel.soll === 24 && regel.ist === 0 && regel.fehlend.length === 24 && bundBasis.ergebnis !== "vollstaendig");
 check("die Sollmenge der Regel stammt NICHT aus dem Katalog (24 aus dem Einsetzungsbeschluss)",
   regel.soll === EINSETZUNGSBESCHLUSS.staendige_ausschuesse);
-check("jeder der 24 Ausschuss-Abrufwege liegt im Pflicht-Basispaket", (() => {
+check("jeder der 24 Ausschuesse hat genau einen amtlichen RSS-Weg in einem Fachpaket", (() => {
   const M = buildFullModel();
-  const imBasis = new Set(M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").map((pp) => pp.retrieval_path_id));
-  // Gemeint sind die 24 institutionellen Wege; die amtlichen RSS-Wege liegen im jeweiligen Fachpaket.
-  const wege = v1Sources.filter((s) => s.ausschussKey && !IST_AMTLICHER_RSS(s));
-  return wege.length === 24 && new Set(wege.map((s) => s.ausschussKey)).size === 24
-    && wege.every((s) => imBasis.has(`rp-${s.id}`));
+  const fach = new Set(M.packages.filter((p) => !p.is_base).map((p) => p.id));
+  const imFach = new Set(M.packagePaths.filter((pp) => fach.has(pp.package_id)).map((pp) => pp.retrieval_path_id));
+  const wege = v1Sources.filter((s) => s.ausschussKey);
+  return wege.length === 24 && wege.every(IST_AMTLICHER_RSS) && new Set(wege.map((s) => s.ausschussKey)).size === 24
+    && wege.every((s) => imFach.has(`rp-${s.id}`));
 })());
-check("der neue 24. Ausschuss ist eine eigene Abrufweg-Zeile", (() => {
-  const M = buildFullModel();
-  const p = M.retrievalPaths.find((x) => x.id === "rp-committee-wahlpruefung");
-  // Rechteliste 30.12.2026: news.google.com ist ohne Zustimmung gesperrt; der Weg bleibt als
-  // eigene Zeile im Katalog, ist aber pausiert und wird nicht automatisch aktiviert.
-  return !!p && p.method === "googlenews_search" && p.activation_mode === "manual" && p.status === "paused";
-})());
-check("Negativkontrolle: fehlt der 24. Ausschuss im Basispaket, ist bund-basis nicht mehr vollstaendig", (() => {
+check("kein Ausschussweg laeuft ueber Google News", buildFullModel().retrievalPaths
+  .every((p) => p.method !== "googlenews_search" && !/news\.google\.com/.test(p.url || "")));
+check("Negativkontrolle: die Regel zaehlt echt — mit allen 24 Wegen erfuellt, ohne einen wieder offen", (() => {
   const CM = buildCompletenessModel();
-  const mutiert = {
-    ...CM,
-    packagePaths: CM.packagePaths.filter((pp) => !(pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === "rp-committee-wahlpruefung"))
-  };
-  const p = assessPackageCompleteness(mutiert).pakete.find((x) => x.key === "bund-basis");
-  const r = p.vollzaehligkeit.find((v) => v.regel === "alle_institutionellen_ausschuesse");
-  return p.ergebnis !== "vollstaendig" && r && !r.erfuellt && r.ist === 23
-    && r.fehlend.includes("wahlpruefung-immunitaet-geschaeftsordnung");
+  const wege = v1Sources.filter((s) => s.ausschussKey);
+  const messe = (liste) => assessPackageCompleteness({ ...CM, packagePaths: [...CM.packagePaths,
+    ...liste.map((s) => ({ package_id: "pkg-bund-basis", retrieval_path_id: `rp-${s.id}` }))] })
+    .pakete.find((x) => x.key === "bund-basis").vollzaehligkeit.find((v) => v.regel === "alle_institutionellen_ausschuesse");
+  const voll = messe(wege), ohne = messe(wege.filter((s) => s.ausschussKey !== "wahlpruefung-immunitaet-geschaeftsordnung"));
+  return voll.erfuellt && voll.ist === 24 && !ohne.erfuellt && ohne.ist === 23
+    && ohne.fehlend.includes("wahlpruefung-immunitaet-geschaeftsordnung");
 })());
 
 // ============ 5 · Keine Nebenwirkung auf Production-Schalter ============
 console.log("== 5 · Production-Sicherheit ==");
-check("der neue Ausschuss-Abrufweg ist NICHT always_on", (() => {
-  const p = buildFullModel().retrievalPaths.find((x) => x.id === "rp-committee-wahlpruefung");
-  return p && p.activation_mode !== "always_on" && p.is_critical === false;
-})());
-// Rechtepausen 21.12. und 30.12.2026: Direktfeeds, Bundestagswebsite und Partei-Direktfeeds sind
-// ohne Zustimmung gesperrt; dauerhaft aktiv bleiben nur Bundesregierung und DIP.
+check("kein Ausschuss-Abrufweg ist always_on oder kritisch", buildFullModel().retrievalPaths
+  .filter((p) => /^rp-bt-fach-/.test(p.id)).every((p) => p.activation_mode !== "always_on" && p.is_critical === false));
 check("die always_on-Kernwege sind genau Bundesregierung und DIP (kein Ausschussweg darunter)", (() => {
   const on = buildFullModel().retrievalPaths.filter((p) => p.activation_mode === "always_on").map((p) => p.legacy_source_id).sort();
   return JSON.stringify(on) === JSON.stringify(["bundesregierung", "dip"]);
 })());
-check("der neue Weg ueberlebt die Kuratierung (sonst waere die Abdeckung nur auf dem Papier)",
-  v1Sources.some((s) => s.id === "committee-wahlpruefung"));
-check("Ausschussquellen erhoehen die Google-Konzentration um genau 1 Weg (24 statt 23)", (() => {
+
+check("24 Ausschussquellen, 24 Kennungen, kein Weg ueber Google", (() => {
   const ueberGoogle = (s) => [s.url, s.rssUrl, ...(s.rssUrls || [])].filter(Boolean).some((u) => /(^|\/\/)news\.google\.com\//.test(u));
   const mitKennung = v1Sources.filter((s) => s.ausschussKey);
-  // 24 Suchwege ueber Google, 24 amtliche RSS-Wege ohne Google: zusammen 48 Quellen, 24 Kennungen.
-  return mitKennung.filter(ueberGoogle).length === 24 && mitKennung.filter(IST_AMTLICHER_RSS).length === 24
-    && !mitKennung.filter(IST_AMTLICHER_RSS).some(ueberGoogle) && mitKennung.length === 48;
+  return mitKennung.length === 24 && !mitKennung.some(ueberGoogle);
 })());
 
 // ============ 6 · Amtliche Bezeichnung, Schreibweise und Ausschussnummer ============
@@ -316,9 +308,9 @@ check("die 21. WP setzt genau EINEN Ausschuss weniger ein als die 20. (25 -> 24,
 
 check("die korrigierten Bezeichnungen kommen im Katalog an (Abrufweg-Namen folgen der Sollmenge)", (() => {
   const M = buildFullModel();
-  const innen = M.retrievalPaths.find((p) => p.id === "rp-committee-inneres");
-  const verkehr = M.retrievalPaths.find((p) => p.id === "rp-committee-verkehr");
-  return innen && innen.name === "Innenausschuss" && verkehr && verkehr.name === "Verkehrsausschuss";
+  const innen = M.retrievalPaths.find((p) => p.id === "rp-bt-fach-inneres-heimat-rss");
+  const verkehr = M.retrievalPaths.find((p) => p.id === "rp-bt-fach-verkehr-rss");
+  return innen && /^Innenausschuss\b/.test(innen.name) && verkehr && /^Verkehrsausschuss\b/.test(verkehr.name);
 })());
 
 console.log(`\n== Ergebnis: ${pass} PASS, ${fail} FAIL ==`);

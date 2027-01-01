@@ -69,11 +69,11 @@ const rReadiness = ar.buildSourceAdminReport({ catalog: M, activation, qualityRe
 const lpR = rReadiness.views.laenderPakete;
 const beR = lpR.laender.find((l) => l.name === "Berlin").readiness;
 const bbR = lpR.laender.find((l) => l.name === "Brandenburg").readiness;
-check("Berlin readiness verfügbar: 15 Kandidat, 0 einsatzbereit", beR.available && beR.kandidat === 15 && beR.einsatzbereit === 0);
-check("Brandenburg readiness: 13 Kandidat, 2 unbesetzt, 0 einsatzbereit", bbR.available && bbR.kandidat === 13 && bbR.unbesetzt === 2 && bbR.einsatzbereit === 0);
+check("Berlin readiness verfügbar: 13 Kandidat, 2 unbesetzt, 0 einsatzbereit", beR.available && beR.kandidat === 13 && beR.unbesetzt === 2 && beR.einsatzbereit === 0);
+check("Brandenburg readiness: 6 Kandidat, 9 unbesetzt, 0 einsatzbereit", bbR.available && bbR.kandidat === 6 && bbR.unbesetzt === 9 && bbR.einsatzbereit === 0);
 check("Brandenburg unbesetzte Pilotklassen benannt (fraktion_pilot/person_pilot)", bbR.unbesetzteKlassen.includes("fraktion_pilot") && bbR.unbesetzteKlassen.includes("person_pilot"));
 check("Niedersachsen (aktiv, kein Kandidaten-Rollup): readiness.available === false", lpR.laender.find((l) => l.name === "Niedersachsen").readiness.available === false);
-check("counts: 28 Kandidat-Klassen, 0 einsatzbereit, 2 unbesetzt", rReadiness.counts.kandidatKlassen === 28 && rReadiness.counts.einsatzbereiteKlassen === 0 && rReadiness.counts.unbesetzteKlassen === 2);
+check("counts: 19 Kandidat-Klassen, 0 einsatzbereit, 11 unbesetzt", rReadiness.counts.kandidatKlassen === 19 && rReadiness.counts.einsatzbereiteKlassen === 0 && rReadiness.counts.unbesetzteKlassen === 11);
 
 console.log("== View 2: Quellen und Abrufwege ==");
 const qa = rEmpty.views.quellenAbrufwege;

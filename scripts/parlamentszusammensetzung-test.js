@@ -31,6 +31,7 @@ const { WAHLPERIODE: AUSSCHUSS_WAHLPERIODE } = require("../lib/helmut/quellenarc
 const fs = require("fs");
 const path = require("path");
 
+const gleichSortiert = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 let pass = 0, fail = 0;
 function check(name, cond) {
   if (cond) { pass += 1; console.log(`PASS  ${name}`); }
@@ -108,13 +109,13 @@ check("jede Fraktion traegt typ 'fraktion' und einen Beleg",
   Object.values(PARLAMENTE).every((p) => p.fraktionen.every((f) => f.typ === "fraktion" && !!f.beleg)));
 
 // ============ 2 · Katalog gegen die Fraktions-Sollmenge ============
+// Die Fraktionssuchen ueber Google News sind seit 01.01.2027 entfernt (Abbauplan, Schritt B).
+// Die Sollmenge bleibt; der Katalog muss die Luecke benennen statt sie zu verstecken.
 console.log("== 2 · Katalog gegen Fraktions-Sollmenge ==");
 const V = pruefeFraktionsSollmenge();
-check("Katalog fuehrt genau 5 Fraktionsquellen", katalogFraktionen().length === 5);
-check("keine Fraktion der Sollmenge fehlt im Katalog", (() => {
-  if (V.fehlend.length) console.log("      -> fehlend: " + V.fehlend.map((f) => f.key).join(", "));
-  return V.fehlend.length === 0;
-})());
+check("Katalog fuehrt keine neutrale Fraktionssuche mehr", katalogFraktionen().length === 0);
+check("jede der 5 Fraktionen wird als fehlend benannt (kein falsches Gruen)",
+  gleichSortiert(V.fehlend.map((f) => f.key), BUNDESTAG_21.fraktionen.map((f) => f.key)));
 check("keine unbekannte Fraktionsquelle im Katalog", (() => {
   if (V.unbekannt.length) console.log("      -> unbekannt: " + V.unbekannt.map((u) => u.key).join(", "));
   return V.unbekannt.length === 0;
@@ -125,29 +126,24 @@ check("keine abweichende Bezeichnung (Umbenennung wuerde hier auffallen)", (() =
 })());
 check("kein falscher politischer Typ", V.abweichenderTyp.length === 0);
 check("keine doppelte Fraktionskennung", V.doppelt.length === 0);
-check("Gesamturteil: Katalog == Fraktions-Sollmenge der 21. Wahlperiode",
-  V.vollstaendig === true && V.soll === 5 && V.ist === 5 && V.wahlperiode === 21);
-check("jede Fraktionsquelle traegt die amtliche Bezeichnung im Namen", (() => {
-  const nameByKey = new Map(BUNDESTAG_21.fraktionen.map((f) => [f.key, f.name]));
-  return v1Sources.filter((s) => s.fraktionKey).every((s) => nameEnthaeltBezeichnung(s.name, nameByKey.get(s.fraktionKey)));
+check("Gesamturteil: Sollmenge 5, im Katalog 0, nicht vollstaendig",
+  V.vollstaendig === false && V.soll === 5 && V.ist === 0 && V.wahlperiode === 21);
+check("eine Quelle mit Fraktionskennung traegt die Klasse 'bundestagsfraktionen'",
+  catalogPathClasses({ id: "probe", type: "party", neutral: true, fraktionKey: "spd" }).includes("bundestagsfraktionen"));
+check("eine Partei ohne Fraktionsstatus zaehlt NICHT als Fraktion", (() => {
+  const k = catalogPathClasses({ id: "probe", type: "party", neutral: true, ohneFraktionsstatus: true });
+  return k.includes("parteien_ohne_fraktionsstatus") && !k.includes("bundestagsfraktionen");
 })());
-check("jede Fraktionsquelle traegt die Klasse 'bundestagsfraktionen'",
-  v1Sources.filter((s) => s.fraktionKey).every((s) => catalogPathClasses(s).includes("bundestagsfraktionen")));
-check("FDP, BSW und SSW zaehlen NICHT als Fraktion, sondern als Partei ohne Fraktionsstatus", (() => {
-  const ohne = v1Sources.filter((s) => s.ohneFraktionsstatus);
-  return ohne.length === 3
-    && ohne.every((s) => !s.fraktionKey)
-    && ohne.every((s) => catalogPathClasses(s).includes("parteien_ohne_fraktionsstatus"))
-    && ohne.every((s) => !catalogPathClasses(s).includes("bundestagsfraktionen"));
-})());
-check("die drei Quellen sind erhalten geblieben (keine Quelle entfernt)",
-  ["fraction-fdp", "fraction-bsw", "fraction-ssw"].every((id) => v1Sources.some((s) => s.id === id)));
-check("keine Quellenbezeichnung nennt FDP oder BSW noch als Fraktion",
-  v1Sources.filter((s) => ["fraction-fdp", "fraction-bsw"].includes(s.id)).every((s) => !/fraktion/i.test(s.name)));
+check("keine der acht alten Fraktionssuchen steht noch im Katalog",
+  ["cdu-csu", "afd", "spd", "gruene", "linke", "fdp", "bsw", "ssw"].every((k) => !v1Sources.some((s) => s.id === "fraction-" + k)));
 
 // ============ 3 · Negativkontrollen der Fraktions-Sollmenge ============
 console.log("== 3 · Negativkontrollen Fraktionen ==");
-const IST = katalogFraktionen();
+// Feste vollstaendige Ist-Menge: Die Kontrollen pruefen den Vergleich, nicht den Katalog.
+const PROBEQUELLEN = BUNDESTAG_21.fraktionen.map((f) => ({ id: "probe-" + f.key, name: "Fraktion " + f.name, type: "party", fraktionKey: f.key }));
+const IST = katalogFraktionen(PROBEQUELLEN);
+check("Gegenprobe: mit allen 5 Fraktionsquellen ist die Sollmenge erfuellt",
+  IST.length === 5 && pruefeFraktionsSollmenge(PROBEQUELLEN).vollstaendig === true);
 
 check("Negativkontrolle: eine FEHLENDE Fraktion wird erkannt", (() => {
   const r = vergleicheFraktionen("bundestag", IST.filter((f) => f.key !== "linke"));
@@ -188,9 +184,9 @@ check("Negativkontrolle: ein FALSCHER politischer Typ wird erkannt", (() => {
 })());
 
 check("Negativkontrolle: ein Katalogeintrag OHNE stabile Kennung faellt aus der Ist-Menge", (() => {
-  const ohneKey = v1Sources.map((s) => s.id === "fraction-linke" ? { ...s, fraktionKey: undefined } : s);
+  const ohneKey = PROBEQUELLEN.map((s) => s.id === "probe-linke" ? { ...s, fraktionKey: undefined } : s);
   const r = pruefeFraktionsSollmenge(ohneKey);
-  return !r.vollstaendig && r.fehlend.some((f) => f.key === "linke");
+  return !r.vollstaendig && r.fehlend.length === 1 && r.fehlend[0].key === "linke";
 })());
 
 check("Negativkontrolle: eine DOPPELTE Kennung wird erkannt", (() => {
@@ -308,7 +304,9 @@ check("eine bestaetigte Ausnahme ist NICHT dasselbe wie 'vollstaendig'", (() => 
   const A = assessPackageCompleteness(CM);
   const dlb = A.pakete.find((p) => p.key === "die-linke-brandenburg");
   const dlbe = A.pakete.find((p) => p.key === "die-linke-berlin");
-  return dlb.ergebnis === "vollstaendig_mit_belegten_ausnahmen" && dlbe.ergebnis === "vollstaendig";
+  // Berlin ist seit dem Ende der Personensuche im Katalog offen und hat dafuer keine Ausnahme.
+  return dlb.ergebnis === "vollstaendig_mit_belegten_ausnahmen" && dlbe.ergebnis === "teilweise"
+    && JSON.stringify(dlbe.fehlend) === '["person_pilot"]' && A.pakete.some((p) => p.ergebnis === "vollstaendig");
 })());
 
 check("Berlin-Parteipaket braucht KEINE Ausnahme (dort existiert die Fraktion wirklich)",
@@ -318,28 +316,14 @@ check("Berlin-Parteipaket braucht KEINE Ausnahme (dort existiert die Fraktion wi
 console.log("== 6 · Wirkung und Production-Sicherheit ==");
 const AA = assessPackageCompleteness(CM);
 const bundBasis = AA.pakete.find((p) => p.key === "bund-basis");
-check("bund-basis fuehrt 'parteien_ohne_fraktionsstatus' als ZUSAETZLICHE, nicht als Pflichtklasse",
-  bundBasis.zusaetzlich.includes("parteien_ohne_fraktionsstatus")
+check("bund-basis nennt die Fraktionsluecke als fehlende Pflichtklasse",
+  bundBasis.fehlend.includes("bundestagsfraktionen") && bundBasis.ergebnis === "teilweise"
   && !bundBasis.pflichtklassen.includes("parteien_ohne_fraktionsstatus"));
-check("alle 5 Fraktionswege liegen im Pflicht-Basispaket", (() => {
-  const M = buildFullModel();
-  const imBasis = new Set(M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").map((pp) => pp.retrieval_path_id));
-  return v1Sources.filter((s) => s.fraktionKey).every((s) => imBasis.has(`rp-${s.id}`));
-})());
-check("die 3 Quellen ohne Fraktionsstatus bleiben im Basispaket (keine Quelle verloren)", (() => {
-  const M = buildFullModel();
-  const imBasis = new Set(M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").map((pp) => pp.retrieval_path_id));
-  return ["rp-fraction-fdp", "rp-fraction-bsw", "rp-fraction-ssw"].every((id) => imBasis.has(id));
-})());
 const neueDirektwege = new Set(["rp-fraction-gruene-direkt-rss", "rp-fraction-spd-direkt-rss"]);
 const fraktionswege = buildFullModel().retrievalPaths.filter((p) => p.id.startsWith("rp-fraction-"));
-check("acht Bestandswege bleiben im Katalog und sind wegen fehlender Rechte pausiert", (() => {
-  const wege = fraktionswege.filter((p) => !neueDirektwege.has(p.id));
-  return wege.length === 8 && wege.every((p) => p.activation_mode === "manual" && p.status === "paused");
-})());
-check("nur die zwei neuen Direktwege kommen hinzu und beide bleiben pausiert", (() => {
+check("es gibt genau zwei Fraktionswege, beide direkt und beide pausiert", (() => {
   const wege = fraktionswege.filter((p) => neueDirektwege.has(p.id));
-  return wege.length === 2 && wege.every((p) => p.activation_mode === "manual" && p.status === "paused" && p.prepared_only);
+  return fraktionswege.length === 2 && wege.length === 2 && wege.every((p) => p.activation_mode === "manual" && p.status === "paused" && p.prepared_only);
 })());
 check("zwei Laeufe liefern dasselbe Urteil (deterministisch)",
   JSON.stringify(pruefeFraktionsSollmenge()) === JSON.stringify(pruefeFraktionsSollmenge()));
