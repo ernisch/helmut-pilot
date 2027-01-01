@@ -83,12 +83,19 @@ const PUNKTE = Object.freeze([
       return `${tag}: ${sitzungen.length} Ausschusstermine`;
     });
   }],
-  ["Presse erscheint nur als Hinweis mit Link", b => {
+  ["Presse erscheint nur als Hinweis mit Überschrift, Medium und Link", b => {
     const hinweise = b.tage[ZWEITER].stand.currentRadarState.presseHinweise || [];
     assert.deepEqual([...new Set(hinweise.map(h => h.bereich))].sort(), ["fraktion", "person", "region", "thema"]);
-    for (const h of hinweise) assert(!Object.hasOwn(h, "ueberschrift") && klartext(b.tage[ZWEITER].html.radar).includes(h.sourceName));
-    for (const tag of P.tage) for (const [, name] of P.PRESSE) for (const html of Object.values(b.tage[tag].html))
-      assert(!html.includes(name), `${tag}: Presseüberschrift sichtbar: ${name}`);
+    for (const h of hinweise) {
+      const [dokument] = zeile(b, h.sourceUrl);
+      assert(h.ueberschrift && h.ueberschrift === dokument?.titel && h.ueberschrift.length <= 160, `Überschrift weicht ab: ${h.sourceUrl}`);
+    }
+    // Die Vorschau zeigt drei, der Rest steht hinter dem vorhandenen Knopf.
+    const radar = klartext(b.tage[ZWEITER].html.radar), sichtbar = hinweise.filter(h => radar.includes(h.ueberschrift) && radar.includes(h.sourceName));
+    assert.equal(sichtbar.length, Math.min(3, hinweise.length), "Sichtbare Presse-Hinweise");
+    // Nur der Radar zeigt sie, und nie die eines gesperrten Anbieters. Lage und Briefing bleiben frei davon.
+    for (const tag of P.tage) for (const [url, name] of P.PRESSE) for (const [bereich, html] of Object.entries(b.tage[tag].html))
+      if (bereich !== "radar" || !require("../lib/helmut/gdelt-hinweise").medium(url)) assert(!klartext(html).includes(name), `${tag}: Presseüberschrift in ${bereich}: ${name}`);
     assert.deepEqual(b.modellarbeit.filter(m => P.PRESSE.some(([url]) => url === m.url)), [], "Modell hat eine Presseüberschrift ausgewertet");
     return `${hinweise.length} Hinweise`;
   }],

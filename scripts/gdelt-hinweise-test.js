@@ -1,5 +1,5 @@
 "use strict";
-// Presse-Hinweise aus GDELT: keine falsche Artikellücke, saubere Mandantentrennung, keine Überschrift.
+// Presse-Hinweise aus GDELT: keine falsche Artikellücke, saubere Mandantentrennung, von der Presse nur Überschrift, Medium, Datum und Link.
 // Synthetische Mandate und Adressen, kein Netz, keine Datenbank, keine KI.
 const A = require("node:assert/strict");
 const { test } = require("node:test");
@@ -290,18 +290,46 @@ test("Fremdes Datum ist keine Fundzeit: Dann zählt die Zeit des Abrufs", async 
   A.equal((await w.lese(MANDAT_A))[0].gefundenAm, iso(NOW - STUNDE / 2));
 });
 
-test("Die wörtliche Überschrift ist aus und wird dann nicht einmal gelesen", async () => {
-  A.equal(H.PRESSE_UEBERSCHRIFT_ANZEIGEN, false);
+test("Von der Presse erscheinen nur Überschrift, Medium, Datum und Link, je Mandat getrennt", async () => {
+  A.equal(H.PRESSE_UEBERSCHRIFT_ANZEIGEN, true);
+  const w = await welt(), person = w.job(MANDAT_A, "-news");
+  // Selbst wenn die Ablage mehr enthielte: Teaser, Bild, Autor und Text verlassen den Leser nie und werden nicht abgefragt.
+  w.fund(person, "https://www.zeit.de/politik/beispiel", { title: "Erfundene Überschrift", summary: "GEHEIMER TEASER", image: "https://www.zeit.de/bild.jpg", author: "GEHEIM" });
+  w.fund(person, "https://www.tagesschau.de/inland/beispiel", { title: "GEHEIM, weil gesperrter Anbieter" });
+  const hinweise = await w.lese(MANDAT_A);
+  A.equal(hinweise.length, 1); A.doesNotMatch(JSON.stringify(hinweise), /GEHEIM|bild\.jpg/);
+  A.deepEqual(Object.keys(hinweise[0]).sort(), ["bereich", "documentId", "gefundenAm", "id", "segment", "sourceName", "sourceUrl", "suche", "ueberschrift"]);
+  A.deepEqual([hinweise[0].ueberschrift, hinweise[0].sourceName, hinweise[0].sourceUrl, hinweise[0].gefundenAm],
+    ["Erfundene Überschrift", "DIE ZEIT", "https://www.zeit.de/politik/beispiel", iso(NOW - 2 * STUNDE)]);
+  const gelesen = w.abfragen.filter(u => u.pathname.endsWith("/raw_documents")).map(u => u.searchParams.get("select"));
+  A.ok(gelesen.length && gelesen.every(s => !/summary|content|raw|image|author|\*/.test(s.replace("raw_documents", ""))));
+  A.deepEqual(await w.lese(MANDAT_B), [], "Die Namenssuche von Mandat A bleibt bei Mandat A");
+});
+
+test("Die Überschrift kommt erst beim Ausliefern dazu und steht in keinem Modellweg", () => {
+  const fs = require("node:fs"), path = require("node:path"), lib = path.join(__dirname, "../lib");
+  const dateien = fs.readdirSync(lib, { recursive: true }).filter(f => f.endsWith(".js")).map(f => path.join(lib, f)).concat(path.join(__dirname, "../server.js"));
+  const leser = dateien.filter(f => /presseHinweise|gdelt-hinweise"\)/.test(fs.readFileSync(f, "utf8"))).map(f => path.basename(f)).sort();
+  A.deepEqual(leser, ["artikel-warteschlange.js", "quellen-versorgungsstand.js", "radar-veroeffentlichungen.js"]);
+  // Warteschlange und Zählung fragen nur, ob der Artikel lesbar ist. Ein Hinweis schließt dann ohne Modell ab (Teil A).
+  for (const name of leser.slice(0, 2)) A.deepEqual([...fs.readFileSync(path.join(lib, "helmut", name), "utf8")
+    .matchAll(/gdelt-hinweise"\)\.(\w+)|(\{[^}]*\}) = require\("\.\/gdelt-hinweise"\)/g)].map(m => m[1] || m[2]).filter(v => !/nichtLesbar/.test(v)), []);
+  // Der Radar ergänzt die Hinweise an der fertigen Antwort, nach allen Modellschritten.
+  const server = fs.readFileSync(path.join(__dirname, "../server.js"), "utf8");
+  A.equal(server.match(/radarVeroeffentlichungen\.ergaenze\(/g).length, 1); A.match(server, /prepareBriefingResponse\(radarVeroeffentlichungen\.ergaenze\(/);
+});
+
+test("Ausgeschaltet wird die Überschrift nicht einmal gelesen, lange werden gekürzt", async () => {
   const w = await welt(); w.fund(w.job(MANDAT_A, "-news-bundespolitik"), "https://www.zeit.de/politik/beispiel");
-  const aus = await w.lese(MANDAT_A);
+  const aus = await w.lese(MANDAT_A, { ueberschrift: false });
   A.equal(aus.length, 1); A.doesNotMatch(JSON.stringify(aus), /GEHEIME/); A.equal("ueberschrift" in aus[0], false);
   A.ok(w.abfragen.every(u => !/title/.test(u.search)));
-  const an = await w.lese(MANDAT_A, { ueberschrift: true });
+  const an = await w.lese(MANDAT_A);
   A.equal(an[0].ueberschrift, "GEHEIME ÜBERSCHRIFT 1");
   // Auch eine früher ungekürzt gespeicherte Überschrift erscheint nur als kurzer Auszug. Die Ablage bleibt, wie sie ist.
   const lang = "Erfundene lange Überschrift ".repeat(9).trim();
   w.docs[0].title = lang;
-  const [gekuerzt] = await w.lese(MANDAT_A, { ueberschrift: true });
+  const [gekuerzt] = await w.lese(MANDAT_A);
   A.ok(gekuerzt.ueberschrift.length <= 160 && gekuerzt.ueberschrift.endsWith("…") && lang.startsWith(gekuerzt.ueberschrift.slice(0, -1)));
   A.equal(gekuerzt.documentId, an[0].documentId); A.equal(w.docs[0].title, lang);
 });
@@ -330,7 +358,7 @@ test("Höchstens drei je Bereich, ohne Doppelung und ohne Wirkung auf den übrig
   A.equal(Radar.ergaenze(vorher, [], NOW), vorher);
 });
 
-test("Die App zeigt Medium, Suche, Fundzeit, Link und Kennzeichnung, aber keine Überschrift", () => {
+test("Die App zeigt Medium, Suche, Fundzeit, Link und Kennzeichnung, die Überschrift nur vom Server", () => {
   const zeige = (hinweise, stand = leer) => require("./lib/briefing-ansichten")(
     { currentRadarState: { ...stand, presseHinweise: hinweise } }, iso(NOW)).html.radar;
   const html = zeige([hinweis(1, "thema")]);

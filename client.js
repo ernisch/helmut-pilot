@@ -7503,7 +7503,7 @@ function renderRadarPresse(state) {
 
 function renderRadarPresseRow(h) {
   const tag = radarTime(h.gefundenAm), zeit = tag && `${tag}, ${formatBerlinTimeOnly(new Date(h.gefundenAm))} Uhr`;
-  // `ueberschrift` liefert der Server nur nach geklärter Rechtsfrage (PRESSE_UEBERSCHRIFT_ANZEIGEN).
+  // `ueberschrift` liefert der Server nur, solange PRESSE_UEBERSCHRIFT_ANZEIGEN eingeschaltet ist.
   // Ohne sie nennt die Zeile Medium und Suche. Dass HELMUT nichts ausgewertet hat, steht einmal über der Liste.
   const titel = h.ueberschrift || `${h.sourceName}: Treffer zu „${h.suche}“`;
   return `<div class="radar2-item radar2-item--direkt">${radarRowWrap(radarItemHref(h), `
