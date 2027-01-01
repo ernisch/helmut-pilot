@@ -280,8 +280,8 @@ async function main() {
     assert.deepEqual(Object.keys(report.nachRpc), ["GET /helmut_ko_quellen"]);
     assert.equal(report.fehler, 0);
     console.log("REST_MESSUNG " + JSON.stringify(report));
-    console.log(`REST_GRUPPEN ${passed}/15 bestanden; Abschluss erst nach Bereinigung`);
-    assert.equal(passed, 15);
+    console.log(`REST_GRUPPEN ${passed}/16 bestanden; Abschluss erst nach Bereinigung`);
+    assert.equal(passed, 16);
   } finally {
     for (const name of changed) {
       if (original[name] === undefined) delete process.env[name]; else process.env[name] = original[name];
