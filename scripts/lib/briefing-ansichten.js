@@ -20,9 +20,10 @@ function loadClient(now) {
         briefing: renderHelmutStandView(),
         ...(mitBuero ? { buero: renderOfficeView() } : {}),
         lage: renderLageView() + lageVisibleVorgaenge(lageData()).map(vsheetContentHtml).join(""),
-        radar: renderRadarInner(r) + ["party", "constituency", "committees"].map(key => {
-          radarSegment = key; return renderRadarEnvironment(r?.anzeige || r || {});
-        }).join("")
+        radar: mitDipSeitenhinweis(() => renderRadarInner(r) + RADAR_SEGMENTS
+          .filter(s => radarOpenableItems((r?.anzeige || r)?.environment?.[s.key]).length).map(s => {
+            radarSegment = s.key; return renderRadarEnvironment(r.anzeige || r);
+          }).join(""))
       };
       return { html, fachinhalt: {
         briefing: Boolean(b.currentHelmutState?.primaryItem && !b.currentHelmutState.errorState
