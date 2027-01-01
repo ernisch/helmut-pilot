@@ -40,9 +40,10 @@ node scripts/helmut-lokal.js lauf live-plan    # rund 20 Sekunden
 Diese Variante ist dem Betrieb am nächsten. Sie läuft auch in der Pflicht-CI („Produktionsnaher Morgen“).
 
 - **Plan:** Alle Katalogwege liegen eingeschaltet in der Datenbank. Danach laufen die echten Datenmigrationen ab der
-  Quellensperre (`20261230210000`). Übrig bleiben die 20 Wege, die Production hat, dazu die Personensuche und sechs Suchen
+  Quellensperre (`20261230210000`). Übrig bleiben die 23 Katalogwege, die Production hat, dazu die Personensuche je Mandat und sechs Suchen
   des Mandats. Es gibt keine zweite Quellenliste. Nicht angewendete Migrationen stehen in `NICHT_ANGEWENDET`
-  (`scripts/fixtures/live-plan.js`). **Nach jeder Freigabe dort streichen und `WEGE_IN_PRODUCTION` anpassen.** Eine neue
+  (`scripts/fixtures/live-plan.js`), derzeit keine. Vor einer Freigabe den Namen dort lokal streichen und
+  `live-woche` laufen lassen, dann ist die Wirkung vorher geprüft. **Nach jeder Freigabe dort streichen und `WEGE_IN_PRODUCTION` anpassen.** Eine neue
   Datenmigration ab der Sperre, die einen Weg ändert, macht den Lauf rot, bis das entschieden ist.
   **Jede neue Datenmigration ab der Sperre verlangt deshalb im selben PR die Pflege von `scripts/fixtures/live-plan.js`.**
 - **Rechteliste:** unverändert aktiv. Die älteren Varianten öffnen gesperrte Anbieter künstlich, diese nicht.
@@ -57,15 +58,15 @@ Diese Variante ist dem Betrieb am nächsten. Sie läuft auch in der Pflicht-CI (
 ### Sieben Betriebstage (`live-woche`, 01.01.2027)
 
 ```bash
-node scripts/helmut-lokal.js lauf live-woche                    # rund anderthalb Minuten, auch in der Pflicht-CI
-node scripts/helmut-lokal.js lauf live-woche --neue-quellen     # mit den vorbereiteten, noch nicht angewendeten Quellenmigrationen
+node scripts/helmut-lokal.js lauf live-woche                    # rund zwei Minuten, auch im Lauf „Produktionsnaher Morgen“
 node scripts/helmut-lokal.js lauf live-woche --menge            # vorher 50.000 erfundene Dokumente, 14.000 Vorgänge, 48.000 Aufträge
 node scripts/helmut-lokal.js lauf live-woche --schalter <Ordner>  # Schalterwerte vom Server statt der eingetragenen
 node scripts/helmut-lokal.js lauf live-woche --echt             # aufgezeichnete echte Antworten
 node scripts/helmut-lokal.js schalter worker <Datei>            # Schalter des Servers mit dem lokalen Lauf vergleichen
 ```
 
-- **Woche:** Mittwoch, 27.01., bis Dienstag, 02.02.2027, im selben Bestand, mit zwei erfundenen Mandaten. Die Uhrzeiten
+- **Woche:** Mittwoch, 27.01., bis Dienstag, 02.02.2027, im selben Bestand, mit drei erfundenen Mandaten (Niedersachsen, Berlin, Brandenburg). Die beiden
+  letzten lösen die Regionalpakete und damit die Statistikquelle aus. Die Uhrzeiten
   liest der Lauf aus den Timern in `infra/hetzner`. Plan und Rechteliste kommen aus `live-plan`.
 - **Störungen:** Donnerstag fällt Destatis aus (503), und der Worker wird mitten im DIP-Abruf beendet. Freitag antworten
   zwei Quellen einmal mit 429 und 500, und eine Modellantwort ist unlesbar. Montag wird jeder Lauf doppelt zugestellt.
@@ -83,7 +84,8 @@ und der Lauf ist rot. Dieser Befehl holt sie dann einmal, mit der Kennung von He
 node scripts/helmut-lokal.js aufzeichnen    # Adressen, die dem letzten Lauf mit --echt fehlten
 ```
 
-Beides im Wechsel wiederholen, bis nichts mehr fehlt (am 01.01. sechs Runden, 116 Adressen einschließlich robots.txt). Die Antworten liegen nur unter
+Beides im Wechsel wiederholen, bis nichts mehr fehlt (am 01.01. sechs Runden, 116 Adressen einschließlich robots.txt). Ältere Beiträge erscheinen
+dabei nicht in der Lage: Tagesnachrichten wertet Helmut nur 72 Stunden lang aus. Die Antworten liegen nur unter
 `.helmut-lokal/aufzeichnung/` neben dem Hauptrepo und gehören nie ins Repo. Für GDELT steht eine aufgezeichnete Stunde für
 alle Stunden. DIP braucht einen Schlüssel und bleibt simuliert.
 

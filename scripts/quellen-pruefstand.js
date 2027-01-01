@@ -814,6 +814,10 @@ async function main(schreibeZwischenstand) {
     assert.equal((await app.cron(ausgaben[0].path, false)).status, 403);
 
     if (livePlan) {
+      // Verlangt ein Anbieter Abstand zwischen zwei Abrufen, vergeht im Lauf die Prüfuhr statt echter Zeit.
+      const crawler = require("../lib/helmut/crawler"), { crawlAllSources } = crawler;
+      const sleep = require("./lokal-umgebung/virtueller-leerlauf").virtuellerLeerlauf(uhr, { leerlaufAnzahl: 0, virtuellerLeerlaufMs: 0 });
+      crawler.crawlAllSources = (quellen, optionen = {}) => crawlAllSources(quellen, { ...optionen, sleep });
       await require(`./${process.argv[2]}-abnahme`)({ db, app, uhr, transport, quellenlauf, ausgaben, profil, note, pruefungen, schreibeZwischenstand,
         tage, workerTermine, tagesbeginn, tagesende, leseKundenausgabe, leseKundenstart, abnahmeAbgeschlossen });
       return;

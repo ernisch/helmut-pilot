@@ -1,11 +1,10 @@
 "use strict";
 
 // Sieben Betriebstage mit dem Abrufplan aus Production. Bestand, Rechteliste und Antwortformate kommen aus live-plan.js,
-// hier stehen nur Kalender, Meldungen, Störungen und das zweite Mandat. Alle Meldungen und Personen sind erfunden.
+// hier stehen nur Kalender, Meldungen, Störungen und die weiteren Mandate. Alle Meldungen und Personen sind erfunden.
 
 const P = require("./live-plan");
 const aufzeichnung = process.env.HELMUT_LOKAL_AUFZEICHNUNG ? require("../lokal-umgebung/aufzeichnung") : null;
-const neueQuellen = process.env.HELMUT_LOKAL_NEUE_QUELLEN === "on";
 
 const tageAb = (erster, n = 7) => Object.freeze(Array.from({ length: n }, (_, i) => new Date(Date.parse(erster) + i * 86400000).toISOString().slice(0, 10)));
 // Mittwoch bis Dienstag: Sitzungstage, Wochenende und Monatswechsel. Mit echten Antworten beginnt die Woche am Tag nach der Aufzeichnung.
@@ -14,7 +13,10 @@ const [MI, DO, FR, SA, SO, MO, DI] = tage;
 const mandate = Object.freeze([P.mandat, Object.freeze({
   id: "synthetik-live-woche-b", fullName: "Nora Musterprobe", name: "Nora Musterprobe", party: "CDU", faction: "CDU/CSU",
   parliamentType: "Bundestag", state: "Berlin", constituency: "Berlin-Mitte", committees: ["Gesundheit"],
-  deputyCommittees: ["Arbeit und Soziales"], focusTopics: ["Gesundheit", "Pflege"], profileActive: true })]);
+  deputyCommittees: ["Arbeit und Soziales"], focusTopics: ["Gesundheit", "Pflege"], profileActive: true }), Object.freeze({
+  id: "synthetik-live-woche-c", fullName: "Ida Probewald", name: "Ida Probewald", party: "BÜNDNIS 90/DIE GRÜNEN", faction: "BÜNDNIS 90/DIE GRÜNEN",
+  parliamentType: "Bundestag", state: "Brandenburg", constituency: "Potsdam – Potsdam-Mittelmark II – Teltow-Fläming II", committees: ["Arbeit und Soziales"],
+  deputyCommittees: ["Gesundheit"], focusTopics: ["Arbeit", "Pflege"], profileActive: true })]);
 
 // ── Meldungen der Woche ────────────────────────────────────────────────────
 const BREG = "https://www.bundesregierung.de";
@@ -54,8 +56,8 @@ const bmg = Object.freeze([[MI, "pflegeberatung-dialog-pm-26-01-2027", "Minister
 
 // Überschriften der Medien je Veröffentlichungstag. Sonntag bleibt leer. Der gesperrte Anbieter darf nirgends ankommen.
 const PERSON = Object.freeze(mandate.map((m, i) => Object.freeze({ mandat: m.id,
-  url: ["https://www.zeit.de/politik/2027-01/mara-beispiel-tarifbindung", "https://www.zeit.de/politik/2027-01/nora-musterprobe-pflege"][i],
-  titel: [`${m.fullName} fordert mehr Tarifbindung`, `${m.fullName} besucht Pflegeheim in Berlin`][i] })));
+  url: ["https://www.zeit.de/politik/2027-01/mara-beispiel-tarifbindung", "https://www.zeit.de/politik/2027-01/nora-musterprobe-pflege", "https://www.zeit.de/politik/2027-01/ida-probewald-arbeit"][i],
+  titel: [`${m.fullName} fordert mehr Tarifbindung`, `${m.fullName} besucht Pflegeheim in Berlin`, `${m.fullName} spricht über gute Arbeit`][i] })));
 const gesperrt = P.PRESSE.at(-1);
 const presse = Object.freeze({
   [P.vortag(MI)]: [...PERSON.map(p => [p.url, p.titel]), ...P.PRESSE.slice(1, -1)],
@@ -94,8 +96,7 @@ function spielplan() {
   }
 
   function quelle(url, tag) {
-    const href = url.href, neu = neueQuellen && require("./live-woche-neue-quellen").antwort(url, MI);
-    if (neu) return neu;
+    const href = url.href;
     if (url.origin === "https://search.dip.bundestag.de") return dipAntwort(url, tag);
     if (url.origin === "https://dserver.bundestag.de") {
       const d = dip.find(x => F.dipProbe(x.tag, true).original === href);
@@ -130,8 +131,8 @@ let stand = null; // Was der Aufzeichnung im laufenden Lauf gefehlt hat.
 const plan = uhr => { if (!aufzeichnung) return spielplan(); const p = aufzeichnung.spielplan(uhr, tage, spielplan()); stand ||= p.aufzeichnung; return p; };
 
 module.exports = { TITEL: aufzeichnung ? "sieben Betriebstage mit aufgezeichneten echten Antworten" : "sieben Betriebstage mit dem heutigen Abrufplan",
-  tage, mandate, mandat: mandate[0], UMGEBUNG: P.UMGEBUNG, STOERUNGEN, mitteilungen, nurImRss, dip, destatis, bmg, presse, PERSON, neueQuellen, echt: Boolean(aufzeichnung),
+  tage, mandate, mandat: mandate[0], UMGEBUNG: P.UMGEBUNG, STOERUNGEN, mitteilungen, nurImRss, dip, destatis, bmg, presse, PERSON, echt: Boolean(aufzeichnung),
   // Die neuen Migrationen schalten drei Wege ein: DIW, EU-Kommission und Amt für Statistik. Das Bundesgesetzblatt bleibt aus.
-  WEGE: P.WEGE_IN_PRODUCTION + (neueQuellen ? 3 : 0),
-  migrationen: () => P.migrationen({ neueQuellen }), katalogVorDerSperre: () => P.katalogVorDerSperre(mandate),
+  WEGE: P.WEGE_IN_PRODUCTION,
+  migrationen: P.migrationen, katalogVorDerSperre: () => P.katalogVorDerSperre(mandate),
   aufzeichnungsstand: () => stand, antworten: uhr => P.antworten(uhr, plan(uhr)) };

@@ -1,7 +1,7 @@
 "use strict";
 
-// Erfundene Antworten der drei vorbereiteten Quellen im Aufbau der echten Seiten (geprüft in quellen-diw-wochenbericht-test.js und quellen-amtlich-test.js).
-// Das Bundesgesetzblatt kommt ausgeschaltet dazu. Ruft Helmut es trotzdem ab, fehlt hier die Antwort und der Lauf wird rot.
+// Erfundene Antworten der drei freien Quellen vom 01.01.2027 (DIW Wochenbericht, EU-Vertretung, Amt für Statistik Berlin-Brandenburg) im Aufbau der echten Seiten (geprüft in quellen-diw-wochenbericht-test.js und quellen-amtlich-test.js).
+// Das Bundesgesetzblatt ist in Production ausgeschaltet. Ruft Helmut es trotzdem ab, fehlt hier die Antwort und der Lauf wird rot.
 
 const P = require("./live-plan"), { HOST: EU_HOST } = require("../../lib/helmut/quellen-amtlich").EU, DIW = "https://www.diw.de", STAT = "https://www.statistik-berlin-brandenburg.de";
 
@@ -13,7 +13,7 @@ function meldungen(ersterTag) {
     { quelle: "amt-eu-vertretung-rss", feed: `https://${EU_HOST}/node/2/rss_de`, pfad: `/nachrichten-und-veranstaltungen/pressemitteilungen/beispielregeln-arbeitsschutz-${gestern}_de`, basis: `https://${EU_HOST}`,
       titel: "Beispielregeln zum Arbeitsschutz vorgestellt", satz: "Die erfundene Beispielverordnung soll nach diesem Testtext Beschäftigte auf Baustellen besser schützen.", gestern },
     { quelle: "amt-statistik-bbb-presse", feed: `${STAT}/presse/`, pfad: `/presse/${jahr}/021-beispiel-beschaeftigte-region`, basis: STAT,
-      titel: "Mehr Beschäftigte in der Region", satz: "In den erfundenen Beispielbetrieben der Region arbeiteten nach diesem Testtext 1,3 Tausend Menschen.", gestern }
+      titel: "Mehr Beschäftigte in Beispielbetrieben", satz: "In den erfundenen Beispielbetrieben in Berlin und Brandenburg arbeiteten nach diesem Testtext 1,3 Tausend Menschen.", gestern }
   ].map(m => Object.freeze({ ...m, url: m.basis + m.pfad }));
 }
 

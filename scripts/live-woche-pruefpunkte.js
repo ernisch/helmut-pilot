@@ -10,7 +10,7 @@ const TAGESSTAND = require("../lib/helmut/bundestag-abstimmungslisten").SOURCE_I
 const LIZENZ = "Datenlizenz Deutschland – Namensnennung – Version 2.0";
 const BREG_BEREICH = /^Mitteilungen der Bundesregierung \(/;
 const S = W.STOERUNGEN, [MI, DO, FR, SA, SO, MO, DI] = W.tage;
-const ids = W.mandate.map(m => m.id), [A, B] = ids;
+const ids = W.mandate.map(m => m.id);
 const AUSFALLWEG = "rp-" + S.ausfall.id, [VERSTEHEN, LAGE] = S.modell;
 const DAUERLUECKE = ["briefing-paket-unvollstaendig", "pflichtinformationen-unvollstaendig", "pflichtquellen-unvollstaendig", "radar-quellenversorgung-unvollstaendig"];
 
@@ -23,6 +23,8 @@ const proMandat = (b, pruefe) => proTag(tag => { for (const id of ids) pruefe(b.
 const anzahl = (b, tag, art) => b.modellarbeit.filter(m => m.tag === tag && (!art || m.art === art)).length;
 // Der Kunde, dessen Lage die unbrauchbare Modellantwort traf. Ein zweiter wäre ein neuer Fehler.
 const ohneLage = (b, tag) => ids.filter(id => !b.tage[tag].gelesen[id].stand.lageBriefing?.paragraphs?.length);
+const STATISTIK = "amt-statistik-bbb-presse", REGION = ["Berlin", "Brandenburg"];
+const sieht = (b, m, id) => W.tage.some(tag => sicht(b.tage[tag].gelesen[id]).includes(m.satz));
 const meldungen = (b, tag, name) => b.tage[tag].health.filter(h => h.befunde.includes(name)).map(h => h.zeit);
 
 // Eine Lücke ist erwartet, wenn der Code für den Bereich keinen Weg kennt oder alle Wege des Bereichs an dem Tag gestört sind.
@@ -117,20 +119,15 @@ const SIMULIERT = [
     }
     return m.tag;
   }).join(" · ")],
-  // Ohne den Schalter --neue-quellen prüft derselbe Punkt, dass die vorbereiteten Quellen wirklich aus sind.
-  ["Vorbereitete Quellen wirken nur mit Schalter", b => {
-    const alle = require("./fixtures/live-woche-neue-quellen").meldungen(MI), fremd = ["amt-bgbl-1-rss", ...(W.neueQuellen ? [] : alle.map(m => m.quelle))];
-    assert.deepEqual(b.wege.filter(w => fremd.includes(w.quelle)), [], "Ausgeschaltete Quelle im Abrufplan");
+  ["Freie Quellen vom 01.01. kommen an, das Bundesgesetzblatt bleibt aus", b => {
+    assert(!b.wege.some(w => w.quelle === "amt-bgbl-1-rss"), "Ausgeschaltete Quelle im Abrufplan");
     assert.deepEqual(b.abrufe.filter(a => /recht\.bund\.de/.test(a.url)), [], "Bundesgesetzblatt abgerufen");
-    if (!W.neueQuellen) {
-      assert.deepEqual(b.dokumente.filter(d => fremd.includes(d.quelle)), []);
-      return "ausgeschaltet, kein Abruf";
-    }
-    return alle.map(m => {
+    return require("./fixtures/freie-quellen").meldungen(MI).map(m => {
       const [d, ...mehr] = zeile(b, m.url);
       assert(d && !mehr.length && d.quelle === m.quelle && d.text?.includes(m.satz), `${m.quelle}: Meldung mit Auszug nicht genau einmal gespeichert`);
-      const sichtbar = proTag(tag => ids.some(id => sicht(b.tage[tag].gelesen[id]).includes(m.satz)) ? tag : "");
-      return `${m.quelle}: gelesen, ${sichtbar ? "für Kunden sichtbar" : "nicht sichtbar"}`;
+      // Das Amt für Statistik gehört zu den Regionalpaketen Berlin und Brandenburg. Beide Länder müssen es sehen.
+      if (m.quelle === STATISTIK) for (const x of W.mandate.filter(x => REGION.includes(x.state))) assert(sieht(b, m, x.id), `${m.quelle}: für ${x.state} nicht sichtbar`);
+      return `${m.quelle}: gespeichert, sichtbar für ${W.mandate.filter(x => sieht(b, m, x.id)).map(x => x.state).join(" und ") || "kein Mandat"}`;
     }).join("; ");
   }],
   ["Lage und Briefing sind jeden Tag vorhanden und von heute", b => {
@@ -222,16 +219,15 @@ const SIMULIERT = [
     return "0";
   })],
   ["Mandate bleiben getrennt", b => {
-    const namen = W.mandate.map(m => m.fullName);
     ids.forEach((id, i) => {
-      const fremd = ids[1 - i];
+      const andere = W.mandate.filter(m => m.id !== id).flatMap(m => [m.id, m.fullName]);
       proTag(tag => {
         const t = b.tage[tag].gelesen[id], alles = JSON.stringify(t.stand) + JSON.stringify(t.start) + sicht(t);
-        assert(!alles.includes(namen[1 - i]) && !alles.includes(fremd), `${tag} ${id}: Spur des anderen Mandats in der Ausgabe`);
+        assert(!andere.some(x => alles.includes(x)), `${tag} ${id}: Spur des anderen Mandats in der Ausgabe`);
       });
       const auftraege = b.mandatsauftraege.filter(j => j.mandat === id);
       assert(auftraege.length, `${id}: keine eigenen Aufträge`);
-      assert(!auftraege.some(j => j.inhalt.includes(fremd) || j.inhalt.includes(namen[1 - i])), `${id}: fremde Kennung in eigenem Auftrag`);
+      assert(!auftraege.some(j => andere.some(x => j.inhalt.includes(x))), `${id}: fremde Kennung in eigenem Auftrag`);
       const ausgaben = b.briefings.filter(x => x.mandat === id);
       assert(ausgaben.length && ausgaben.every(x => x.id.includes(id)), `${id}: Ausgabe falsch zugeordnet`);
       const person = (b.tage[MI].gelesen[id].stand.currentRadarState.presseHinweise || []).filter(h => h.bereich === "person");
@@ -297,6 +293,13 @@ const BEFUNDE = [
     if (!tage.length) return "behoben";
     assert(b.ruhe["automatik-wartet"] > 0, "Die Meldung hat eine andere Ursache als wartende Tagesaufträge");
     return `offen: an ${tage.length} von ${W.tage.length} Tagen`;
+  }],
+  ["Befund: Landesmeldung erscheint auch in der Lage anderer Länder", b => {
+    const m = require("./fixtures/freie-quellen").meldungen(MI).find(x => x.quelle === STATISTIK), fremd = W.mandate.filter(x => !REGION.includes(x.state) && sieht(b, m, x.id));
+    if (!fremd.length) return "behoben";
+    for (const { id } of fremd) for (const tag of W.tage) for (const ansicht of ["briefing", "radar"])
+      assert(!(b.tage[tag].gelesen[id].html[ansicht] || "").includes(m.satz), `${tag} ${id}: Landesmeldung auch im ${ansicht}`);
+    return `offen: ${fremd.map(x => x.state).join(", ")} sieht eine Meldung nur über ${REGION.join(" und ")} (Aufnahme allein nach Fachgebiet)`;
   }],
   ["Befund: Mitteilungen der Bundesregierung gelten als Lücke", b => {
     const tage = W.tage.filter(tag => ids.some(id => luecken(b, tag, id).ist.some(name => BREG_BEREICH.test(name))));

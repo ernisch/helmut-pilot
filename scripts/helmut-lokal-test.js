@@ -204,7 +204,8 @@ t("live-woche hat sieben Tage, feste Prüfpunkte und läuft in der Pflicht-CI", 
   W.tage.slice(1).forEach((tag, i) => assert.equal(Date.parse(tag) - Date.parse(W.tage[i]), 86400000, "Die Tage folgen aufeinander"));
   assert(new Set(W.tage.map(tag => tag.slice(0, 7))).size === 2, "Monatswechsel fehlt");
   assert(W.tage.some(tag => new Date(tag).getUTCDay() === 6) && W.tage.some(tag => new Date(tag).getUTCDay() === 0), "Wochenende fehlt");
-  assert.equal(new Set(W.mandate.map(m => m.id)).size, 2);
+  assert.equal(new Set(W.mandate.map(m => m.id)).size, 3);
+  assert(["Berlin", "Brandenburg"].every(land => W.mandate.some(m => m.state === land)), "Beide Regionalpakete brauchen ein Mandat");
   assert(NAMEN.length >= 26 && new Set(NAMEN).size === NAMEN.length);
   const ablauf = fs.readFileSync(path.join(__dirname, "../.github/workflows/manuelle-quellenpruefung.yml"), "utf8");
   assert.match(ablauf, /quellen-entwicklungspruefung\.js produktionsnah ohne live-woche/);

@@ -53,7 +53,7 @@ const punkte = simuliert => [
     const stand = quellenstand(b).filter(q => !ids.some(id => q.quelle.startsWith(id))), termin = q => b.termine.find(t => t.quelle === q.quelle);
     const leer = stand.filter(q => q.quelle.startsWith("bt-termine-") ? !(termin(q)?.termine > 0) : !q.meldungen || (text.includes(q.quelle) && !q.mitText));
     assert.deepEqual(leer.map(q => q.quelle), [], "Antwort ohne lesbaren Inhalt");
-    assert(text.every(quelle => stand.some(q => q.quelle === quelle) || !W.neueQuellen), "Textquelle fehlt im Plan");
+    assert(text.every(quelle => stand.some(q => q.quelle === quelle)), "Textquelle fehlt im Plan");
     return `${stand.length} Quellen; Termine: ` + b.termine.map(t => `${t.quelle} ${t.termine} in ${t.dokumente} Dateien bis ${t.spaetester}`).join(", ");
   }],
   ["Bundesgesetzblatt ist lesbar und bleibt ausgeschaltet", b => {

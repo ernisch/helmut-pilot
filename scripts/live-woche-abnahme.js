@@ -1,6 +1,6 @@
 "use strict";
 
-// Ablauf und Abnahme der Variante `live-woche`: sieben Betriebstage im selben Bestand, zwei Mandate, Zeitplan vom Server.
+// Ablauf und Abnahme der Variante `live-woche`: sieben Betriebstage im selben Bestand, drei Mandate, Zeitplan vom Server.
 // Die Prüfpunkte stehen fest in live-woche-pruefpunkte.js. Jeder läuft immer. Fehlt einer, ist der Lauf rot.
 
 const assert = require("node:assert/strict");
@@ -20,9 +20,6 @@ async function beobachte(umgebung) {
   const { db, app, uhr, transport, ausgaben, tage, workerTermine, tagesbeginn, tagesende, leseKundenausgabe, leseKundenstart } = umgebung;
   const worker = require("../worker"), tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb"), ansichten = require("./lib/briefing-ansichten");
   const monitor = require("../lib/helmut/betriebsmonitor"), abgleich = require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich");
-  // Verlangt ein Anbieter Abstand zwischen zwei Abrufen, vergeht im Lauf die Prüfuhr statt echter Zeit.
-  const timers = require("node:timers/promises"), echtesWarten = timers.setTimeout;
-  timers.setTimeout = (ms, ...rest) => { if (ms < 2000) return echtesWarten(ms, ...rest); uhr.setze(uhr.now() + ms); return echtesWarten(0, ...rest); };
   const json = sql => JSON.parse(db.psql(`select coalesce(json_agg(t),'[]') from (${sql}) t`));
   const marke = text => db.psql("select string_agg(tablename, ',' order by tablename) from pg_tables where schemaname = 'public'").split(",")
     .filter(tabelle => db.psql(`select exists(select 1 from public."${tabelle}" x where x::text like '%${text}%')`) === "t");
@@ -128,7 +125,7 @@ async function beobachte(umgebung) {
     ergebnis[tag] = { gelesen, abrufauftraege, offen, health, abgleich: { zustand: stoerungen.zustand, fehler: stoerungen.faelligkeiten.filter(f => f.abruf === "fehlgeschlagen").map(f => ({ weg: f.wegId, blocker: f.blocker })),
       luecken: stoerungen.luecken } };
     tage.push({ tag, abrufe: abrufauftraege.length, offen: offen.length, modellaufrufe: transport.modellarbeit.filter(m => m.tag === tag).length,
-      ...Object.fromEntries(mandate.map((m, i) => ["mandat" + "AB"[i], { paket: gelesen[m.id].stand.paketStatus?.zustand ?? null, lageAbsaetze: gelesen[m.id].stand.lageBriefing?.paragraphs?.length || 0 }])) });
+      ...Object.fromEntries(mandate.map((m, i) => ["mandat" + "ABC"[i], { paket: gelesen[m.id].stand.paketStatus?.zustand ?? null, lageAbsaetze: gelesen[m.id].stand.lageBriefing?.paragraphs?.length || 0 }])) });
     umgebung.schreibeZwischenstand();
   }
   const aufnahme = W.aufzeichnungsstand();

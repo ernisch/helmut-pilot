@@ -30,7 +30,7 @@ const SPERRE = path.join(__dirname, "lokal-umgebung/netzsperre.sb");
 const VARIANTEN = Object.freeze({
   "zwei-tage": "Kapazitaetsprobe: zwei Arbeitstage, 754 Altauftraege, Poolengpass (laengster Lauf)",
   "live-plan": "Der heutige Abrufplan aus Production: zwei Morgen, echte Rechteliste, echte Datenmigrationen",
-  "live-woche": "Der heutige Abrufplan über sieben Betriebstage mit zwei Mandaten und eingebauten Störungen",
+  "live-woche": "Der heutige Abrufplan über sieben Betriebstage mit drei Mandaten und eingebauten Störungen",
   "sauberer-morgen": "Ein sauberer Morgen: Quellenfenster, PDF/DIP/ICS, Queue, Lage, Radar, Morgenbriefing",
   "pilot-morgen": "Regulärer Pilotmorgen mit allen amtlichen Pflichtwegen und simulierten Antworten",
   "pilot-betriebstag": "Betriebsnachlauf am 11.12. bis zum belegten Stichtag mit synthetischen Testdaten",
@@ -281,7 +281,7 @@ function pruefstandEnv(z, laufDir, ki = {}, checkout = w.ROOT) {
       port: ki.azure.port, token: ki.azure.token, model: ki.azure.model, budgetMicroUsd: ki.azure.budgetMicroUsd
     }) } : {}),
     ...(ki.schalter ? { HELMUT_LOKAL_SCHALTER: ki.schalter } : {}), ...(ki.menge ? { HELMUT_LOKAL_MENGE: "on" } : {}),
-    ...(ki.neueQuellen ? { HELMUT_LOKAL_NEUE_QUELLEN: "on" } : {}), ...(ki.aufzeichnung ? { HELMUT_LOKAL_AUFZEICHNUNG: ki.aufzeichnung } : {}),
+    ...(ki.aufzeichnung ? { HELMUT_LOKAL_AUFZEICHNUNG: ki.aufzeichnung } : {}),
     ...(ki.stoerung ? { HELMUT_LOKAL_STOERUNG: ki.stoerung } : {})
   };
 }
@@ -299,9 +299,9 @@ async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
     throw Error("Azure erfordert einen sauberen Commit, sauberer-morgen --nur-commit und eine private Freigabedatei");
   const kiModi = require("./lokal-umgebung/ki-modi");
   const ki = { fehler: opt.kiFehler, tageslimit: opt.kiTageslimit, erwartung: opt.kiErwartung,
-    stoerung: opt.stoerung, speicherMb: opt.speicherMb, neueQuellen: opt.neueQuellen, menge: opt.menge,
+    stoerung: opt.stoerung, speicherMb: opt.speicherMb, menge: opt.menge,
     aufzeichnung: opt.echt && require("./lokal-umgebung/aufzeichnung").ORDNER };
-  if ((opt.neueQuellen || opt.echt || opt.schalter || opt.menge) && variante !== "live-woche") throw new Error("--neue-quellen, --echt, --schalter und --menge gehören zur Variante live-woche");
+  if ((opt.echt || opt.schalter || opt.menge) && variante !== "live-woche") throw new Error("--echt, --schalter und --menge gehören zur Variante live-woche");
   if (opt.schalter) {
     const S = require("./lokal-umgebung/schalter");
     ki.schalter = JSON.stringify(Object.fromEntries(Object.keys(S.ROLLEN).map(rolle => [rolle, S.uebernehme(rolle, S.lies(path.join(opt.schalter, `schalter-${rolle}.txt`)))])));
@@ -472,8 +472,7 @@ const HILFE = `HELMUT lokale produktionsnahe Testumgebung (macOS)
                                                 --speicher <MB>   V8-Heap-Grenze (Speicherdruck; Cloud-Limits nur angenaehert)
                                                 Infrastruktur: --stoerung db-ausfall@03:00+4,neustart@03:15
                                                     (Supabase-API-Ausfall fuer 4 Slots; Server-/Worker-Neustart)
-                                                Nur live-woche: --neue-quellen   vorbereitete, noch nicht angewendete Quellenmigrationen dazu
-                                                    --echt             einmal aufgezeichnete echte Antworten (siehe aufzeichnen)
+                                                Nur live-woche: --echt             einmal aufgezeichnete echte Antworten (siehe aufzeichnen)
                                                     --menge            vorher großen erfundenen Altbestand anlegen
                                                     --schalter <Ordner> Schalterwerte vom Server statt der Vorgaben
   node scripts/helmut-lokal.js aufzeichnen [Lauf-Ordner]       Adressen, die dem letzten Lauf mit --echt fehlten, einmal abrufen (braucht Netz)
@@ -519,7 +518,6 @@ async function main(argv) {
         const a = rest[i];
         if (a === "--ref") { o.ref = rest[++i]; o.arbeitsstand = false; }
         else if (a === "--nur-commit") o.arbeitsstand = false;
-        else if (a === "--neue-quellen") o.neueQuellen = true;
         else if (a === "--echt") o.echt = true;
         else if (a === "--menge") o.menge = true;
         else if (a === "--schalter") { o.schalter = rest[++i]; if (!o.schalter) throw Error("--schalter erwartet den Ordner mit schalter-worker.txt und schalter-app.txt"); }

@@ -11,12 +11,12 @@ const zlib = require("node:zlib");
 
 const ORDNER = path.join(__dirname, "../../supabase/migrations");
 const SPERRE = "20261230210000_quellenrechte_sperre.sql";
-// In Production nicht angewendet (docs/CURRENT_STATE.md). Nach einer Freigabe hier streichen und WEGE_IN_PRODUCTION anpassen.
-const NICHT_ANGEWENDET = Object.freeze(["20261231190000_diw_wochenbericht_quelle.sql",
-  "20261231200000_amtliche_quellen.sql", "20270101130000_regionalpakete_be_bb.sql"]);
+// In Production nicht angewendet (docs/CURRENT_STATE.md). Derzeit keine. Eine neue Datenmigration kommt hier hinein.
+// Vor der Freigabe den Namen lokal streichen, WEGE_IN_PRODUCTION anpassen und `live-woche` laufen lassen. So ist ihre Wirkung vorher geprüft.
+const NICHT_ANGEWENDET = Object.freeze([]);
 // Aktive Katalogwege ohne die Personensuche je Mandat. Eine neue Datenmigration verändert die Zahl und macht den Lauf rot,
 // bis jemand entschieden hat, ob sie in Production schon gilt.
-const WEGE_IN_PRODUCTION = 20;
+const WEGE_IN_PRODUCTION = 23;
 const tage = Object.freeze(["2027-01-12", "2027-01-13"]);
 const STOERUNG = Object.freeze({ tag: tage[1], id: "fach-destatis-aktuell-rss" });
 
@@ -37,12 +37,11 @@ const mandat = Object.freeze({
   focusTopics: ["Arbeit", "Wirtschaft", "Digitales"], profileActive: true
 });
 
-// `neueQuellen` nimmt die noch nicht angewendeten Migrationen dazu. So lässt sich eine Freigabe vorher lokal prüfen.
-function migrationen({ neueQuellen = false } = {}) {
+function migrationen() {
   const ab = fs.readdirSync(ORDNER).filter(name => /^\d{14}_[a-z0-9_]+\.sql$/.test(name) && name >= SPERRE).sort();
   assert.equal(ab[0], SPERRE, "Migration der Quellensperre fehlt");
   for (const name of NICHT_ANGEWENDET) assert(ab.includes(name), `Nicht angewendete Migration fehlt: ${name}`);
-  return { zurueckgehalten: ab, angewendet: ab.filter(name => neueQuellen || !NICHT_ANGEWENDET.includes(name)) };
+  return { zurueckgehalten: ab, angewendet: ab.filter(name => !NICHT_ANGEWENDET.includes(name)) };
 }
 
 // Wege und Pakete, die erst eine spätere Migration anlegt, standen vor der Sperre nicht in der Datenbank.
@@ -213,7 +212,7 @@ function antworten(uhr, plan = {}) {
   }
 
   function quelle(url, tag) {
-    const href = url.href, jetzt = uhr.now(), eigene = plan.quelle?.(url, tag);
+    const href = url.href, jetzt = uhr.now(), eigene = plan.quelle?.(url, tag) || require("./freie-quellen").antwort(url, erster);
     if (eigene) return eigene;
     if (href === `${BREG}/service/rss/breg-de/1151242/feed.xml`) return feed([...bisher(tag).map(m => ({ ...m, text: `${SPERRTEXT} ${m.satz}` })),
       { ...nurImRss, zeit: rfc(vortag(erster), "08:00"), text: SPERRTEXT }].reverse());
@@ -342,7 +341,7 @@ function modellAntwort(schema, eingabe) {
   const quellen = zeilen.filter(z => z.startsWith("{")).map(alsJson).filter(q => q?.quelle_id && q.titel), [q] = quellen;
   if (!q) return { art: "unbekannt", antwort: basis };
   return { art: "verstehen", url: q.url, antwort: { ...leer(basis), headline: q.titel, display_title: q.titel, confidence_score: 80, source_document_count: quellen.length, status: "neu",
-    zeitdruck: "keiner", decision_level: "bund", event_type: "sonstiges", was_ist_passiert: sachverhalt(q), warum_wichtig: "Der Beitrag betrifft die Arbeit im Ausschuss.",
+    zeitdruck: "keiner", decision_level: new URL(q.url).hostname.endsWith("statistik-berlin-brandenburg.de") ? "land" : "bund", event_type: "sonstiges", was_ist_passiert: sachverhalt(q), warum_wichtig: "Der Beitrag betrifft die Arbeit im Ausschuss.",
     wer_ist_betroffen: "Die in der Quelle genannten Stellen.", handlungsempfehlung: "Die weitere Beratung beobachten." } };
 }
 
