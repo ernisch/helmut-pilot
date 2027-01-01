@@ -163,6 +163,18 @@ const PFLICHT_TABELLEN = [
   check("V3-Teilfehler wird ehrlich gemeldet (ok=false + Fehlerliste)",
     delFail.ok === false && delFail.fehler.length === 1 && delFail.fehler[0].tabelle === "briefings");
 
+  // Eine Zeile je Mandat: diese Tabellen haben keine Spalte id. PostgREST weist die Sortierung danach ab.
+  const ohneId = ["mandate_profiles", "profile_embeddings", "matching_weights"];
+  const strenges = async (endpoint) => {
+    const [table, query] = endpoint.replace("/rest/v1/", "").split("?");
+    const spalte = new URLSearchParams(query).get("order").split(".")[0];
+    if (spalte !== (ohneId.includes(table) ? "user_id" : "id")) throw new Error(`column ${table}.${spalte} does not exist`);
+    return [];
+  };
+  const expStreng = await storage.exportProfileDataV3("mdb-x", { ready: true, request: strenges });
+  check("V3-Export sortiert jede Tabelle nach ihrem Primaerschluessel und ist vollstaendig",
+    expStreng.vollstaendig === true, JSON.stringify(expStreng.tabellen));
+
   // V3 nicht konfiguriert -> sauber uebersprungen, blockiert die Loeschung nicht.
   const delSkipped = await storage.deleteProfileDataV3("mdb-x", { ready: false });
   check("Ohne V3-Store: skipped=true, ok=true (Blob-only-Betrieb bleibt funktionsfaehig)",
@@ -208,6 +220,15 @@ const PFLICHT_TABELLEN = [
     && authExp.systemFehler.every((e) => !("count" in e) && !("lastAt" in e))
     && !JSON.stringify(authExp.systemFehler).includes("TEST-"));
 
+  // Kontoanlage, Zugangslink und abgewiesene Anmeldung nennen nur die Adresse, keine Kennung.
+  const verwaltung = await accounts.getUserByEmailRaw("admin@test.local");
+  await accounts.recordAudit({ action: "admin.user.create", userId: verwaltung.id, actorEmail: verwaltung.email, detail: "mdb-x@test.local" });
+  await accounts.recordAudit({ action: "admin.user.invite", userId: verwaltung.id, actorEmail: verwaltung.email, detail: "mdb-x@test.local · versand=ja" });
+  await accounts.recordAudit({ action: "auth.login.failed", actorEmail: "MDB-X@test.local" });
+  await accounts.recordAudit({ action: "admin.user.create", userId: verwaltung.id, actorEmail: verwaltung.email, detail: "andere@test.local" });
+  check("Auskunft nennt bei Protokollzeilen der Verwaltung keine dritte Person",
+    !JSON.stringify((await accounts.exportAuthDataForPolitician("mdb-x")).auditEreignisse).includes("admin@test.local"));
+
   const { result: authDel, inserted } = await deleteWithLateSystemError("mdb-x", mdbX.id);
   check("Auth-Loeschung meldet Umfang", authDel.ok === true && authDel.before.konten === 1 && authDel.before.sitzungen === 1);
   const errorsAfter = await accounts.listSystemErrors();
@@ -216,6 +237,9 @@ const PFLICHT_TABELLEN = [
     && !errorsAfter.some((e) => e.userId === mdbX.id || e.userId === "mdb-x")
     && errorsAfter.some((e) => e.userId === mdbY.id)
     && errorsAfter.some((e) => !e.userId && e.scope === "server" && e.errorType === "unknown"));
+  const protokollDanach = JSON.stringify(await accounts.listAuditEvents());
+  check("Auth-Loeschung: Adresse des Kontos steht auch im Protokoll nicht mehr, fremde Zeilen bleiben",
+    !/mdb-x@test\.local/i.test(protokollDanach) && protokollDanach.includes("andere@test.local"));
   const afterUsers = await accounts.listUsers();
   check("Konto des Mandats ist geloescht, fremde Konten bleiben",
     !afterUsers.some((u) => u.politicianId === "mdb-x")
@@ -227,10 +251,22 @@ const PFLICHT_TABELLEN = [
     usageXAfter.calls === 0 && usageAfter.calls === 1,
     JSON.stringify({ x: usageXAfter.calls, y: usageAfter.calls }));
 
+  // Rueckmeldungen tragen Name und Kommentar: Teil von Auskunft und Loeschung, Dritte nur redigiert.
+  await storage.saveFeedback({ politicianId: "mdb-y", userId: mdbY.id, userName: "MdB Y", type: "falsch", comment: "TEST-EIGEN" });
+  await storage.saveFeedback({ politicianId: "mdb-y", userId: "user-buero", userName: "TEST-DRITTE", type: "falsch", comment: "TEST-BUERO" });
+  await storage.saveFeedback({ politicianId: "mdb-z", userId: "user-z", userName: "MdB Z", type: "falsch", comment: "TEST-FREMD" });
+  const mitFeedback = JSON.stringify((await storage.exportProfileData("mdb-y")).feedback || []);
+  check("Auskunft enthaelt eigene Rueckmeldungen, Dritte redigiert, keine fremden",
+    mitFeedback.includes("TEST-EIGEN") && mitFeedback.includes("TEST-BUERO")
+    && !/TEST-DRITTE|user-buero|TEST-FREMD/.test(mitFeedback), mitFeedback);
+
   // ── 3) Orchestrierung: Gesamtloeschung meldet Teilfehler ehrlich ─────────────
   const delAll = await storage.deleteProfileData("mdb-y");
   check("Gesamtloeschung laeuft durch (Blob+V3(skipped)+Auth) und ist ok",
     delAll.ok === true && delAll.v3Tabellen && delAll.authDaten && delAll.authDaten.ok === true, JSON.stringify({ ok: delAll.ok }));
+  const feedbackDanach = JSON.stringify(await storage.listFeedback());
+  check("Gesamtloeschung entfernt die Rueckmeldungen des Mandats, fremde bleiben",
+    !/TEST-EIGEN|TEST-BUERO/.test(feedbackDanach) && feedbackDanach.includes("TEST-FREMD"), feedbackDanach);
   const exportAll = await storage.exportProfileData("mdb-y");
   check("Gesamtexport traegt v3Tabellen + authDaten + Vollstaendigkeits-Flag",
     exportAll.v3Tabellen !== undefined && exportAll.authDaten !== undefined && exportAll.vollstaendig !== undefined);

@@ -124,6 +124,9 @@ const antwort = (body, finalUrl = G.URL_XML) => async (url) => {
 
   await assert.rejects(C.crawlSource(G.QUELLE, { fetchUrl: antwort(feed, "https://example.invalid/export.xml") }), /govdata-antwort-nicht-gebunden/u);
   await assert.rejects(C.crawlSource(G.QUELLE, { fetchUrl: antwort(`<items>${original}`) }), /govdata-xml-ungueltig/u);
+  // Die Datei ist ein Archiv und nie leer. Ohne Eintrag gilt der Abruf als gescheitert, sonst wäre der Pflichtbereich grün ohne Inhalt.
+  for (const leer of ["<items></items>", '<?xml version="1.0" encoding="UTF-8"?>\n<items>\n</items>'])
+    await assert.rejects(C.crawlSource(G.QUELLE, { fetchUrl: antwort(leer) }), /govdata-datei-leer/u);
   await assert.rejects(C.crawlSource(G.QUELLE, { fetchUrl: antwort(`<!DOCTYPE items SYSTEM "https://example.invalid/dtd">${feed}`) }), /govdata-antwort-nicht-gebunden/u);
   assert.equal(C.normalizeRawItem({ title: artikel.title, url: adresse, content: text, publishedAt: artikel.publishedAt },
     { ...G.QUELLE, rssUrl: "https://example.invalid/anderer-feed.xml" }), null);
@@ -131,8 +134,8 @@ const antwort = (body, finalUrl = G.URL_XML) => async (url) => {
   const path = A.buildCatalog().retrievalPaths.find(item => item.id === `rp-${G.ID}`);
   assert.equal(path?.status, "paused");
   assert.equal(path?.activation_mode, "manual");
-  // Die Datei ist die einzige Textquelle der Bundesregierung und trägt den Pflichtbereich (Abbau F). Kabinettsthemen stehen
-  // allein im RSS-Feed und bleiben Überschriften; das nennt die Rechteliste als Grenze.
+  // Die Datei trägt nur den Teil „Texte der Pressemitteilungen“. Kabinettsthemen stehen allein im RSS-Feed und bleiben
+  // Überschriften. Er trägt den anderen Teil, und die Verwaltung nennt diese Grenze.
   assert.deepEqual(path?.coverage_classes, ["regierung_bund"]);
   const katalog = A.buildCatalog(), ID = `rp-${G.ID}`;
   katalog.retrievalPaths = katalog.retrievalPaths.map(p => p.id === ID ? { ...p, status: "healthy", activation_mode: "auto" }
@@ -140,12 +143,14 @@ const antwort = (body, finalUrl = G.URL_XML) => async (url) => {
   const profil = { id: "x", fullName: "Synthetische Person X", party: "SPD", profileActive: true, politische_ebene: "bundestag",
     parliamentType: "Bundestag", bundesland: "Berlin", state: "Berlin", focusTopics: ["Arbeit und Soziales"] };
   const bereiche = require("../lib/helmut/morgen-abdeckung").planFuerMandat(profil, katalog);
-  const regierung = bereiche.find(b => b.name.startsWith("Mitteilungen der Bundesregierung"));
-  assert.deepEqual(regierung.pfade.map(p => p.id).sort(), ["rp-bundesregierung", ID]);
-  assert.ok(bereiche.every(b => b === regierung || !b.pfade.some(p => p.id === ID)));
+  const regierung = bereiche.filter(b => b.name.startsWith("Mitteilungen der Bundesregierung (Bund Basis): "));
+  assert.deepEqual(regierung.map(b => [b.name.split(": ")[1], b.pfade.map(p => p.id), Boolean(b.nurUeberschriften)]),
+    [["Texte der Pressemitteilungen", [ID], false], ["übrige Meldungen, nur Überschriften", ["rp-bundesregierung"], true]]);
+  assert.match(regierung[1].hinweis, /Kabinettsthemen.*nur die Überschrift/u);
+  assert.ok(bereiche.every(b => regierung.includes(b) || !b.pfade.some(p => p.id === ID)));
   const { nurTitel } = require("../lib/helmut/quellenrechte"), { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
   const legacy = new Map(require("../lib/helmut/sources").v1Sources.map(q => [q.id, q]));
-  assert.deepEqual(regierung.pfade.map(p => [p.id, nurTitel(toCrawlerSource(p, legacy))]).sort(),
+  assert.deepEqual(regierung.flatMap(b => b.pfade).map(p => [p.id, nurTitel(toCrawlerSource(p, legacy))]).sort(),
     [["rp-bundesregierung", true], [ID, false]]);
   const M = require("../lib/helmut/quellenarchitektur/source-mode"), { v1Sources } = require("../lib/helmut/sources");
   const plan = M.buildRelationalCrawlPlan({ ...katalog, legacySources: v1Sources, env: {}, profiles: [profil] });

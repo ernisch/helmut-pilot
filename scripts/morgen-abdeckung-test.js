@@ -13,10 +13,16 @@ const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on
 const now = Date.parse("2026-12-15T06:10:00Z"), schnitt = zeiten(now).redaktionsschluss;
 const iso = ms => new Date(ms).toISOString();
 const { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
-const Rechte = require("../lib/helmut/quellenrechte"), { darfLiefern } = Rechte;
+const Rechte = require("../lib/helmut/quellenrechte"), { darfLiefern, nurTitel } = Rechte;
 // Für Tests der Zuordnung: Nimmt für einzelne Anbieter eine Erlaubnis an, die es heute nicht gibt. Alles andere entscheidet die echte Liste.
 const erlaube = (t, ...hosts) => t.mock.method(Rechte, "darfLiefern", q => darfLiefern(q)
   || [q?.rssUrl, ...(q?.rssUrls || []), q?.url].filter(Boolean).some(u => hosts.includes(new URL(u).hostname.replace(/^www\./, ""))));
+
+// Die zwei Wege, die „Mitteilungen der Bundesregierung“ nur gemeinsam tragen, mit ihren echten Adressen und Rechten.
+const BREG = Object.fromEntries(require("../lib/helmut/quellenarchitektur").buildFullModel().retrievalPaths
+  .filter(p => /^rp-bundesregierung(-presse-govdata-rss)?$/.test(p.id)).map(p => [p.id === "rp-bundesregierung" ? "rss" : "datei", p]));
+const BREG_TEXTE = "Mitteilungen der Bundesregierung (Bund Basis): Texte der Pressemitteilungen";
+const BREG_REST = "Mitteilungen der Bundesregierung (Bund Basis): übrige Meldungen, nur Überschriften";
 
 function welt({ land = false, bundFeed = null, bundBeleg = null } = {}) {
   const profil = { id: land ? "land-mandat" : "bund-mandat", parliamentType: land ? "Landtag" : "Bundestag",
@@ -70,7 +76,7 @@ function welt({ land = false, bundFeed = null, bundBeleg = null } = {}) {
       abruf(weg, { ergebnis: bundBeleg, abrufquelle: { ...legacy, retrievalPathId: weg.id,
         rssUrls: bundFeed(legacy.rssUrls), rssUrl: null } });
     }
-    abruf(pfad("regierung", ["regierung_bund"]));
+    for (const { legacy_source_id, url, parser } of Object.values(BREG)) abruf(pfad(legacy_source_id, ["regierung_bund"], "official_primary", { url, parser }));
     abruf(pfad("dip", ["parlamentsdokumentation"], "official_primary", { method: "api", url: "https://search.dip.bundestag.de/api/v1" }));
     for (const q of BT.QUELLEN.filter(q => q.art !== "ausschuss")) abruf(pfad(q.id, [], "official_primary",
       { url: q.url, method: q.crawlMethod, publisher_id: "publisher-bundestag.de", status: "needs_review" }));
@@ -488,21 +494,97 @@ test("Ein Leerabruf ersetzt einen gebundenen Artikelfehler nicht", async () => {
   A.equal((await w.lese({ nachlieferungen: true })).zustand, "unbekannt");
 });
 
-test("Reine Überschriften halten einen Bereich nicht offen, solange die Textquelle abgerufen ist", async t => {
-  t.mock.method(require("../lib/helmut/quellenrechte"), "nurTitel", q => /presse\.example/.test(q.url));
+test("Überschriften ersetzen keinen Text und halten einen Textbereich nicht offen", async t => {
+  const recht = t.mock.method(Rechte, "nurTitel", q => /presse\.example/.test(q.url) || nurTitel(q));
   const mitText = (...args) => { const w = presseMitArtikeln([HAENGT, HAENGT]); w.abruf(w.ersatz, ...args); return w; };
   A.deepEqual(await mitText().lese(), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
-  // Gegenproben: Die Textquelle fällt aus, fehlt ganz, hat selbst offene Artikel oder darf auch nur Überschriften liefern.
+  // Gegenproben: Die Textquelle fällt aus, fehlt im Plan, ist pausiert oder hat selbst offene Artikel. Überschriften helfen dann nie.
   for (const status of ["wartend", "laeuft", "fehlgeschlagen"])
     A.deepEqual((await mitText({ status }).lese()).informationsluecken, [PRESSE], status);
-  A.deepEqual((await presseMitArtikeln([HAENGT]).lese()).informationsluecken, [PRESSE], "ohne Textquelle");
+  for (const titel of [[HAENGT], [null], []]) {
+    A.deepEqual((await presseMitArtikeln(titel).lese()).informationsluecken, [PRESSE], "Textquelle fehlt im Plan");
+    const pausiert = presseMitArtikeln(titel);
+    pausiert.ersatz.status = "paused";
+    A.deepEqual((await pausiert.lese()).informationsluecken, [PRESSE], "Textquelle pausiert");
+  }
   const offen = presseMitArtikeln([HAENGT]);
   presseMitArtikeln([HAENGT], offen, offen.ersatz, 100);
   A.deepEqual((await offen.lese()).informationsluecken, [PRESSE], "Textquelle mit offenem Artikel");
-  require("../lib/helmut/quellenrechte").nurTitel.mock.mockImplementation(() => true);
-  A.deepEqual((await mitText().lese()).informationsluecken, [PRESSE], "nur Überschriften");
-  require("../lib/helmut/quellenrechte").nurTitel.mock.mockImplementation(() => false);
+  recht.mock.mockImplementation(nurTitel);
   A.deepEqual((await mitText().lese()).informationsluecken, [PRESSE], "Ein Leerabruf ersetzt keinen lesbaren Artikel");
+  // Darf der ganze Bereich nur Überschriften liefern, belegt ihn der Abruf. Der Name sagt es, ein Ausfall bleibt eine Lücke.
+  recht.mock.mockImplementation(q => /(presse|ersatz)\.example/.test(q.url) || nurTitel(q));
+  A.deepEqual((await presseMitArtikeln([HAENGT]).lese()).informationsluecken, []);
+  const aus = welt();
+  aus.abruf(aus.presse, { status: "fehlgeschlagen" });
+  A.deepEqual((await aus.lese()).informationsluecken, [PRESSE + ", nur Überschriften"]);
+});
+
+// Welt ohne Abrufe der Bundesregierung; jeder Fall setzt beide Wege selbst.
+function bregWelt({ rss, datei }) {
+  const w = welt(), ids = Object.values(BREG).map(p => p.id);
+  w.abruf(w.presse);
+  for (const liste of [w.jobs, w.rows, w.belege]) {
+    const weg = liste === w.belege ? null : x => x.payload?.quelle && ids.includes(x.payload.quelle.retrievalPathId);
+    if (weg) for (let i = liste.length; i--;) if (weg(liste[i])) liste.splice(i, 1);
+  }
+  for (const [art, fall] of Object.entries({ rss, datei })) {
+    const pfad = w.katalog.retrievalPaths.find(p => p.id === BREG[art].id);
+    if (fall === "fehlt im Plan") continue;
+    if (fall === "aus dem Katalog") w.katalog.retrievalPaths.splice(w.katalog.retrievalPaths.indexOf(pfad), 1);
+    else if (fall === "pausiert") { w.abruf(pfad); pfad.status = "paused"; }
+    else if (Array.isArray(fall)) presseMitArtikeln(fall, w, pfad, art === "rss" ? 0 : 500);
+    else w.abruf(pfad, fall);
+  }
+  return w;
+}
+const AUSFAELLE = { "503": { status: "fehlgeschlagen" }, wartet: { status: "wartend" }, "unbestätigt": { ergebnis: { art: "abruf-unbestaetigt", rohIds: [], analyse: [] } },
+  "fehlt im Plan": "fehlt im Plan", pausiert: "pausiert", "aus dem Katalog": "aus dem Katalog" };
+
+test("Ein Bereich mit zwei nötigen Wegen ist nur mit beiden gedeckt und nennt den fehlenden Teil", async () => {
+  for (const [name, fall] of Object.entries({ "beide ohne neue Meldung": { rss: {}, datei: {} }, "ungelesene Überschriften": { rss: [HAENGT, HAENGT], datei: {} },
+    "Überschriften und gelesener Text": { rss: [HAENGT], datei: [null] } }))
+    A.deepEqual(await bregWelt(fall).lese(), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] }, name);
+  for (const [name, aus] of Object.entries(AUSFAELLE)) {
+    for (const rss of [{}, [HAENGT, HAENGT], [null]]) {
+      const stand = await bregWelt({ rss, datei: aus }).lese();
+      A.deepEqual([stand.zustand, stand.informationsluecken], ["offen", [BREG_TEXTE]], `Datei ${name}`);
+    }
+    for (const datei of [{}, [null]]) {
+      const stand = await bregWelt({ rss: aus, datei }).lese();
+      A.deepEqual([stand.zustand, stand.informationsluecken], ["offen", [BREG_REST]], `RSS ${name}`);
+    }
+    A.deepEqual((await bregWelt({ rss: aus, datei: aus }).lese()).informationsluecken, [BREG_TEXTE, BREG_REST], `beide ${name}`);
+  }
+  // Ein hängender Artikel der Textdatei ist lesbar und bleibt deshalb eine Lücke.
+  A.deepEqual((await bregWelt({ rss: [HAENGT], datei: [HAENGT] }).lese()).informationsluecken, [BREG_TEXTE]);
+});
+
+test("Werden Rechte bei laufendem Bestand verschärft, folgt die Pflicht ohne falsches Grün", async t => {
+  const titel = t.mock.method(Rechte, "nurTitel", () => false), liefern = t.mock.method(Rechte, "darfLiefern", darfLiefern);
+  const bedarf = w => Q.bedarfFuerMandat(w.profil, w.katalog), host = (q, art) => (q?.rssUrl || q?.url) === BREG[art].url;
+  // Vorher frei: Der hängende Artikel des Feeds ist lesbar und hält den Teil offen. Derselbe Bestand nach der Verschärfung auf „titel“:
+  const w = bregWelt({ rss: [HAENGT], datei: [null] });
+  A.deepEqual((await w.lese()).informationsluecken, [BREG_REST.replace(", nur Überschriften", "")]);
+  titel.mock.mockImplementation(nurTitel);
+  A.deepEqual((await w.lese()).informationsluecken, []);
+  A.deepEqual(bedarf(w).pflicht.filter(b => b.nurUeberschriften).map(b => b.name), [BREG_REST]);
+  // Verliert auch die Datei ihr Textrecht, heißt ihr Teil ebenfalls „nur Überschriften“.
+  titel.mock.mockImplementation(q => host(q, "datei") || nurTitel(q));
+  A.deepEqual(bedarf(w).pflicht.filter(b => b.nurUeberschriften).map(b => b.name), [BREG_TEXTE + ", nur Überschriften", BREG_REST]);
+  titel.mock.mockImplementation(nurTitel);
+  // Ganz gesperrt: Der Teil wechselt in die Liste ohne Erlaubnis. Alte Aufträge zählen nicht mehr, der andere Teil bleibt Pflicht.
+  liefern.mock.mockImplementation(q => !host(q, "datei") && darfLiefern(q));
+  const gesperrt = bregWelt({ rss: {}, datei: { status: "wartend" } });
+  A.deepEqual((await gesperrt.lese()).informationsluecken, []);
+  A(bedarf(gesperrt).nichtAbgedeckt.includes(BREG_TEXTE));
+  A.deepEqual((await bregWelt({ rss: { status: "fehlgeschlagen" }, datei: [null] }).lese()).informationsluecken, [BREG_REST]);
+  // Verliert ein bereits gelesener Weg sein Textrecht und fällt die übrige Textquelle aus, tragen die alten Erfolge nicht.
+  liefern.mock.mockImplementation(darfLiefern);
+  const presse = presseMitArtikeln([null, null]);
+  A.deepEqual((await presse.lese()).informationsluecken, []);
+  titel.mock.mockImplementation(q => /presse\.example/.test(q.url) || nurTitel(q));
+  A.deepEqual((await presse.lese()).informationsluecken, [PRESSE]);
 });
 
 test("Ein eingereihter Projektionsauftrag ohne persistierten Abschluss bleibt offen", async () => {
@@ -932,6 +1014,7 @@ test("Freigegebener iRights-Abruf deckt Digitales für Haupt- und Stellvertretun
 
 test("Verifizierte produktive Sonderwege bleiben trotz Altschema korrekt eingeordnet", t => {
   erlaube(t, "berlin.de", "landtag.brandenburg.de", "parlamentsdokumentation.brandenburg.de");
+  t.mock.method(Rechte, "nurTitel", () => false);
   const { BERLIN_LPD_FEED, BRANDENBURG_LANDTAG_PRESSE: bb } = require("../lib/helmut/quellenarchitektur/source-mode");
   const w = welt({ land: true });
   const berlin = w.pfad("be-landesregierung", [], "official_primary", {
@@ -1025,7 +1108,7 @@ const fachprofil = { id: "synthetik", parliamentType: "Bundestag", state: "Niede
 const PFLICHT = ["Ausschusstagesordnungen (Arbeit und Soziales)", "Ausschusstagesordnungen (Ausschuss für Digitales und Staatsmodernisierung)",
   "Ausschusstagesordnungen (Ausschuss für Wirtschaft und Energie)", "Fachberichterstattung (Arbeit und Soziales)",
   "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)", "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
-  "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)", "Mitteilungen der Bundesregierung (Bund Basis)",
+  "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)", BREG_TEXTE, BREG_REST,
   "Parlamentarische Vorgänge und Drucksachen (Bund Basis)", "Plenartagesordnungen (Bund Basis)", "Sitzungskalender (Bund Basis)"];
 
 test("Pflicht ist genau, was eine erlaubte Quelle liefern kann; der Rest steht getrennt", () => {
@@ -1060,7 +1143,8 @@ test("Eine neue Erlaubnis macht den Bereich von selbst wieder zur Pflicht, ein E
   A(namen().includes(NEU));
   A(!Q.bedarfFuerMandat(fachprofil, katalog).nichtAbgedeckt.includes(NEU));
   mock.mock.mockImplementation(q => darfLiefern(q) && !/bundesregierung\.de/.test(q.rssUrl || q.url || ""));
-  A(!namen().includes("Mitteilungen der Bundesregierung (Bund Basis)"));
+  A(!namen().some(name => name.startsWith("Mitteilungen der Bundesregierung")));
+  A(Q.bedarfFuerMandat(fachprofil, katalog).nichtAbgedeckt.includes("Mitteilungen der Bundesregierung (Bund Basis)"));
 });
 
 test("Ohne erlaubten Bereich, ohne Katalog und bei Lesefehler bleibt der Stand unbekannt", async () => {

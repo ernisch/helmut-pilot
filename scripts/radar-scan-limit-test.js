@@ -38,7 +38,8 @@ storage.listKnowledgeObjects = async (o) => { requestedLimit = o && o.limit; ret
 storage.listMatchingResults = async () => [];
 const quellenzeit = new Date(Date.now() - 3600000).toISOString();
 storage.getSourcesForVorgang = async () => [{ url: "https://example.org/x", source_name: "Quelle",
-  title: "Aktueller Beleg zum Rentenpaket", published_at: quellenzeit }];
+  title: "Aktueller Beleg zum Rentenpaket",
+  summary: "Das Kabinett hat das Rentenpaket beraten. Es regelt die Anpassung der Renten in den kommenden Jahren und betrifft alle Versicherten.", published_at: quellenzeit }];
 storage.listAktuelleLageQuellen = require("./fixtures/lage-quellenmetadaten")(KOS, vg => storage.getSourcesForVorgang(vg));
 storage.getRenderedBriefingV3 = async () => null;
 sourceSafety.guardKnowledgeObject = () => ({ status: "ok" });

@@ -106,7 +106,10 @@ async function lauf() {
       A.deepEqual([d.gelesen, d.betroffen, d.betroffenLang, d.freigegeben, d.freieFundstelle, d.offenerAuftrag, d.fertig], [6, 3, 1, 1, 1, 1, true]);
       A.deepEqual([f.gelesen, f.betroffen, f.gebunden, f.freigegeben, f.offenerAuftrag], [6, 3, 1, 1, 1]);
       A.deepEqual([k.gelesen, k.betroffen, k.freigegeben], [3, 2, 1]);
-      const cli = await starte([]); A.equal(cli.code, 0, cli.aus); A.match(cli.aus, /PROBELAUF: nichts geändert/); A.doesNotMatch(cli.aus, /rd-|spd|Erfunden/);
+      const cli = await starte([]); A.equal(cli.code, 0, cli.aus); A.match(cli.aus, /PROBELAUF: nichts geändert/); A.doesNotMatch(cli.aus, /rd-|Erfunden|Auszug /);
+      // Zum Nachprüfen: Quellenkennung und Rechnername, nur Anzahlen. Im Ernstfall entfällt die Aufschlüsselung.
+      A.deepEqual(d.aufschluesselung, { "quelle-kurz | spd.de": 1, "quelle-lang | spd.de": 1, "quelle-titel | dji.de": 1 });
+      A.deepEqual(f.aufschluesselung, { "quelle-lang | spd.de": 2, "quelle-kurz | spd.de": 1 }); A.equal(k.aufschluesselung, undefined);
       A.equal((await starte(["--schreiben", "--bereich=dokumente", "--max=10"])).code, 2, "ohne Umgebungsvariable kein Schreiben");
       A.equal(alles(), vorher);
     });
@@ -129,6 +132,28 @@ async function lauf() {
       const b = await L.fuehreAus({ schreiben: true, max: 10 }, { request: dazwischen });
       A.deepEqual([b.betroffen, b.geschrieben, b.konflikte, b.fertig], [3, 0, 3, false]); A.equal(text("kurz"), "Neuer erfundener Stand");
       for (const n of ["kurz", "lang", "titel", "fundstelle", "auftrag"]) psql(`update public.raw_documents set summary = ${lit(nach[n].summary)} where id = ${lit(rd(n))};`);
+    });
+    await test("Ändert ein anderer Lauf nur die Prüfsumme, bleibt der Text stehen und zählt als Konflikt", async () => {
+      for (const feld of ["content_hash", "content_fingerprint"]) {
+        let geaendert = false;
+        const b = await L.fuehreAus({ schreiben: true, max: 1, block: 1 }, { request: async (u, o) => {
+          if (o?.method === "PATCH" && !geaendert) { geaendert = true; psql(`update public.raw_documents set ${feld} = 'anders-' || id where summary is not null;`); }
+          return request(u, o);
+        } });
+        A.deepEqual([b.betroffen, b.geschrieben, b.konflikte, b.fertig], [3, 0, 3, false], feld);
+        for (const n of ["kurz", "lang", "titel"]) A.equal(text(n), nach[n].summary);
+        for (const d of doks) psql(`update public.raw_documents set ${feld} = ${lit(d[feld])} where id = ${lit(d.id)};`);
+      }
+    });
+    await test("Ergänzt ein gleichzeitiger Abruf kurz vor dem Schreiben einen freien Weg, bleibt der Text", async () => {
+      let leser = 0;
+      const b = await L.fuehreAus({ schreiben: true, max: 10 }, { request: async (u, o) => {
+        if (/document_findings/.test(u) && ++leser === 2) psql(`insert into public.document_findings(raw_document_id,source_id,original_url)
+          select id,'fach-irights-rss','https://irights.info/artikel/neu' from public.raw_documents where id in (${["kurz", "lang", "titel"].map(n => lit(rd(n))).join(",")});`);
+        return request(u, o);
+      } });
+      A.deepEqual([b.betroffen, b.betroffenLang, b.freieFundstelle, b.geschrieben, b.fertig], [0, 0, 4, 0, true]); A.equal(text("kurz"), nach.kurz.summary);
+      psql("delete from public.document_findings where original_url = 'https://irights.info/artikel/neu';");
     });
     await test("Eine Mandatslöschung oder ein anderer Datenbankfehler stoppt den Lauf und meldet den Zwischenstand", async () => {
       psql(`create function public.stopp() returns trigger language plpgsql as $$ begin raise exception 'mandatsloeschung-gesperrt'; end $$; create trigger stopp before update on public.raw_documents for each row execute function public.stopp();`);

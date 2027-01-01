@@ -310,6 +310,12 @@ check("G13 Bereiche ohne Erlaubnis stehen in eigener Liste, nicht als Störung",
   && ohneErlaubnis.includes("Parlamentsmeldungen (Bund Basis)") && ohneErlaubnis.includes("Das ist keine Störung"));
 check("G14 Mit offenen Bereichen behauptet die Verwaltung keine volle Versorgung", ohneErlaubnis.includes("nicht alle Bereiche abgedeckt")
   && !ohneErlaubnis.includes("Versorgung in den geprüften Belegen bestätigt"));
+check("G16 Ohne reine Überschriftenbereiche fehlt deren Liste", !ohneErlaubnis.includes("Nur Überschriften erlaubt"));
+api.setData("sources", { ...basis, abdeckung: { status: "versorgung_belegt", summary: null, findings: [], limits: [],
+  nurUeberschriften: [{ bereich: "Mitteilungen der Bundesregierung: übrige Meldungen, nur Überschriften", mandate: 2, hinweis: "Kabinettsthemen " + attack }, { bereich: attack, mandate: 1 }] } });
+const nurTitel = api.render();
+check("G17 Die Verwaltung nennt Bereiche, aus denen nur Überschriften kommen", nurTitel.includes("Nur Überschriften erlaubt")
+  && nurTitel.includes("übrige Meldungen, nur Überschriften") && nurTitel.includes("Kabinettsthemen") && !nurTitel.includes(attack));
 check("G15 Bereichsnamen können kein HTML einschleusen", !ohneErlaubnis.includes(attack));
 
 console.log(`\n${failed === 0 ? "ALLE GRÜN" : failed + " FEHLGESCHLAGEN"} — ${passed}/${passed + failed} Quellen-UI-Assertions`);

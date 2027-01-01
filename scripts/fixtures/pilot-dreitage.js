@@ -25,6 +25,8 @@ const tage = Object.freeze(siebentage ? siebentage.tage : betriebstag ? ["2026-1
     : ["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
 const fachbericht = require("../../lib/helmut/quellen-wirtschaftsdienst").PATH_ID;
+// Freigegebene Wege, die in der eingefrorenen Planprobe fehlen: Fachbericht und Textdatei der Bundesregierung.
+const ergaenzteWege = [fachbericht, "rp-" + require("../../lib/helmut/quellen-bundesregierung-govdata").ID];
 // Seit #1913 sechs Titelsuchen je Mandat. Personensuchen plant Helmut ohne Katalogeintrag nicht.
 const mandatsarten = ["ausschuss-themen", "ausschuss-themen-digitales", "ausschuss-themen-wirtschaft-energie",
   "bundespolitik", "fraktion-partei", "region"].sort();
@@ -76,9 +78,11 @@ function vorbereiten(basis) {
       ...synthetischeBundesmedien] : [];
   if (paketerholung || mitFachpaketen) {
     // Derselbe simulierte Leerfeed deckt beide Fachpakete über das reguläre frühe Abruffenster.
-    const pfad = modell.retrievalPaths.find(p => p.id === fachbericht);
-    assert(pfad && pfad.method === "rss", "Freigegebener Wirtschaftsfeed fehlt im Basiskatalog");
-    zusatzPfade.push(pfad);
+    for (const id of ergaenzteWege) {
+      const pfad = modell.retrievalPaths.find(p => p.id === id);
+      assert(pfad && pfad.method === "rss", `Freigegebener Weg fehlt im Basiskatalog: ${id}`);
+      zusatzPfade.push(pfad);
+    }
   }
   const pfade = new Map([...modell.retrievalPaths, ...termine, ...zusatzPfade].map(p => [p.id, p]));
   const katalogIds = new Set([...soll.katalog, ...zusatzPfade.map(p => p.id)]);
@@ -111,7 +115,7 @@ function vorbereiten(basis) {
     }
   }
   if (paketerholung) {
-    paketLinks.push(...modell.packagePaths.filter(l => l.retrieval_path_id === fachbericht));
+    paketLinks.push(...modell.packagePaths.filter(l => ergaenzteWege.includes(l.retrieval_path_id)));
   }
   if (mitFachpaketen) {
     // Nur bereits im Prüfplan vorhandene Wege an ihre tatsächlichen Fachpakete binden.
@@ -147,7 +151,7 @@ function vorbereiten(basis) {
     // #1817 ergänzt Plenarergebnisse am bestehenden Weg, ohne eine Plan-ID anzulegen.
     assert.deepEqual(abrufwege(quellen.get("rp-bundestag")).map(weg => new URL(weg).pathname.split("/").at(-1)),
       ["aktuellethemen.rss", "hib.rss", "pressemitteilungen.rss"]);
-    const inventar = new Map([...quellen].filter(([id]) => !mitFachpaketen || id !== fachbericht));
+    const inventar = new Map([...quellen].filter(([id]) => !mitFachpaketen || !ergaenzteWege.includes(id)));
     assert.equal(hashWege(inventar), soll.wegeHash, "Katalogleser muss die öffentliche Planprobe exakt binden");
   }
   const katalog = { retrievalPaths, publishers, packages, packagePaths };
@@ -217,7 +221,7 @@ function abgerufen(q) {
 
 function pflichtquellenFristBelegt(quellen, frist, dipTeilstand, verspaetet = null) {
   const pflichten = quellen.filter(q => Date.parse(q.morgenbriefingFrist) === frist);
-  return pflichten.length === 41 && new Set(pflichten.map(q => q.wegId)).size === 41
+  return pflichten.length === 42 && new Set(pflichten.map(q => q.wegId)).size === 42
     && pflichten.some(q => q.wegId === "rp-dip")
     && (!verspaetet || pflichten.some(q => q.quelle === verspaetet))
     && pflichten.every(q => q.aktuell && q.verspaetet === (q.quelle === verspaetet) && q.belegHash

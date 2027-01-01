@@ -307,4 +307,30 @@ test("Nicht abgedeckte Bereiche stehen getrennt von Störungen, ein Ausfall blei
   assert.deepEqual(pkg(aus).unprovenClasses, ["regierung_bund"]);
   assert.deepEqual(aus.nichtAbgedeckt, ohne.nichtAbgedeckt);
 });
+test("Fällt ein nötiger Teil eines Bereichs aus, nennt ihn die Verwaltung; reine Überschriften stehen als Grenze da", () => {
+  const input = fixture(), IDS = ["rp-bundesregierung", "rp-bundesregierung-presse-govdata-rss"];
+  const echte = require("../lib/helmut/quellenarchitektur").buildFullModel().retrievalPaths.filter((p) => IDS.includes(p.id));
+  const tausche = (k) => {
+    const vorlage = k.retrievalPaths.find((p) => p.id === "rp-regierung");
+    k.retrievalPaths = k.retrievalPaths.filter((p) => p !== vorlage).concat(echte.map(({ id, legacy_source_id, url, method, parser }) =>
+      ({ ...clone(vorlage), id, legacy_source_id, url, method, parser, name: id })));
+    k.packagePaths = k.packagePaths.filter((l) => l.retrieval_path_id !== "rp-regierung").concat(IDS.map((id) => ({ package_id: "pkg-bund", retrieval_path_id: id })));
+  };
+  tausche(input.catalog); tausche(input.expectedCatalog);
+  const ids = echte.map((p) => p.legacy_source_id);
+  input.telemetrie = input.telemetrie.flatMap((t) => t.source_id === "regierung" ? ids.map((id) => ({ ...t, source_id: id })) : [t]);
+  input.documents = input.documents.flatMap((d) => d.source_id === "regierung" ? ids.map((id) => ({ ...d, source_id: id })) : [d]);
+  const gesund = audit(input);
+  assert.deepEqual(pkg(gesund).unprovenParts, []);
+  assert.deepEqual(gesund.nurUeberschriften.map((b) => [b.bereich, b.mandate]), [["Mitteilungen der Bundesregierung (Bund Basis): übrige Meldungen, nur Überschriften", 1]]);
+  assert.match(gesund.nurUeberschriften[0].hinweis, /Kabinettsthemen/);
+  for (const [id, teil] of [[IDS[0], "übrige Meldungen"], [IDS[1], "Texte der Pressemitteilungen"]]) {
+    const weg = input.catalog.retrievalPaths.find((p) => p.id === id);
+    weg.status = "paused";
+    const aus = audit(input);
+    weg.status = "healthy";
+    assert.deepEqual([pkg(aus).unprovenParts, pkg(aus).unprovenClasses, aus.status], [[teil], [], "eingeschraenkt"]);
+    assert(aus.findings.some((f) => f.code === "pflichtklasse_unbestaetigt" && f.message.includes(`„${teil}“`)), teil);
+  }
+});
 console.log(`\n${passed}/${passed} Betriebsabdeckungs-Integrationsprüfungen bestanden.`);

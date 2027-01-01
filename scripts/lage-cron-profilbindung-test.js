@@ -97,7 +97,10 @@ function baueWelt() {
 
   // Profil A: Bundestag, alle Pflichtbereiche sauber versorgt.
   abruf(pfad("pkg-bund-basis", "bundestag-nachrichten", ["parlament_bund"]));
-  abruf(pfad("pkg-bund-basis", "regierung", ["regierung_bund"]));
+  // Die Mitteilungen der Bundesregierung brauchen beide Wege, den RSS-Feed und die Textdatei.
+  for (const { legacy_source_id, url, parser } of require("../lib/helmut/quellenarchitektur").buildFullModel().retrievalPaths
+    .filter(p => /^rp-bundesregierung(-presse-govdata-rss)?$/.test(p.id)))
+    abruf(pfad("pkg-bund-basis", legacy_source_id, ["regierung_bund"], "official_primary", { url, parser }));
   abruf(pfad("pkg-bund-basis", "dip", ["parlamentsdokumentation"], "official_primary",
     { method: "api", url: "https://search.dip.bundestag.de/api/v1" }));
   for (const q of BT.QUELLEN.filter(q => q.art !== "ausschuss")) abruf(pfad("pkg-bund-basis", q.id, [],
