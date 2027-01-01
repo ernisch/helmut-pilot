@@ -13,6 +13,10 @@ const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on
 const now = Date.parse("2026-12-15T06:10:00Z"), schnitt = zeiten(now).redaktionsschluss;
 const iso = ms => new Date(ms).toISOString();
 const { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
+const Rechte = require("../lib/helmut/quellenrechte"), { darfLiefern } = Rechte;
+// Für Tests der Zuordnung: Nimmt für einzelne Anbieter eine Erlaubnis an, die es heute nicht gibt. Alles andere entscheidet die echte Liste.
+const erlaube = (t, ...hosts) => t.mock.method(Rechte, "darfLiefern", q => darfLiefern(q)
+  || [q?.rssUrl, ...(q?.rssUrls || []), q?.url].filter(Boolean).some(u => hosts.includes(new URL(u).hostname.replace(/^www\./, ""))));
 
 function welt({ land = false, bundFeed = null, bundBeleg = null } = {}) {
   const profil = { id: land ? "land-mandat" : "bund-mandat", parliamentType: land ? "Landtag" : "Bundestag",
@@ -129,7 +133,8 @@ for (const land of [false, true]) test(`${land ? "Landtag" : "Bundestag"}: best�
   }
 });
 
-test("15. Dezember: bestätigtes Feedbündel deckt Parlamentsmeldungen ab", async () => {
+test("15. Dezember: bestätigtes Feedbündel deckt Parlamentsmeldungen ab", async t => {
+  erlaube(t, "bundestag.de");
   const quittung = { art: "keine-funde", rohIds: [], analyse: [], rssBuendelBestaetigt: true };
   const passend = welt({ bundFeed: wege => wege, bundBeleg: quittung });
   passend.abruf(passend.presse);
@@ -139,7 +144,8 @@ test("15. Dezember: bestätigtes Feedbündel deckt Parlamentsmeldungen ab", asyn
   A.deepEqual((await fremd.lese()).informationsluecken, ["Parlamentsmeldungen (Bund Basis)"]);
 });
 
-test("Ein nicht bestätigter Teil eines Feedbündels bleibt als Quellenlücke sichtbar", async () => {
+test("Ein nicht bestätigter Teil eines Feedbündels bleibt als Quellenlücke sichtbar", async t => {
+  erlaube(t, "bundestag.de");
   const bundestag = require("../lib/helmut/sources").v1Sources.find(q => q.id === "bundestag");
   const hib = bundestag.rssUrls.find(url => url.endsWith("/hib.rss"));
   const presse = bundestag.rssUrls.find(url => url.endsWith("/pressemitteilungen.rss"));
@@ -498,14 +504,20 @@ test("Ein eingereihter Projektionsauftrag ohne persistierten Abschluss bleibt of
 test("Vorbereitete Landesmodule melden konkrete Lücken für jedes Land", () => {
   const w = welt();
   for (const land of require("../lib/helmut/quellenarchitektur/seeds/landesmodule-deutschland").LANDESMODULE) {
-    const bereiche = Q.planFuerMandat({ parliamentType: "Landtag", state: land.bundesland, listenmandat: true }, w.katalog);
-    A(bereiche.some(b => b.name.startsWith("Landtagsdrucksachen")), land.bundesland);
-    A(bereiche.every(b => b.pfade.length === 0));
-    A(!bereiche.some(b => /Bund Basis/.test(b.name)));
+    const profil = { parliamentType: "Landtag", state: land.bundesland, listenmandat: true };
+    const { pflicht, nichtAbgedeckt } = Q.bedarfFuerMandat(profil, w.katalog);
+    const alle = [...pflicht.map(b => b.name), ...nichtAbgedeckt];
+    A(alle.some(name => name.startsWith("Landtagsdrucksachen")), land.bundesland);
+    A(pflicht.every(b => b.pfade.length === 0));
+    A(!alle.some(name => /Bund Basis/.test(name)));
+    A.equal(new Set(alle).size, alle.length, "Kein Bereich steht in beiden Listen");
+    // Ohne einen einzigen erlaubten Bereich gibt es keinen Plan, also nie einen vollständigen Stand.
+    A.equal(Q.planFuerMandat(profil, w.katalog) === null, pflicht.length === 0, land.bundesland);
   }
 });
 
-test("Ein global quittierter Hauptausschussabruf zählt nur für berechtigte Mandate", async () => {
+test("Ein global quittierter Hauptausschussabruf zählt nur für berechtigte Mandate", async t => {
+  erlaube(t, "parlament-berlin.de");
   const w = welt({ land: true });
   const hauptausschuss = require("../lib/helmut/berlin-hauptausschuss-verlauf");
   const { serienWeg } = require("../lib/helmut/landesfakten-abruf");
@@ -531,7 +543,8 @@ test("Ein global quittierter Hauptausschussabruf zählt nur für berechtigte Man
   A.deepEqual(await w.lese(), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
 });
 
-test("Ein Berliner Plenarprotokoll ersetzt keinen amtlichen Plenartermin", async () => {
+test("Ein Berliner Plenarprotokoll ersetzt keinen amtlichen Plenartermin", async t => {
+  erlaube(t, "parlament-berlin.de");
   const w = welt({ land: true });
   const parlament = w.katalog.retrievalPaths.find(p => p.id === "rp-berlin-parlament");
   parlament.coverage_classes = parlament.coverage_classes.filter(klasse => !["plenum", "plenartermine"].includes(klasse));
@@ -543,14 +556,15 @@ test("Ein Berliner Plenarprotokoll ersetzt keinen amtlichen Plenartermin", async
   const ergebnis = { art: "faktenstand", belegHash, rohId: `rd-${belegHash}` };
   w.abruf(pfad, { ergebnis });
   w.abruf(w.presse);
-  A.deepEqual((await w.lese()).informationsluecken, ["Amtliche Plenartermine (Berlin Basis)"]);
   const terminpfad = w.pfad(kalender.sourceId, ["plenum"], "official_primary", { url: kalender.url,
     publisher_id: "publisher-parlament-berlin.de", method: "structured_download", parser: "landesfakten" });
+  A.deepEqual((await w.lese()).informationsluecken, ["Amtliche Plenartermine (Berlin Basis)"]);
   w.abruf(terminpfad, { ergebnis });
   A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
 });
 
-test("Der amtliche HIB-Fachfeed belegt Ausschussarbeit und Parlamentsvorgänge für Arbeit und Soziales", () => {
+test("Der amtliche HIB-Fachfeed belegt Ausschussarbeit und Parlamentsvorgänge für Arbeit und Soziales", t => {
+  erlaube(t, "bundestag.de");
   const w = welt();
   const key = "arbeit-und-soziales";
   const arbeit = { id: `pkg-${key}`, key, status: "active" };
@@ -832,7 +846,8 @@ test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Origi
   }
 });
 
-test("Bereits geplante amtliche Ausschussfeeds decken vorbereitete Fachpakete gezielt ab", () => {
+test("Bereits geplante amtliche Ausschussfeeds decken vorbereitete Fachpakete gezielt ab", t => {
+  erlaube(t, "bundestag.de");
   const w = welt();
   const model = require("../lib/helmut/quellenarchitektur").buildFullModel();
   const fach = "Ausschuss für Gesundheit";
@@ -898,7 +913,8 @@ test("Freigegebener iRights-Abruf deckt Digitales für Haupt- und Stellvertretun
   A.deepEqual(fachbereich(Q.planFuerMandat(profil, w.katalog)).pfade, []);
 });
 
-test("Verifizierte produktive Sonderwege bleiben trotz Altschema korrekt eingeordnet", () => {
+test("Verifizierte produktive Sonderwege bleiben trotz Altschema korrekt eingeordnet", t => {
+  erlaube(t, "berlin.de", "landtag.brandenburg.de", "parlamentsdokumentation.brandenburg.de");
   const { BERLIN_LPD_FEED, BRANDENBURG_LANDTAG_PRESSE: bb } = require("../lib/helmut/quellenarchitektur/source-mode");
   const w = welt({ land: true });
   const berlin = w.pfad("be-landesregierung", [], "official_primary", {
@@ -938,7 +954,8 @@ const fachluecken = async w => (await w.lese()).informationsluecken.filter(n => 
 const VORGAENGE = "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)";
 const AUSSCHUESSE = ["Zuständige Ausschüsse (Arbeit und Soziales)", "Zuständige Ausschüsse (Ausschuss für Gesundheit)"];
 
-test("DIP trägt nur die Fachvorgänge und nur mit allen überwiesenen Drucksachen des Ausschusses", async () => {
+test("DIP trägt nur die Fachvorgänge und nur mit allen überwiesenen Drucksachen des Ausschusses", async t => {
+  erlaube(t, "bundestag.de");
   const lauf = async ausschuesse => (await fachluecken(fachwelt({ ausschuesse }))).sort();
   const offen = [VORGAENGE, ...AUSSCHUESSE].sort();
   A.deepEqual(await lauf(["arbeit-soziales", "gesundheit"]), [...AUSSCHUESSE].sort(), "Zuständige Ausschüsse bleiben Lücke");
@@ -951,16 +968,20 @@ test("DIP trägt nur die Fachvorgänge und nur mit allen überwiesenen Drucksach
   A((await fachluecken(nurSchwerpunkt)).includes(VORGAENGE), "Die Quittung eines anderen Mandats trägt keinen bloßen Schwerpunkt");
 });
 
-test("DIP ersetzt weder Tagesordnung noch Kurzmeldung, Ministerium oder Fachpresse", async () => {
+test("DIP ersetzt weder Tagesordnung noch Kurzmeldung, Ministerium oder Fachpresse", async t => {
+  erlaube(t, "bundestag.de", "bmas.de");
   const w = fachwelt({ ausschuesse: ["arbeit-soziales", "gesundheit"] });
   for (const p of w.katalog.retrievalPaths) if (p.id === "rp-bundestag-nachrichten") p.status = "paused";
   const offen = (await w.lese()).informationsluecken;
   for (const name of ["Parlamentsmeldungen (Bund Basis)", "Ausschusstagesordnungen (Arbeit und Soziales)",
-    "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)", "Fachberichterstattung (Arbeit und Soziales)",
-    "Fachberichterstattung (Ausschuss für Gesundheit)"]) A(offen.includes(name), name);
+    "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)", "Fachberichterstattung (Arbeit und Soziales)"])
+    A(offen.includes(name), name);
+  const ohneErlaubnis = "Fachberichterstattung (Ausschuss für Gesundheit)";
+  A(!offen.includes(ohneErlaubnis) && Q.bedarfFuerMandat(w.profil, w.katalog).nichtAbgedeckt.includes(ohneErlaubnis));
 });
 
-test("Pausiertes, fremdes oder gescheitertes DIP zählt nie", async () => {
+test("Pausiertes, fremdes oder gescheitertes DIP zählt nie", async t => {
+  erlaube(t, "bundestag.de");
   const quittung = ["arbeit-soziales", "gesundheit"];
   for (const dip of [{ status: "paused" }, { activation_mode: "manual" }, { url: "https://search.dip.bundestag.de.example/api/v1" },
     { publisher_id: "publisher-fremd" }])
@@ -971,4 +992,76 @@ test("Pausiertes, fremdes oder gescheitertes DIP zählt nie", async () => {
   const ohneBund = fachwelt({ ausschuesse: quittung });
   ohneBund.katalog.packages.find(p => p.key === "bund-basis").status = "prepared";
   A.equal((await fachluecken(ohneBund)).length, 3);
+});
+
+// Abbauschritt F: Pflicht ist nur, was eine erlaubte Quelle liefern kann. Katalog, Rechteliste und Terminwege sind hier die echten.
+function echterKatalog(aendere = p => p) {
+  const modell = require("../lib/helmut/quellenarchitektur/paket-vollstaendigkeit").buildCompletenessModel();
+  const termine = BT.QUELLEN.map(q => ({ id: q.retrievalPathId, legacy_source_id: q.id, url: q.url, method: q.crawlMethod,
+    publisher_id: "publisher-bundestag.de", evidence_role: "official_primary" }));
+  return { packages: modell.packages.map(p => ({ ...p, status: "active" })), publishers: modell.publishers,
+    retrievalPaths: [...modell.paths, ...termine].map(p => aendere({ ...p, status: "healthy", activation_mode: p.id === "rp-dip" ? "always_on" : "auto" })).filter(Boolean),
+    packagePaths: [...modell.packagePaths, ...BT.QUELLEN.map(q => ({ package_id: q.packageId, retrieval_path_id: q.retrievalPathId }))] };
+}
+const fachprofil = { id: "synthetik", parliamentType: "Bundestag", state: "Niedersachsen", constituency: "Beispielregion",
+  committees: ["Arbeit und Soziales"], deputyCommittees: ["Wirtschaft und Energie", "Digitales und Staatsmodernisierung"] };
+const PFLICHT = ["Ausschusstagesordnungen (Arbeit und Soziales)", "Ausschusstagesordnungen (Ausschuss für Digitales und Staatsmodernisierung)",
+  "Ausschusstagesordnungen (Ausschuss für Wirtschaft und Energie)", "Fachberichterstattung (Arbeit und Soziales)",
+  "Fachberichterstattung (Ausschuss für Digitales und Staatsmodernisierung)", "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
+  "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)", "Mitteilungen der Bundesregierung (Bund Basis)",
+  "Parlamentarische Vorgänge und Drucksachen (Bund Basis)", "Plenartagesordnungen (Bund Basis)", "Sitzungskalender (Bund Basis)"];
+
+test("Pflicht ist genau, was eine erlaubte Quelle liefern kann; der Rest steht getrennt", () => {
+  const { pflicht, nichtAbgedeckt } = Q.bedarfFuerMandat(fachprofil, echterKatalog());
+  A.deepEqual(pflicht.map(b => b.name).sort(), PFLICHT);
+  for (const b of pflicht) A(b.pfade.length > 0 && b.pfade.every(p => darfLiefern(toCrawlerSource(p) || p)), `${b.name}: ${b.pfade.map(p => p.id)}`);
+  for (const name of ["Parlamentsmeldungen (Bund Basis)", "Bundespolitische Berichterstattung (Bund Basis)", "Zuständige Ausschüsse (Arbeit und Soziales)",
+    "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)"]) A(nichtAbgedeckt.includes(name), name);
+  A(nichtAbgedeckt.some(name => name.startsWith("Berichterstattung aus dem Wahlkreis")));
+  A(!pflicht.some(b => nichtAbgedeckt.includes(b.name)));
+});
+
+test("Eine erlaubte Quelle bleibt Pflicht, auch ausgeschaltet, zur Prüfung gesperrt oder ganz aus dem Katalog genommen", () => {
+  const ids = new Set(["rp-bundesregierung", "rp-dip", ...BT.QUELLEN.map(q => q.retrievalPathId)]);
+  for (const [fall, aendere] of Object.entries({
+    pausiert: p => ({ ...p, status: "paused" }), manuell: p => ({ ...p, activation_mode: "manual" }),
+    rechtepruefung: p => p.id === "rp-dip" ? { ...p, status: "paused" } : { ...p, rights_review_required: true }, defekt: p => ({ ...p, status: "broken" }), entfernt: () => null })) {
+    const { pflicht } = Q.bedarfFuerMandat(fachprofil, echterKatalog(p => ids.has(p.id) ? aendere(p) : p));
+    A.deepEqual(pflicht.map(b => b.name).sort(), PFLICHT, fall);
+    A.deepEqual(pflicht.filter(b => !b.pfade.length).map(b => b.name).sort(), PFLICHT.filter(n => !n.startsWith("Fachberichterstattung")), fall);
+  }
+  const ohnePakete = echterKatalog();
+  ohnePakete.packages = ohnePakete.packages.map(p => ({ ...p, status: "prepared" }));
+  A.deepEqual(Q.bedarfFuerMandat(fachprofil, ohnePakete).pflicht.map(b => b.name).sort(), PFLICHT, "vorbereitete Pakete");
+});
+
+test("Eine neue Erlaubnis macht den Bereich von selbst wieder zur Pflicht, ein Entzug nimmt ihn heraus", t => {
+  const katalog = echterKatalog(), namen = () => Q.planFuerMandat(fachprofil, katalog).map(b => b.name);
+  const NEU = "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)";
+  A(!namen().includes(NEU));
+  const mock = erlaube(t, "bmas.de");
+  A(namen().includes(NEU));
+  A(!Q.bedarfFuerMandat(fachprofil, katalog).nichtAbgedeckt.includes(NEU));
+  mock.mock.mockImplementation(q => darfLiefern(q) && !/bundesregierung\.de/.test(q.rssUrl || q.url || ""));
+  A(!namen().includes("Mitteilungen der Bundesregierung (Bund Basis)"));
+});
+
+test("Ohne erlaubten Bereich, ohne Katalog und bei Lesefehler bleibt der Stand unbekannt", async () => {
+  const w = welt();
+  A.equal(Q.planFuerMandat({ id: "x", parliamentType: "Landtag", state: "Bremen", constituency: "X" }, echterKatalog()), null);
+  A.equal(Q.planFuerMandat(fachprofil, { packages: [], packagePaths: [], retrievalPaths: [], publishers: [] }), null);
+  A.equal(Q.bedarfFuerMandat(fachprofil, null), null);
+  Object.assign(w.profil, { parliamentType: "Landtag", state: "Bremen", listenmandat: true });
+  const ohne = await w.lese();
+  A.equal(ohne.zustand, "unbekannt"); A.equal(Q.vollversorgungBestaetigt(ohne), false);
+});
+
+test("Fällt eine erlaubte Pflichtquelle aus, bleibt der Morgenstand offen", async () => {
+  const w = welt();
+  w.abruf(w.presse);
+  A.equal((await w.lese()).zustand, "kein-bekannter-rueckstand");
+  w.rows.find(r => r.payload.quelle.id === "dip").status = "fehlgeschlagen";
+  const stand = await w.lese();
+  A.deepEqual([stand.zustand, stand.informationsluecken], ["offen", ["Parlamentarische Vorgänge und Drucksachen (Bund Basis)"]]);
+  A.equal(Q.vollversorgungBestaetigt(stand), false); A.equal(Q.hatRueckstand(stand), true);
 });

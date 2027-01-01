@@ -240,6 +240,16 @@ test("Drei Artikel mit demselben Hindernis fallen nach drei Stunden auf, regulä
   assert.deepEqual((await pruefe(Array(1000).fill(P + "budget-nicht-verfuegbar"))).befunde, [B.casUnbekannt], "gekappt");
 });
 
+test("Eine ausgefallene Pflichtquelle warnt, ein Bereich ohne Erlaubnis nicht", async () => {
+  const morgen = (versorgung, vollstaendig) => { const s = stand("2026-12-12", "2026-12-12T06:28:00Z");
+    Object.assign(s.briefing.currentHelmutState.versorgung, versorgung); s.briefing.paketStatus.vollstaendig = vollstaendig; return s; };
+  const befunde = async (...a) => (await lese({ ...deps({ lesePaket: async () => morgen(...a) }), morgen: true })).befunde;
+  const ausfall = await befunde({ zustand: "offen", informationsluecken: ["Plenartagesordnungen (Bund Basis)"] }, false);
+  assert.ok(ausfall.includes(B.paketTeilweise) && ausfall.includes(B.informationenOffen));
+  const erlaubt = await befunde({ zustand: "kein-bekannter-rueckstand", informationsluecken: [] }, true);
+  assert.ok(!erlaubt.includes(B.paketTeilweise) && !erlaubt.includes(B.informationenOffen));
+});
+
 test("Einzelne nicht ausgewertete Artikel bleiben im Morgenbefund benannt", async () => {
   const mit = versorgung => { const s = stand("2026-12-12", "2026-12-12T06:28:00Z");
     Object.assign(s.briefing.currentHelmutState.versorgung, versorgung); return s; };

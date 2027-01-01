@@ -3075,13 +3075,20 @@ function renderAdmQuellen() {
 
   const abdeckung = src && src.abdeckung;
   const abdeckungLabels = { unbekannt: "Noch nicht verlässlich prüfbar", ohne_aktiven_bedarf: "Derzeit kein aktiver Bedarf", eingeschraenkt: "Lücken oder ungeprüfte Quellen", versorgung_belegt: "Versorgung in den geprüften Belegen bestätigt" };
+  const nichtAbgedeckt = (abdeckung && Array.isArray(abdeckung.nichtAbgedeckt) ? abdeckung.nichtAbgedeckt : []);
+  const abdeckungText = abdeckung && abdeckung.status === "versorgung_belegt" && nichtAbgedeckt.length
+    ? "Erlaubte Quellen in den geprüften Belegen bestätigt, nicht alle Bereiche abgedeckt"
+    : abdeckungLabels[abdeckung && abdeckung.status] || "Noch nicht verlässlich prüfbar";
   const pruefung = src && src.letzteAutomatischeAbdeckungspruefung;
   const abdeckungCard = admCard("Gleiche Regeln für die Quellenversorgung", "Für jedes Fachgebiet, jedes Bundesland und jede Partei gelten dieselben passenden Anforderungen.",
     !abdeckung ? admEmpty("Die Abdeckungsprüfung liegt noch nicht vor.") : `
-      <p><strong>${escapeHtml(abdeckungLabels[abdeckung.status] || "Noch nicht verlässlich prüfbar")}</strong></p>
+      <p><strong>${escapeHtml(abdeckungText)}</strong></p>
       ${abdeckung.summary ? `<p>${admNum(abdeckung.summary.errors)} Lücken mit Handlungsbedarf · ${admNum(abdeckung.summary.warnings)} Warnungen · ${admNum(abdeckung.summary.missingExpectedPackages)} noch fehlende Pakete im installierten Katalog.</p>` : ""}
       ${(abdeckung.findings || []).length ? admTableShell("qw-abdeckung", ["Bereich", "Befund", "Nächster Schritt"], abdeckung.findings.map((f) => `<tr><td>${escapeHtml(f.packageKey || f.sourceId || "Katalog")}</td><td>${escapeHtml(f.message)}</td><td>${escapeHtml(f.action)}</td></tr>`).join("")) : admEmpty("Keine einzelnen Befunde vorhanden; Prüfstatus und Grenzen beachten.")}
       ${abdeckung.summary?.omittedFindings ? `<p class="adm-note">${admNum(abdeckung.summary.omittedFindings)} weitere Hinweise sind in dieser Übersicht nicht einzeln aufgeführt.</p>` : ""}
+      ${nichtAbgedeckt.length ? `<h3>Nicht abgedeckt, keine Erlaubnis</h3>
+      <p class="adm-note">Für diese Bereiche darf Helmut heute keine Quelle nutzen. Das ist keine Störung. Mit einer Erlaubnis und einem passenden Abrufweg werden sie wieder verlangt.</p>
+      ${admTableShell("qw-nicht-abgedeckt", ["Bereich", "Betroffene Mandate"], nichtAbgedeckt.map((b) => `<tr><td data-label="Bereich">${escapeHtml(b.bereich)}</td><td data-label="Betroffene Mandate">${admNum(b.mandate)}</td></tr>`).join(""))}` : ""}
       <p class="adm-note">${pruefung ? `Letzte automatische Prüfung im Quellenlauf: ${escapeHtml(admDateTime(pruefung.erhobenAm))} · ${escapeHtml(abdeckungLabels[pruefung.status] || "Unbekannt")}` : "Noch kein gespeicherter automatischer Prüflauf vorhanden."}</p>
       ${(abdeckung.limits || []).map((note) => `<p class="adm-note">${escapeHtml(note)}</p>`).join("")}`);
 

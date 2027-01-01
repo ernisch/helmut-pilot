@@ -69,14 +69,17 @@ async function rufeAb(weg) {
     A(gesperrt.length >= 2 && gesperrt.some(p => p.id === "rp-alt"));
     for (const p of gesperrt) A.match(p.grund, /^quellenrechte-gesperrt: /);
   });
-  await test("Fehlt durch die Sperre ein Pflichtbereich, nennt ihn das Briefing als Lücke", () => {
+  await test("Ohne erlaubte Quelle ist ein Bereich nicht abgedeckt; eine erlaubte, ausgeschaltete Quelle bleibt eine Lücke", () => {
     const modell = require("../lib/helmut/quellenarchitektur").buildFullModel(), frei = new Set(WEGE.bleibend.map(w => w[0]));
-    const bereiche = require("../lib/helmut/morgen-abdeckung").planFuerMandat({ parliamentType: "Bundestag", state: "Niedersachsen", committees: ["Arbeit und Soziales"] }, {
+    const { pflicht: bereiche, nichtAbgedeckt } = require("../lib/helmut/morgen-abdeckung").bedarfFuerMandat({ parliamentType: "Bundestag", state: "Niedersachsen", committees: ["Arbeit und Soziales"] }, {
       ...modell, packages: modell.packages.map(p => ({ ...p, status: "active" })),
       retrievalPaths: modell.retrievalPaths.map(p => ({ ...p, status: frei.has(p.id) ? "healthy" : "paused", activation_mode: frei.has(p.id) ? "auto" : "manual" }))
     });
     const leer = bereiche.filter(b => !b.pfade.length).map(b => b.name);
-    for (const name of ["Parlamentsmeldungen (Bund Basis)", "Plenartagesordnungen (Bund Basis)", "Sitzungskalender (Bund Basis)"]) A(leer.includes(name), name);
+    for (const name of ["Parlamentsmeldungen (Bund Basis)", "Bundespolitische Berichterstattung (Bund Basis)", "Mitteilungen der zuständigen Ministerien (Arbeit und Soziales)"]) {
+      A(nichtAbgedeckt.includes(name), name); A(!bereiche.some(b => b.name === name), name);
+    }
+    for (const name of ["Plenartagesordnungen (Bund Basis)", "Sitzungskalender (Bund Basis)"]) A(leer.includes(name), name);
     A(!leer.includes("Parlamentarische Vorgänge und Drucksachen (Bund Basis)"), "DIP deckt die Drucksachen ab");
   });
   // Faktenweg des Bundestags: docs/betrieb/bundestag-faktenbetrieb-20261118.md, Migration 20261231160000.
@@ -149,7 +152,7 @@ async function rufeAb(weg) {
     }).filter(b => !b.pfade.length).map(b => b.name);
     const vorher = leer(false), nachher = leer(true);
     A.deepEqual(vorher.filter(name => !nachher.includes(name)).map(name => name.split(" (")[0]).sort(), ["Ausschusstagesordnungen", "Plenartagesordnungen", "Sitzungskalender"]);
-    A(nachher.includes("Parlamentsmeldungen (Bund Basis)"));
+    A(nachher.includes("Parlamentarische Vorgänge und Drucksachen (Bund Basis)"), "DIP ist erlaubt und hier ausgeschaltet");
   });
   console.log(`${n}/${n} bestanden`);
 })().catch(e => { console.error("FAIL", e); process.exit(1); });

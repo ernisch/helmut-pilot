@@ -301,5 +301,16 @@ api.setData("sources", { ...basis, abdeckung: { status: "versorgung_belegt", sum
 const provenCoverage = api.render();
 check("G11 Bestätigung bezieht sich ausdrücklich auf geprüfte Belege", provenCoverage.includes("Versorgung in den geprüften Belegen bestätigt"));
 
+check("G12 Ohne offene Erlaubnis gibt es keine Liste", !provenCoverage.includes("Nicht abgedeckt, keine Erlaubnis"));
+
+api.setData("sources", { ...basis, abdeckung: { status: "versorgung_belegt", summary: null, findings: [], limits: [],
+  nichtAbgedeckt: [{ bereich: "Parlamentsmeldungen (Bund Basis)", mandate: 2 }, { bereich: attack, mandate: 1 }] } });
+const ohneErlaubnis = api.render();
+check("G13 Bereiche ohne Erlaubnis stehen in eigener Liste, nicht als Störung", ohneErlaubnis.includes("Nicht abgedeckt, keine Erlaubnis")
+  && ohneErlaubnis.includes("Parlamentsmeldungen (Bund Basis)") && ohneErlaubnis.includes("Das ist keine Störung"));
+check("G14 Mit offenen Bereichen behauptet die Verwaltung keine volle Versorgung", ohneErlaubnis.includes("nicht alle Bereiche abgedeckt")
+  && !ohneErlaubnis.includes("Versorgung in den geprüften Belegen bestätigt"));
+check("G15 Bereichsnamen können kein HTML einschleusen", !ohneErlaubnis.includes(attack));
+
 console.log(`\n${failed === 0 ? "ALLE GRÜN" : failed + " FEHLGESCHLAGEN"} — ${passed}/${passed + failed} Quellen-UI-Assertions`);
 process.exit(failed > 0 ? 1 : 0);
