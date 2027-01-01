@@ -154,7 +154,10 @@ const SIMULIERT = [
         // Mit vollständigem Paket heißt der Leerstand „stale“, sonst „empty“. Entscheidend ist, dass nichts als neu gilt.
         assert(["empty", "stale"].includes(h.status), `${tag} ${id}: Briefing meldet etwas Neues an einem Tag ohne Neuigkeit`);
         assert(!h.primaryItem && h.emptyState?.headline && h.emptyState.detail, `${tag} ${id}: Leerstand ohne Erklärung`);
-        assert(/Handlungsbedarf ist (?:daraus )?derzeit nicht belegt/.test(klartext(b.tage[tag].gelesen[id].html.briefing)), `${tag} ${id}: Leerstand ist nicht sichtbar`);
+        // Der Leser sieht den Hinweis auf laufende Themen oder ältere Vorgänge mit ihrem Datum, nie etwas mit dem Datum des ruhigen Tages.
+        const text = klartext(b.tage[tag].gelesen[id].html.briefing), datum = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(tag));
+        assert(/In der Lage laufen \d+ Themen weiter|Handlungsbedarf ist (?:daraus )?derzeit nicht belegt/.test(text) || /Ihre Vorgänge .*\d{1,2}\. \S+ 2027/.test(text), `${tag} ${id}: Leerstand ist nicht sichtbar`);
+        assert(!text.includes(datum), `${tag} ${id}: Vorgang mit dem Datum des ruhigen Tages`);
       }
     }
     return `${tag}: ${neu ? "Neuigkeit" : "Leerstand"}`;
