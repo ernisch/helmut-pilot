@@ -182,7 +182,7 @@ check("Neue Einzelmeldung wird nicht als Ruhelage bezeichnet", einzelVertrag.ruh
 const einzelHtml = require("./lib/briefing-ansichten")(einzelAusgabe, NOW.toISOString()).html.briefing;
 check("Echter Renderer zeigt Hauptvorgang ohne falsche Meldung über einen ruhigen Tag",
   einzelHtml.includes(freshState.primaryItem.displayTitle)
-  && !einzelHtml.includes("Heute liegt keine neue Meldung vor."));
+  && !einzelHtml.includes("liegt heute keine neue Meldung vor."));
 check("Frischezählung verändert keine Eingangsmeldungen", JSON.stringify(einzel) === unveraendert);
 
 const mitWeiterem = decorate(briefingWith({ ...freshState, items: [

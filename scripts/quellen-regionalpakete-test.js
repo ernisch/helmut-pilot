@@ -2,7 +2,7 @@
 // Regionalpakete Berlin und Brandenburg: Werte der Migration, Zuordnung der Mandate und Wirkung auf Pflichtbereiche und Abrufe.
 // Das SQL selbst läuft in quellenrechte-sperre-datenbank-test.js. Aufruf: node scripts/lokal.js -- node scripts/quellen-regionalpakete-test.js
 const A = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
-const M = require("../lib/helmut/quellenarchitektur/source-mode"), { planFuerMandat } = require("../lib/helmut/morgen-abdeckung");
+const M = require("../lib/helmut/quellenarchitektur/source-mode"), { planFuerMandat, bedarfFuerMandat } = require("../lib/helmut/morgen-abdeckung");
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur"), { v1Sources } = require("../lib/helmut/sources");
 const { resolveProfilePackages } = require("../lib/helmut/quellenarchitektur/profile-packages");
 const { recht } = require("../lib/helmut/quellenrechte"), { STAT } = require("../lib/helmut/quellen-amtlich");
@@ -33,7 +33,7 @@ const MANDATE = [
 const stand = (p, k) => {
   const plan = M.buildRelationalCrawlPlan({ ...k, legacySources: v1Sources, env: {}, profiles: [p] });
   return { bereiche: planFuerMandat(p, k).map(b => [b.name, b.pfade.map(w => w.id)]), abruf: plan.aktiv.map(w => w.id).sort(),
-    mandat: M.planQuellenFuerProfil(plan, p).map(q => q.id).sort() };
+    ohne: bedarfFuerMandat(p, k).nichtAbgedeckt, mandat: M.planQuellenFuerProfil(plan, p).map(q => q.id).sort() };
 };
 const dazu = (vor, nach) => { A.deepEqual(vor.filter(id => !nach.includes(id)), []); return nach.filter(id => !vor.includes(id)); };
 
@@ -59,11 +59,12 @@ test("Zuordnung: Nur Mandate mit gültigem Bezug zu Berlin oder Brandenburg beko
 });
 test("Pflichtbereiche: Kein Mandat bekommt einen neuen, keiner gilt durch das Paket als versorgt", () => {
   for (const [p, paket] of MANDATE) {
-    const vorher = stand(p, katalog(null, true)).bereiche, nachher = stand(p, katalog("active", true)).bereiche;
-    A.deepEqual(nachher, vorher, p.id);
+    const vorher = stand(p, katalog(null, true)), nachher = stand(p, katalog("active", true));
+    A.deepEqual([nachher.bereiche, nachher.ohne], [vorher.bereiche, vorher.ohne], p.id);
     if (!/berlin|brandenburg/.test(paket)) continue;
-    const name = modell.packages.find(x => x.key === paket).name, region = nachher.filter(([b]) => b.includes(`(${name})`));
-    A.equal(region.length, 1, p.id); A.deepEqual(region[0][1], [], p.id); // Statistik ersetzt keine Berichterstattung.
+    const name = modell.packages.find(x => x.key === paket).name, dieRegion = b => b.includes(`(${name})`);
+    // Für regionale Medien gibt es keine Erlaubnis. Statistik ersetzt keine Berichterstattung: Der Bereich steht als nicht abgedeckt da.
+    A.equal(nachher.ohne.filter(dieRegion).length, 1, p.id); A(!nachher.bereiche.some(([b]) => dieRegion(b)), p.id);
   }
 });
 test("Abrufe: Erst Paket und Weg zusammen ergeben einen neuen Abruf, und nur für Berlin und Brandenburg", () => {
