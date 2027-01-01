@@ -328,17 +328,23 @@ test("Die App zeigt Medium, Suche, Fundzeit, Link und Kennzeichnung, aber keine 
   const zeige = (hinweise, stand = leer) => require("./lib/briefing-ansichten")(
     { currentRadarState: { ...stand, presseHinweise: hinweise } }, iso(NOW)).html.radar;
   const html = zeige([hinweis(1, "thema")]);
-  A.match(html, /Artikel bei DIE ZEIT/); A.match(html, /Passt zu Ihrer Suche: Bundespolitik · Gefunden: 31\. Dez\. 2026, 10:59 Uhr · Nicht ausgewertet/);
+  A.match(html, /DIE ZEIT: Treffer zu „Bundespolitik“/); A.match(html, />Gefunden: 31\. Dez\. 2026, 10:59 Uhr</);
+  A.equal(html.match(/nicht ausgewertet/gi).length, 1);
   A.match(html, /href="https:\/\/www\.zeit\.de\/politik\/beispiel-1"/);
   A.match(html, /HELMUT hat diese Artikel nicht gelesen und nicht ausgewertet/);
   A.ok(html.includes(`href="${G.NENNUNG.url}"`) && html.includes(G.NENNUNG.name));
   A.match(html, /keine neuen ausgewerteten Hinweise/); A.doesNotMatch(html, /Neueste Quelle/);
-  A.match(zeige([hinweis(1, "thema", { ueberschrift: "Wörtlicher <b>Titel</b>" })]), /Wörtlicher &lt;b&gt;Titel&lt;\/b&gt;/);
+  const mitTitel = zeige([hinweis(1, "thema", { ueberschrift: "Wörtlicher <b>Titel</b>" })]);
+  A.match(mitTitel, /Wörtlicher &lt;b&gt;Titel&lt;\/b&gt;/); A.match(mitTitel, /DIE ZEIT · Passt zu Ihrer Suche: Bundespolitik · Gefunden: 31/);
   const ohne = zeige([]);
   A.doesNotMatch(ohne, /Presse-Hinweise|gdeltproject/); A.match(ohne, /gibt es keine neuen Hinweise/);
   // Vier Hinweise: drei in der Vorschau, der Rest über den vorhandenen Knopf.
   const viele = zeige([1, 2, 3, 4].map(n => hinweis(n, "thema")));
-  A.equal(viele.match(/Artikel bei/g).length, 3); A.match(viele, /Alle Hinweise anzeigen \(4\)/);
+  A.equal(viele.match(/Treffer zu/g).length, 3); A.match(viele, /Alle Hinweise anzeigen \(4\)/);
+  // Ausgewertete Hinweise verdrängen die Presse-Hinweise nicht aus der Vorschau.
+  const sitzungen = [1, 2, 3].map(n => ({ id: "s" + n, title: "Sitzung " + n, sourceName: "Deutscher Bundestag", sourceUrl: `https://www.bundestag.de/resource/blob/${n}/to.pdf` }));
+  const beides = zeige([hinweis(1, "thema")], { ...leer, environment: { party: [], constituency: [], committees: sitzungen } });
+  A.match(beides, /Sitzung 3/); A.match(beides, /DIE ZEIT: Treffer zu/); A.doesNotMatch(beides, /Alle Hinweise anzeigen/);
   A.doesNotMatch(zeige([hinweis(1, "thema")], { ...leer, status: "error" }), /Presse-Hinweise/);
 });
 

@@ -6102,6 +6102,10 @@ function hstandKicker(icon, label, tone) {
 
 // --- Entry: der Stand oder ein ehrlicher Zustand ---------------------------
 function renderHelmutStandView() {
+  return mitDipSeitenhinweis(renderHelmutStandInhalt);
+}
+
+function renderHelmutStandInhalt() {
   const state = briefing && briefing.currentHelmutState;
   if (!state || typeof state !== "object") return renderHstandUnavailable();
   if (state.status === "error" || state.errorState) return renderHstandStateCard(state, "error");
@@ -6110,7 +6114,7 @@ function renderHelmutStandView() {
   // „Ausfuehrlich lesen“) -> „Danach wichtig“ -> drei Spalten -> Quellen.
   // Alle Inhalte bleiben dieselben, belegten Bausteine; nur Anordnung und Gewichtung.
   // Kommunikation, Aufgaben, Kennzahlen und Mandatsprofil liegen auf allen Breiten unter einem ruhigen „Weitere Angaben“.
-  const weitere = `${renderHstandComms(state)}${renderHstandActions(state)}<div class="ui-source-details ui-briefing-primary"><p class="ui-eyebrow">Einordnung und Quellen zum wichtigsten Vorgang</p>${renderBriefingEinstufung(state)}${renderHstandPrimary(state)}${renderBriefingHerkunft(state)}</div><div class="ui-hero-mandate">${renderUiMandateContext()}</div>`;
+  const weitere = `${renderHstandComms(state)}${renderHstandActions(state)}<div class="ui-source-details ui-briefing-primary"><p class="ui-eyebrow">Einordnung und Quellen zum wichtigsten Vorgang</p>${renderBriefingEinstufung(state)}${renderHstandPrimary(state, true)}${renderBriefingHerkunft(state)}</div><div class="ui-hero-mandate">${renderUiMandateContext()}</div>`;
   const weitereBlock = `<details class="ui-source-evidence hstand-state-details ui-hero-weitere"><summary>Weitere Angaben</summary>${weitere}</details>`;
   const details = [
     `<div class="ui-briefing-context">${renderHstandRiskChance(state)}</div>`,
@@ -6252,7 +6256,7 @@ function renderHstandHeader(mitInhalt = false) {
   const nurVortag = briefing?.reason === "tagespaket-fehlt" && !briefing.gespeicherterNachweis?.erzeugtAm;
   const stand = (!nurVortag || mitInhalt ? uiStandText() : "") || (mitInhalt && !previewMode ? "Stand: nicht bekannt" : "");
   return `
-    ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.")}
+    ${renderUiPageHeader(timeGreeting((profile?.fullName || "").split(/\s+/)[0]), "Ihr Briefing. Was jetzt Ihre Aufmerksamkeit braucht.", "", true)}
     ${stand ? `<div class="hstand-head ui-briefing-status${nurVortag ? " ui-briefing-status--vortag" : ""}">
       <p class="hstand-meta-line" data-ui-stand>${HELMUT_ICON_CLOCK}<span class="hstand-zeit">${escapeHtml(stand)}</span></p>
       ${nurVortag ? '<p class="hstand-frische" data-ui-vortag>Ihr Briefing für heute wird noch erstellt.</p>' : ""}
@@ -6371,7 +6375,8 @@ function hstandQuelleHref(item) {
   return url;
 }
 
-function renderHstandPrimary(state) {
+// Unter dem Hauptvorgang stehen Quellenhinweis und Beratungsstand schon am Originallink (`ohneQuellenhinweise`).
+function renderHstandPrimary(state, ohneQuellenhinweise = false) {
   const p = state.primaryItem;
   if (!p || typeof p !== "object") return "";
   const title = hstandText(p.displayTitle) || hstandText(p.title);
@@ -6394,8 +6399,7 @@ function renderHstandPrimary(state) {
         ${when ? `<div class="hstand-metric"><dt>${ueberwiesen ? "Überwiesen" : `<span class="hstand-mk-full">Quellenstand</span><span class="hstand-mk-short">Quelle</span>`}</dt><dd>${escapeHtml(ueberwiesen ? when.slice("Überwiesen: ".length) : when)}</dd></div>` : ""}
       </dl>
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${p.sourceName ? ` · ${escapeHtml(p.sourceName)}` : ""}</a>` : ""}
-      ${quelle ? renderSourceNotice(p, quelle) : ""}
-      ${quelle ? renderDipBeratungsstand(p, quelle) : ""}
+      ${quelle && !ohneQuellenhinweise ? renderSourceNotice(p, quelle) + renderDipBeratungsstand(p, quelle) : ""}
       ${briefingLageVerweis(p)}
     </section>`;
 }
@@ -7418,7 +7422,7 @@ function renderCommunicationVariants(decision) {
 
 function renderRadarView() {
   const state = (briefing && briefing.currentRadarState) || null;
-  return `<div class="radar2" id="radar2-root">${renderRadarInner(state)}</div>`;
+  return `<div class="radar2" id="radar2-root">${mitDipSeitenhinweis(() => renderRadarInner(state))}</div>`;
 }
 
 function renderRadarInner(state) {
@@ -7440,13 +7444,14 @@ function renderRadarInner(state) {
   const fullState = state && lageAbgleich.dynamics?.length < radarOpenableItems(state.dynamics).length
     ? { ...state, dynamics: lageAbgleich.dynamics } : state;
   if (state) state = { ...fullState, articles: lageAbgleich.rest, lageDoppelt: lageAbgleich.doppelt };
-  const active = RADAR_SEGMENTS.some(s => s.key === radarSegment) ? radarSegment : "party";
-  const visibleCount = radarOpenableItems(state?.mentions).length
+  const umfeld = RADAR_SEGMENTS.filter(s => radarOpenableItems(state?.environment?.[s.key]).length).map(s => s.key);
+  const active = umfeld.includes(radarSegment) ? radarSegment : umfeld[0] || "party";
+  const signale = radarOpenableItems(state?.mentions).length
     + radarOpenableItems(state?.environment?.[active]).length
-    + radarOpenableItems(state?.dynamics).length + radarOpenableItems(state?.articles).length
-    + radarPresseHinweise(state).length;
+    + radarOpenableItems(state?.dynamics).length + radarOpenableItems(state?.articles).length;
+  const presseZahl = radarPresseHinweise(state).length;
   // Für die Leertexte zählt der volle Bestand, nicht die gekappte Vorschau.
-  if (state) state = { ...state, presseAlle: radarPresseHinweise(state) };
+  if (state) state = { ...state, presseAlle: radarPresseHinweise(state), umfeld };
   if (state && !radarSignalsExpanded) {
     let remaining = 3;
     const take = values => {
@@ -7456,25 +7461,25 @@ function renderRadarInner(state) {
     };
     state = { ...state, mentions: take(state.mentions),
       environment: { ...state.environment, [active]: take(state.environment?.[active]) },
-      environmentPreviewHidden: radarOpenableItems(state.environment?.[active]).length > 0 && remaining === 0,
-      dynamics: take(state.dynamics), articles: take(state.articles), presseHinweise: take(state.presseHinweise) };
+      dynamics: take(state.dynamics), articles: take(state.articles),
+      // Eigene Vorschau: Ausgewertete Hinweise verdrängen die Presse-Hinweise nicht.
+      presseHinweise: radarOpenableItems(state.presseHinweise).slice(0, 3) };
   }
   const hasContent = fullState && radarStateHasContent(fullState);
   const quellenzeiten = [];
   const summary = hasContent ? renderRadarSummary(fullState) : "";
   const body = !hasContent
-    // Ohne lesbaren Radar wird auch ueber einzelne Bereiche nichts behauptet.
-    ? renderRadarEmpty(state) + (radarDisruption(state) ? "" : renderRadarEnvironment(state, quellenzeiten))
+    ? renderRadarEmpty(state)
     : `
         ${summary}
         ${state.mentions?.length || !radarOpenableItems(fullState.mentions).length ? renderRadarAboutYou(state, "", quellenzeiten) : ""}
         ${renderRadarEnvironment(state, quellenzeiten)}
-        ${state.dynamics?.length || !radarOpenableItems(fullState.dynamics).length ? renderRadarDynamics(state, quellenzeiten) : ""}
+        ${state.dynamics?.length ? renderRadarDynamics(state, quellenzeiten) : ""}
         ${(state.articles?.length || Number(state.lageDoppelt) > 0) ? renderRadarArticles(state, quellenzeiten) : ""}
       `;
   // Presse-Hinweise sind keine ausgewerteten Meldungen: eigener Abschnitt, auch unter einem leeren Radar.
   const presse = renderRadarPresse(state);
-  const more = visibleCount > 3 ? `<button class="secondary-button" type="button" data-radar-expand="all" aria-expanded="${radarSignalsExpanded}">${radarSignalsExpanded ? "Weniger anzeigen" : `Alle Hinweise anzeigen (${visibleCount})`}</button>` : "";
+  const more = signale > 3 || presseZahl > 3 ? `<button class="secondary-button" type="button" data-radar-expand="all" aria-expanded="${radarSignalsExpanded}">${radarSignalsExpanded ? "Weniger anzeigen" : `Alle Hinweise anzeigen (${signale + presseZahl})`}</button>` : "";
   return `${renderRadarHeader(fullState, quellenzeiten)}${body}${presse}${more}`;
 }
 
@@ -7499,12 +7504,13 @@ function renderRadarPresse(state) {
 function renderRadarPresseRow(h) {
   const tag = radarTime(h.gefundenAm), zeit = tag && `${tag}, ${formatBerlinTimeOnly(new Date(h.gefundenAm))} Uhr`;
   // `ueberschrift` liefert der Server nur nach geklärter Rechtsfrage (PRESSE_UEBERSCHRIFT_ANZEIGEN).
-  const titel = h.ueberschrift || `Artikel bei ${h.sourceName}`;
+  // Ohne sie nennt die Zeile Medium und Suche. Dass HELMUT nichts ausgewertet hat, steht einmal über der Liste.
+  const titel = h.ueberschrift || `${h.sourceName}: Treffer zu „${h.suche}“`;
   return `<div class="radar2-item radar2-item--direkt">${radarRowWrap(radarItemHref(h), `
     <div class="radar2-row-body">
       <h3 class="radar2-row-title">${escapeHtml(titel)}</h3>
-      <div class="radar2-row-meta"><span class="radar2-row-sub">${escapeHtml([h.ueberschrift ? h.sourceName : "",
-        `Passt zu Ihrer Suche: ${h.suche}`, zeit ? `Gefunden: ${zeit}` : "", "Nicht ausgewertet"].filter(Boolean).join(" · "))}</span></div>
+      <div class="radar2-row-meta"><span class="radar2-row-sub">${escapeHtml([h.ueberschrift ? `${h.sourceName} · Passt zu Ihrer Suche: ${h.suche}` : "",
+        zeit ? `Gefunden: ${zeit}` : ""].filter(Boolean).join(" · "))}</span></div>
     </div>
   `)}</div>`;
 }
@@ -7696,8 +7702,11 @@ function renderRadarMentionCard(m) {
 // --- Dein Umfeld (Partei / Wahlkreis / Ausschüsse) --------------------------
 function renderRadarEnvironment(state, quellenzeiten) {
   const env = state?.environment || {};
-  const active = RADAR_SEGMENTS.some((s) => s.key === radarSegment) ? radarSegment : "party";
-  const tabs = RADAR_SEGMENTS.map((s) => {
+  // Nur Bereiche mit Inhalt bekommen einen Reiter; `umfeld` nennt sie vor der Kappung der Vorschau.
+  const bereiche = RADAR_SEGMENTS.filter(s => state?.umfeld?.includes(s.key) || radarOpenableItems(env[s.key]).length);
+  if (!bereiche.length) return "";
+  const active = bereiche.some((s) => s.key === radarSegment) ? radarSegment : bereiche[0].key;
+  const tabs = bereiche.map((s) => {
     const isActive = s.key === active;
     return `<button class="radar2-seg ${isActive ? "is-active" : ""}" type="button" role="tab" aria-selected="${isActive}" data-radar-segment="${s.key}">${escapeHtml(s.label)}</button>`;
   }).join("");
@@ -7707,7 +7716,7 @@ function renderRadarEnvironment(state, quellenzeiten) {
   // ECHTE erweiterte Liste (Daten liegen vor) hinter einem segmentspezifischen Button.
   const RADAR_ENV_PREVIEW = 3;
   const shown = (radarSignalsExpanded || radarEnvExpanded) ? items : items.slice(0, RADAR_ENV_PREVIEW);
-  const list = shown.length ? renderRadarQuellenliste(shown, renderRadarEnvRow, quellenzeiten) : radarEmptyHint(state?.environmentPreviewHidden ? "Weitere belegte Hinweise finden Sie unter „Alle Hinweise anzeigen“." : radarSectionEmptyText(active === "party" ? "Partei- oder Fraktionshinweise" : active === "constituency" ? "Wahlkreishinweise" : "Ausschusshinweise"));
+  const list = shown.length ? renderRadarQuellenliste(shown, renderRadarEnvRow, quellenzeiten) : radarEmptyHint("Weitere belegte Hinweise finden Sie unter „Alle Hinweise anzeigen“.");
   const more = !radarSignalsExpanded && items.length > RADAR_ENV_PREVIEW
     ? `<button class="radar2-more-link radar2-more-link--block" type="button" data-radar-expand="environment">${radarEnvExpanded ? "Weniger anzeigen" : `${escapeHtml(seg.more)} (${items.length})`} <span aria-hidden="true">›</span></button>`
     : "";
@@ -7742,9 +7751,7 @@ function renderRadarDynamics(state, quellenzeiten) {
   const all = radarOpenableItems(state.dynamics);
   const expanded = radarSignalsExpanded || radarDynamicsExpanded;
   const shown = expanded ? all : all.slice(0, 3);
-  const body = all.length
-    ? renderRadarQuellenliste(shown, renderRadarDynamicCard, quellenzeiten, "lastUpdatedAt")
-    : radarEmptyHint(radarSectionEmptyText("Dynamikhinweise"));
+  const body = renderRadarQuellenliste(shown, renderRadarDynamicCard, quellenzeiten, "lastUpdatedAt");
   return `
     <section class="radar2-section">
       ${radarSectionHead("activity", "Beobachtete Entwicklungen", "dynamics", expanded, !radarSignalsExpanded && all.length > 3)}
@@ -7855,11 +7862,6 @@ function radarDisruption(state) {
     : reason === "store-error" || reason === "v3-store-disabled" || state?.available === false || fehler ? "stoerung"
       : reason === "keine-vorgaenge" && radarVerarbeitungHeute(state)?.zustand !== "geprueft" ? "datenluecke" : "";
   return kind ? { kind, title: "Ihr Radar ist gerade nicht verfügbar.", sub: "Bitte später erneut öffnen." } : null;
-}
-
-// Die Aussage gilt nur fuer diese Ansicht, nie fuer die Nachrichtenlage insgesamt.
-function radarSectionEmptyText(subject) {
-  return `In diesem Radar gibt es keine ${subject}.`;
 }
 
 function radarNamenssucheLeertext(state) {
@@ -7990,7 +7992,7 @@ function rerenderRadar() {
   const root = document.getElementById("radar2-root");
   if (!root) { render(); return; }
   const state = (briefing && briefing.currentRadarState) || null;
-  root.innerHTML = renderRadarInner(state);
+  root.innerHTML = mitDipSeitenhinweis(() => renderRadarInner(state));
   bindRadarActions();
 }
 
@@ -11115,6 +11117,17 @@ function dipDokumentangabe(href) {
   return pfad.startsWith("brd/") ? "BR-Drucksache" : pfad.startsWith("brp/") ? "BR-Plenarprotokoll"
     : pfad.startsWith("btp/") ? "BT-Plenarprotokoll" : "BT-Drucksache";
 }
+// Allgemeine Vorbehalte zu DIP stehen in Briefing und Radar einmal am Seitenende; jede Karte nennt nur ihren eigenen
+// Stand. Einzeln gezeigte Quellen (Lage-Detail) behalten den vollen Text.
+let dipSeite = null;
+function mitDipSeitenhinweis(render) {
+  const aussen = dipSeite, seite = dipSeite = { hinweis: false };
+  try {
+    const html = render();
+    return seite.hinweis ? `${html}<p class="source-notice" data-dip-seitenhinweis>Zu den Beratungsständen aus DIP: Angaben für diese Anzeige ausgewählt und gegliedert. Spätere Änderungen sind nicht bestätigt. Ohne genannte Abrufzeit ist kein Abrufbeleg gespeichert.</p>` : html;
+  } finally { dipSeite = aussen; }
+}
+
 function renderDipBeratungsstandKern(source, articleHref) {
   const values=source?.dipBeratungsstaende;
   if (!Array.isArray(values) || values.length>20) return "";
@@ -11123,6 +11136,10 @@ function renderDipBeratungsstandKern(source, articleHref) {
       && !u.username && !u.password && !u.port && !u.search && /^\/(?:bt[dp]|br[dp])\/(?:\d{2}|\d{4})\/.+\.pdf$/.test(u.pathname) ? u.href : ""; }
     catch { return ""; }
   };
+  if (!values.length && dipSeite && source.dipDokumentUrl===articleHref && pdf(articleHref)) {
+    dipSeite.hinweis = true;
+    return `<p class="source-notice" data-dip-beratungsstand>${escapeHtml(dipDokumentangabe(articleHref))}. Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="https://dip.bundestag.de/" target="_blank" rel="noopener noreferrer">Originaldaten kostenlos bei DIP</a>. Beratungsstand unbekannt: amtliche Vorgangszuordnung noch nicht belegt.</p>`;
+  }
   if (!values.length) return source.dipDokumentUrl===articleHref && pdf(articleHref)
     ? `<p class="source-notice" data-dip-beratungsstand>${escapeHtml(dipDokumentangabe(articleHref))}. Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="https://dip.bundestag.de/" target="_blank" rel="noopener noreferrer">Originaldaten kostenlos bei DIP</a>. Angaben für diese Anzeige ausgewählt. Aktueller Beratungsstand unbekannt: Eine amtliche Vorgangszuordnung ist zu diesem Dokument noch nicht belegt.</p>` : "";
   const dokument = pdf(articleHref) ? `${escapeHtml(dipDokumentangabe(articleHref))}. ` : "";
@@ -11131,7 +11148,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
       || s.originalUrl!==`https://dip.bundestag.de/vorgang/-/${s.vorgangId}` || s.folgestand!=="unbekannt"
       || typeof s.titel!=="string" || typeof s.stand!=="string" || !Array.isArray(s.schritte) || s.schritte.length>12
       || s.gelesenAm!==null && (typeof s.gelesenAm !== "string" || !Number.isFinite(Date.parse(s.gelesenAm)))) return "";
-    const read=s.gelesenAm ? ` Zuletzt abgerufen: ${s.gelesenAm}.` : " Kein gespeicherter Abrufbeleg vorhanden.";
+    const read=s.gelesenAm ? ` Zuletzt abgerufen: ${s.gelesenAm}.` : dipSeite ? "" : " Kein gespeicherter Abrufbeleg vorhanden.";
     const dates=[s.dokumentdatum ? `Dokumentstand: ${s.dokumentdatum}` : "",
       s.aktualisiert ? `DIP-Aktualisierung: ${s.aktualisiert}` : ""].filter(Boolean).join(" · ");
     const verkuendungen = Array.isArray(s.verkuendungen) && s.verkuendungen.length <= 4 && s.gelesenAm
@@ -11162,7 +11179,9 @@ function renderDipBeratungsstandKern(source, articleHref) {
         p.fortsetzung ? "Fortsetzung" : "",p.nachtrag ? "Nachtrag" : ""].filter(Boolean).join(" · ");
       return `<p>${escapeHtml(`${p.datum}: ${kontext}; ${p.phase}; ${p.dokumentnummer}`)} <a href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">Originalbeleg</a>${[...b,...u].map(v=>`<br>${escapeHtml(v)}`).join("")}</p>`;
     }).join("");
-    return `<div class="source-notice" data-dip-beratungsstand><p>${dokument}Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="${escapeAttribute(s.originalUrl)}" target="_blank" rel="noopener noreferrer">DIP-Vorgang ${escapeHtml(s.vorgangId)} · Originaldaten kostenlos</a>. Strukturierte Angaben für diese Anzeige ausgewählt und gegliedert.</p>${escapeHtml(s.titel)}<p>Beratungsstand laut DIP: ${escapeHtml(s.stand)}.${escapeHtml(read)} ${escapeHtml(dates)}</p>${verkuendungen}<p>Spätere Änderungen sind nicht bestätigt.</p>${s.positionenVollstaendig===false ? '<p>Der Verfahrensverlauf ist nicht vollständig belegt.</p>' : ""}${details ? `<details><summary>Belegte Verfahrensschritte</summary>${details}</details>` : ""}</div>`;
+    const unvollstaendig = s.positionenVollstaendig===false;
+    if (dipSeite) dipSeite.hinweis = true;
+    return `<div class="source-notice" data-dip-beratungsstand><p>${dokument}Quelle: Deutscher Bundestag/Bundesrat – DIP. <a href="${escapeAttribute(s.originalUrl)}" target="_blank" rel="noopener noreferrer">DIP-Vorgang ${escapeHtml(s.vorgangId)} · Originaldaten kostenlos</a>.${dipSeite ? "" : " Strukturierte Angaben für diese Anzeige ausgewählt und gegliedert."}</p>${escapeHtml(s.titel)}<p>Beratungsstand laut DIP: ${escapeHtml(s.stand)}.${dipSeite && unvollstaendig ? " Verlauf unvollständig." : ""}${escapeHtml(read)} ${escapeHtml(dates)}</p>${verkuendungen}${dipSeite ? "" : `<p>Spätere Änderungen sind nicht bestätigt.</p>${unvollstaendig ? "<p>Der Verfahrensverlauf ist nicht vollständig belegt.</p>" : ""}`}${details ? `<details><summary>Belegte Verfahrensschritte</summary>${details}</details>` : ""}</div>`;
   }).join("");
 }
 

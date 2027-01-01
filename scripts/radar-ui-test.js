@@ -104,6 +104,15 @@ const state = {
   articles: Array.from({ length: 8 }, (_, i) => art(i + 1)),
   quality: { status: "fresh", reason: null, lastUpdated: "2026-07-11T06:00:00Z", mentionsFound: 1, environmentMatched: 1, dynamicsDetected: 0, articleCount: 8, sourcesLoaded: true, hasThumbnails: false, thumbnailsAvailable: false }
 };
+const dipUrl = n => `https://dserver.bundestag.de/btd/21/088/210885${n}.pdf`;
+api.setBriefing({ engine: "v3", currentRadarState: { ...state, environment: {}, articles: [], mentions: [1, 2].map(n => ({
+  ...state.mentions[0], id: "m" + n, sourceUrl: dipUrl(n), dipBeratungsstaende: [{ version: 1, vorgangId: "34226" + n, artikelUrl: dipUrl(n),
+    originalUrl: `https://dip.bundestag.de/vorgang/-/34226${n}`, folgestand: "unbekannt", titel: "Testvorgang", stand: "Überwiesen",
+    schritte: [], gelesenAm: null, positionenVollstaendig: true }] })) } });
+const dipRadar = api.render(), dipAnzahl = text => dipRadar.split(text).length - 1;
+check("Zwei DIP-Karten: jede mit eigenem Stand, der allgemeine Vorbehalt einmal je Seite",
+  dipAnzahl("Beratungsstand laut DIP: Überwiesen.") === 2 && dipAnzahl("Spätere Änderungen sind nicht bestätigt.") === 1
+  && dipAnzahl("Kein gespeicherter Abrufbeleg") === 0 && dipAnzahl("Deutscher Bundestag/Bundesrat – DIP") === 2);
 api.setBriefing({ engine: "v3", currentRadarState: state });
 
 // 1) Radar rendert (nicht Leerzustand).
@@ -160,14 +169,14 @@ const alteSignale = [1, 2, 3].map(i => ({ ...art(i), lastUpdatedAt: aelterDatum 
 const juengeresSignal = { ...art(4), lastUpdatedAt: gesternDatum };
 const radarIncident = { ...state, lastUpdated: aktuellDatum, mentions: [], articles: [],
   dynamics: [...alteSignale, juengeresSignal],
-  environment: { party: [], constituency: [{ ...art(5), publishedAt: aktuellDatum }], committees: [] } };
+  environment: { party: [{ ...art(0), publishedAt: aelterDatum }], constituency: [{ ...art(5), publishedAt: aktuellDatum }], committees: [] } };
 const incidentBriefing = { currentRadarState: radarIncident };
 incident.setBriefing(incidentBriefing);
 const erstansicht = incident.render();
 check("Incident: Kopf belegt den 16.12. mit den drei angezeigten Signalquellen",
   erstansicht.includes("Neueste Quelle vom 16. Dezember.<")
     && !erstansicht.includes("Neueste Quelle von heute") && !erstansicht.includes(aktuell) && !erstansicht.includes("radar2-status--fresh")
-    && [1, 2, 3].every(i => erstansicht.includes(`href="https://q.de/a${i}"`))
+    && [0, 1, 2].every(i => erstansicht.includes(`href="https://q.de/a${i}"`))
     && !erstansicht.includes('href="https://q.de/a4"'));
 incident.setSignalsExpanded(true);
 const aufgeklappt = incident.render();
@@ -208,7 +217,7 @@ const gefiltert = incident.render();
 check("Der Artikelfilter entfernt die juengere Quelle auch aus dem Kopf",
   gefiltert.includes("Neueste Quelle vom 16. Dezember.<") && !gefiltert.includes('href="https://q.de/a7"'));
 incident.setFilter("all");
-incident.setBriefing({ currentRadarState: { ...radarIncident, dynamics: [], articles: [
+incident.setBriefing({ currentRadarState: { ...radarIncident, dynamics: [], environment: {}, articles: [
   { ...art(8), publishedAt: "ungültig" }, { ...art(9), sourceUrl: "https://q.de/", publishedAt: aktuellDatum }
 ] } });
 const undatiert = incident.render();
@@ -233,9 +242,8 @@ check("Aufgeklappt: alle 8 Artikel sichtbar (echte erweiterte Liste, kein Fake)"
 check("Aufgeklappt: 'Weniger anzeigen' erscheint", /Weniger anzeigen/.test(htmlAll));
 api.setSignalsExpanded(false);
 
-// 5) Dynamik-Leerzustand ist ehrlich (kein 'neu' erfunden).
-check("Dynamik leer -> ehrlicher Leerzustand statt erfundener Aktualität",
-  api.render().includes("In diesem Radar gibt es keine Dynamikhinweise."));
+// 5) Ohne Entwicklung entfällt der Abschnitt; es wird nichts erfunden.
+check("Dynamik leer -> kein leerer Abschnitt", !api.render().includes("Beobachtete Entwicklungen"));
 
 // 6) Umfeld-Label dimensionsgenau.
 check("Umfeld zeigt dimensionsgenaues Label 'Betrifft deine Partei'", api.render().includes("Betrifft Ihre Partei"));
@@ -271,16 +279,21 @@ check("Umfeld aufgeklappt: alle 5 Einträge sichtbar (echte erweiterte Liste)",
   [1,2,3,4,5].every((i) => envHtmlAll.includes(`Parteisignal-${i}`)));
 api.setSignalsExpanded(false);
 
-// 10) Ehrlicher Leerzustand pro Segment (nach dem Relations-Fix können Segmente leer
-//     sein, ohne dass die UI kaputt/leer wirkt): leeres Partei-Segment -> ehrlicher Hinweis.
+// 10) Nur Bereiche mit Inhalt bekommen einen Reiter; ohne Inhalt entfällt „Ihr Umfeld“ (01.01.2027).
 const emptyPartyState = JSON.parse(JSON.stringify(state));
 emptyPartyState.environment.party = [];
 emptyPartyState.environment.constituency = [{ id: "e-c1", vorgangId: "vc1", title: "Konkreter Wahlkreisvorgang", sourceName: "Regionalquelle", sourceCategory: "Regionale Medien", sourceUrl: "https://q.de/c1", linkType: "direct", publishedAt: "2026-07-11T05:00:00Z", thumbnailUrl: null, summary: "…", relationType: "constituency", relationLabel: "Betrifft deinen Wahlkreis", relevanceEvidence: "Salzgitter-Wolfenbüttel" }];
 api.setBriefing({ engine: "v3", currentRadarState: emptyPartyState });
 api.setSegment("party");
 const emptyPartyHtml = api.render();
-check("Leeres Partei-Segment -> ehrlicher Leerzustand statt kaputt/leer",
-  /In diesem Radar gibt es keine Partei- oder Fraktionshinweise\./.test(emptyPartyHtml) && emptyPartyHtml.includes("Ihr Umfeld"));
+const reiter = html => [...html.matchAll(/data-radar-segment="([a-z]+)"/g)].map(m => m[1]).join();
+check("Leeres Partei-Segment -> der gefüllte Wahlkreis steht sofort da",
+  reiter(emptyPartyHtml) === "constituency" && emptyPartyHtml.includes("Konkreter Wahlkreisvorgang"));
+check("Die Gesamtzahl zählt den gezeigten Bereich mit", /Alle Hinweise anzeigen \(10\)/.test(emptyPartyHtml));
+const vollePlaetze = { ...emptyPartyState, mentions: [1, 2, 3].map(i => ({ ...state.mentions[0], id: "m" + i, sourceUrl: `https://t.de/v${i}` })) };
+api.setBriefing({ engine: "v3", currentRadarState: vollePlaetze });
+check("Ein nur gekapptes Umfeld behält Reiter und Verweis",
+  reiter(api.render()) === "constituency" && api.render().includes("Weitere belegte Hinweise finden Sie unter"));
 
 // 11) Stoerungswahrheit im Radar-Leerzustand (Audit-Folgebranch): store-error/
 //     keine-vorgaenge duerfen NICHT wie ein ruhiger Tag aussehen; "keine-treffer"
@@ -442,15 +455,9 @@ const staleEmptyHtml = api.render();
 check("Veralteter Leerstand bleibt maschinenlesbar unterscheidbar, ohne Hinweis für den Kunden",
   staleEmptyHtml.includes('data-empty-kind="stale"') && staleEmptyHtml.includes(leerSatz)
   && !OHNE_LUECKENHINWEIS.test(staleEmptyHtml.replace(/<[^>]+>/g, " ")));
-check("Ihr Umfeld bleibt mit allen drei Kategorien auch im leeren Radar sichtbar",
-  staleEmptyHtml.includes("Ihr Umfeld") && ["party", "constituency", "committees"].every(
-    segment => staleEmptyHtml.includes(`data-radar-segment="${segment}"`))
-  && staleEmptyHtml.includes("In diesem Radar gibt es keine Partei- oder Fraktionshinweise."));
-api.setSegment("committees");
-check("Leerer Radar zeigt beim Kategorienwechsel den passenden Hinweis ohne Artikelkarte",
-  api.render().includes("In diesem Radar gibt es keine Ausschusshinweise.")
-  && !api.render().includes("radar2-row-title"));
-api.setSegment("party");
+check("Leerer Radar: ein Leersatz, keine leeren Abschnitte",
+  !staleEmptyHtml.includes("Ihr Umfeld") && !staleEmptyHtml.includes("data-radar-segment")
+  && !staleEmptyHtml.includes("radar2-empty") && !staleEmptyHtml.includes("radar2-row-title"));
 api.setBriefing({ currentRadarState: { ...staleEmpty, available: false, status: "error" } });
 check("Technischer Fehler hat auch gegenueber veraltetem Leerstand Vorrang",
   api.render().includes('data-empty-kind="stoerung"') && !api.render().includes('data-empty-kind="stale"'));
