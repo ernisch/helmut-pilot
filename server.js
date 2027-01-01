@@ -4221,6 +4221,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // Gesperrte Beitraege belegen auch an einem zeigbaren Vorgang nichts (Rechteliste, quellenrechte-anzeige.js).
   const leseQuellen = async auswahl => require("./lib/helmut/quellenrechte-anzeige").jeVorgang(opts.leseQuellen
     ? await opts.leseQuellen(userId, auswahl, publicationPolicy) : await loadSourcesByVorgang(auswahl));
+  // Auch die interne Entwurfsgrundlage kann als Paket gespeichert werden.
+  const leseEntwurfsquellen = async auswahl => require("./lib/helmut/quellenrechte-anzeige").jeVorgang(await loadPruefSourcesByVorgang(auswahl, opts));
   let kos = [];
   // Nur interne, rein lesende Fachpruefung; kein Queryparameter aktiviert sie.
   const ausgabe = (briefing, sourcesByVorgang = {}) => {
@@ -4327,7 +4329,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // best_source_url auf genau diesen Leerpfaden weiterhin still.
   const emptyKeepMentions = async (reason, kandidaten = understood, geladeneQuellen = null) => {
     let mentionSources = geladeneQuellen || (korrekturDaten ? korrekturDaten.sourcesByVorgang
-      : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(kandidaten, opts) : {});
+      : opts.aussagenEingabe ? await leseEntwurfsquellen(kandidaten) : {});
     if (!korrekturDaten && !geladeneQuellen) await loadMentionSourcesInto(profile, kandidaten, mentionSources, leseQuellen);
     mentionSources = quellenTagesbetrieb.quellenstandBis(mentionSources, opts.quellenBis, eingangBis);
     return ausgabe(projiziere({
@@ -4382,7 +4384,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // der automatischen Vorauswahl beurteilen koennen. Im normalen Abruf werden
   // nur die vorhandene Vorauswahl und bis zu sechs Radar-Kontextkandidaten gelesen.
   let sourcesByVorgang = korrekturDaten ? korrekturDaten.sourcesByVorgang
-    : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(understood, opts)
+    : opts.aussagenEingabe ? await leseEntwurfsquellen(understood)
       : await leseQuellen(selected.concat(kontextKos.filter(ko => !selectedIds.has(ko.vorgang_id))));
   // Radar-Erwähnungen belegen (Audit-Folgebranch): "Über dich" zeigt eine
   // Eigenerwähnung nur mit echter Quellen-URL. Quellen wurden aber bisher NUR für
@@ -4513,9 +4515,8 @@ async function loadSourcesByVorgang(kos) {
 }
 
 async function loadPruefSourcesByVorgang(kos, opts = {}) {
-  // Auch die interne Entwurfsgrundlage kann als Paket gespeichert werden. Sie folgt derselben Rechteliste.
-  return require("./lib/helmut/quellenrechte-anzeige").jeVorgang(opts.quellenGebundelt === true
-    ? await require("./lib/helmut/storage").getPruefSourcesByVorgaenge(kos) : await loadSourcesByVorgang(kos));
+  if (opts.quellenGebundelt === true) return require("./lib/helmut/storage").getPruefSourcesByVorgaenge(kos);
+  return loadSourcesByVorgang(kos);
 }
 
 function isPilotAccessConfigured() {

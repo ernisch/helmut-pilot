@@ -8,7 +8,7 @@ const profile = { id: "aussagen-test", fullName: "Alex Beispiel", committees: ["
 const now = new Date("2026-09-11T09:00:00Z");
 const doc = { id: "rd-a", title: "Ministerin erlaeutert den Gesundheitsetat",
   summary: "In der Etatdebatte erlaeutert die Ministerin die Finanzierung der Gesundheitsversorgung.",
-  url: "https://www.bundestag.de/dokumente/gesundheitsetat-123456", published_at: now.toISOString() };
+  url: "https://irights.info/artikel/gesundheitsetat-123456", published_at: now.toISOString() };
 const briefing = { available: true, items: [{ vorgangId: "vg-a", title: doc.title,
   summary: doc.summary, recommendedAction: "Lass das Buero die Folgen fuer die Gesundheitsversorgung pruefen.",
   whyItMatters: "Der Gesundheitsetat betrifft deinen Gesundheitsausschuss." }] };
