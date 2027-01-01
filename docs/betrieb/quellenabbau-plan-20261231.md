@@ -107,6 +107,12 @@ D bei Bedarf teilen: Linkauflösung, dann Umbenennung.
 - **F (erledigt):** Alle lokalen Morgenvarianten prüfen wieder gegen die echte Pflichtliste. Die Pflichtabrufe liest
   `scripts/fixtures/pflichtabrufe.js` unabhängig vom Produkt aus der Testdatenbank.
 
+**Stand 02.01.2027, Schritt C:** Die Google-News-Anzeigen sind entfernt (Anteil in der Verwaltung, Auflösungsquote im
+Gesundheitsbericht). Bewusst geblieben: die Google-Link-Prüfung für alte Dokumente in `client.js`, `server.js` und
+`radarState.js`, der Hinweis bei „Fehlende Links“, die Laufdaten `providerBreakdown` und `googleUrlResolution` samt
+Feld in `alarm-payload.js` (mit D und I) und die eingefrorene Originalvorlage `verwaltung/claude-original/v3_logik.js`
+(Beispieldaten, nicht ausgeliefert, per Prüfsumme gebunden).
+
 ## 4. Pflichtbereiche nach dem Abbau
 
 **Umgesetzt am 01.01.2027 (Schritt F, vorgezogen, ohne Migration).** Pflicht ist ein Bereich nur, wenn die

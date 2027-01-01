@@ -2008,7 +2008,7 @@ async function handleRequest(request, response) {
           ok: false, text: unbestimmtText,
           state: "Status nicht bestimmbar", severity: "unbestimmt",
           healthBlockers: [], healthWarnings: ["mandantenliste-nicht-lesbar", "briefingstufen-nicht-bestimmbar"],
-          rollingCrawl: null, overdueCrons: [], googleUrlResolutionRate: null
+          rollingCrawl: null, overdueCrons: []
         };
         if (dryRun) {
           return { dryRun: true, ok: false, skipped: true, reason, tenants: 0, text: unbestimmtText, reports: [] };
@@ -2071,7 +2071,6 @@ async function handleRequest(request, response) {
           });
           reports.push({
             tenant: tenantId, ok: r.ok, text: r.text, overdueCrons: r.overdueCrons,
-            googleUrlResolutionRate: r.googleUrlResolutionRate,
             // Härtungs-Sprint: Zustand/Blocker/rollierende Crawl-Sicht für den
             // aggregierten Alarm-Payload (nur technische Felder).
             state: r.state, severity: r.severity,
@@ -2214,8 +2213,7 @@ async function handleRequest(request, response) {
           ...((briefingStufen && briefingStufen.unbestimmt) || [])
         ],
         rollingCrawl: worstRolling,
-        overdueCrons: reports.flatMap((r) => r.overdueCrons || []),
-        googleUrlResolutionRate: reports.map((r) => r.googleUrlResolutionRate).filter((x) => x != null).sort((a, b) => a - b)[0] ?? null
+        overdueCrons: reports.flatMap((r) => r.overdueCrons || [])
       };
       const [delivery, webhook] = await Promise.all([
         sendCallMeBotMessage(buildAlarmText(aggregate)),
@@ -3716,7 +3714,7 @@ async function handleRequest(request, response) {
   }
 
   // Quellen & Watchdog: Statuszaehler und problematische Abrufwege aus den
-  // relationalen Quellen-Tabellen + Google-News-Anteil aus crawlRuns.
+  // relationalen Quellen-Tabellen.
   if (url.pathname === "/api/admin/sources-status" && request.method === "GET") {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
     return handleAsync(response, async () => {
@@ -6253,8 +6251,6 @@ async function buildMotorHealthReport(politicianId, {
     severity: klass.severity,
     overdueCrons: slotPruefung ? slotPruefung.fehlendeSlots : [],
     rollingCrawl: null,
-    googleUrlResolution: null,
-    googleUrlResolutionRate: null,
     budget,
     idle: null,
     classificationCoverage: coverage,
@@ -6449,16 +6445,6 @@ async function buildLegacyHealthReport(politicianId) {
     ? `⏰ Cron überfällig: ${overdueCrons.map((c) => `${c.name} (${fmtAge(c.h)})`).join(", ")} · Verstanden zuletzt: ${fmtAge(completeKoH)}`
     : `⏰ Crawl/Lage-Cron aktuell · Verstanden zuletzt: ${fmtAge(completeKoH)}`;
 
-  // Google-News-Auflösungsquote (Audit-Folgebranch): SPOF-Frühwarnung. Bricht
-  // Googles URL-Auflösung ein, "gelingt" der Crawl weiter, aber Links kippen
-  // still zu Proxy/leer. <50% aufgelöst bei nennenswertem Volumen = Warnsignal.
-  const gnr = crawl?.googleUrlResolution || null;
-  const gnrRate = gnr && gnr.attempted > 0 ? gnr.resolved / gnr.attempted : null;
-  const gnrLine = gnr && gnr.attempted > 0
-    ? `🔗 Google-News-Links: ${Math.round(gnrRate * 100)}% aufgelöst (${gnr.resolved}/${gnr.attempted})${gnrRate < 0.5 ? " ⚠️ niedrig" : ""}`
-    : null;
-  const gnrDegraded = gnrRate != null && gnrRate < 0.5 && gnr.attempted >= 10;
-
   const text = [
     describeState(classification),
     "",
@@ -6466,7 +6452,6 @@ async function buildLegacyHealthReport(politicianId) {
     `Briefing: ${briefingItems} Einträge · Verstanden zuletzt: ${fmtAge(completeKoH)} · Fehler (24h): ${errors24}`,
     cronLine,
     ...(rollingLine ? [rollingLine] : []),
-    ...(gnrLine ? [gnrLine] : []),
     // P1-6: KI-Budget-Ausschöpfung (Calls/Limit/Rest/Skips) + Leerlauf-Warnung.
     budget.limit != null
       ? `🧮 KI-Budget: ${budget.calls}/${budget.limit} genutzt · Rest ${budget.remaining} · Skips ${budget.skips}${budget.exhausted ? " ⚠️ erschöpft" : (budget.status === "knapp" ? " ⚠️ knapp" : "")}`
@@ -6486,14 +6471,12 @@ async function buildLegacyHealthReport(politicianId) {
     // degradiert = Alarm (kippt ok); eine einmalige, selbst-erholte Störung im
     // Fenster = Warnung (sichtbar in Text + Payload, kippt ok nicht — dokumentierte
     // Empfehlung gegen Fehlalarm-Müdigkeit, siehe health_report_rollierend.md).
-    ok: ok && overdueCrons.length === 0 && !gnrDegraded && axes.ok && rollingCrawl.alertLevel !== "alarm",
+    ok: ok && overdueCrons.length === 0 && axes.ok && rollingCrawl.alertLevel !== "alarm",
     text,
     state: classification.state,
     severity: classification.severity,
     overdueCrons: overdueCrons.map((c) => c.name),
     rollingCrawl,
-    googleUrlResolution: gnr,
-    googleUrlResolutionRate: gnrRate,
     // P1-6: strukturierte Achsen für Watchdog/Admin (nur technische Zähler).
     budget,
     idle,
@@ -7890,10 +7873,9 @@ async function buildAdminCustomers({ regularOnly = false } = {}) {
 // die ausgelassenen Felder nicht — kein Platzhalter, der wie ein Befund aussieht.
 async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
   const nurKern = umfang === "kern";
-  const [rows, shadow, runs, telemetrie, mandate, quellendokumente, abdeckungslaeufe] = await Promise.all([
+  const [rows, shadow, telemetrie, mandate, quellendokumente, abdeckungslaeufe] = await Promise.all([
     listSourceArchitectureRows().catch(() => null),
     getSourceModeShadowLastRun().catch(() => null),
-    listCrawlRuns(20).catch(() => []),
     // Punkt 16: der neue Lesepfad auf die Quellen-Telemetrie. Defensiv -> []
     // bedeutet "keine Erkennung moeglich", nicht "keine Stoerung".
     listSourceCrawlTelemetry({ days: 14 }).catch(() => []),
@@ -7903,31 +7885,6 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
     nurKern ? null : require("./lib/helmut/storage").listRawDocuments({ days: 30, limit: 800 }).catch(() => null),
     listProcessRuns({ process: "quellen-abdeckung", limit: 1 }).catch(() => [])
   ]);
-
-  // Google-News-Anteil (Klumpenrisiko) aus den letzten Crawl-Laeufen. Grund:
-  // source_crawl_telemetry hat keinen Lesepfad im Code (Analyse 2026-07) —
-  // crawlRuns.providerBreakdown ist die einzige belastbare Quelle.
-  let googleNews = null;
-  const withProviders = (runs || []).filter((r) => r && r.providerBreakdown && (r.providerBreakdown.googleNews || r.providerBreakdown.direct));
-  if (withProviders.length) {
-    const sum = { googleChecked: 0, googleOk: 0, googleFailed: 0, directChecked: 0, directOk: 0, directFailed: 0 };
-    for (const run of withProviders) {
-      const g = run.providerBreakdown.googleNews || {};
-      const d = run.providerBreakdown.direct || {};
-      sum.googleChecked += Number(g.checked) || 0;
-      sum.googleOk += Number(g.ok) || 0;
-      sum.googleFailed += Number(g.failed) || 0;
-      sum.directChecked += Number(d.checked) || 0;
-      sum.directOk += Number(d.ok) || 0;
-      sum.directFailed += Number(d.failed) || 0;
-    }
-    const totalOk = sum.googleOk + sum.directOk;
-    googleNews = {
-      laeufe: withProviders.length,
-      ...sum,
-      anteilOkProzent: totalOk > 0 ? Math.round((sum.googleOk / totalOk) * 100) : null
-    };
-  }
 
   const statusRank = { broken: 5, degraded: 4, needs_review: 3, paused: 2, archived: 1, healthy: 0 };
   let statusCounts = null;
@@ -8132,7 +8089,6 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
     paketInventur,
     ...(nurKern ? {} : { abdeckung, faelligkeitsabgleich }),
     letzteAutomatischeAbdeckungspruefung: require("./lib/helmut/quellenarchitektur/cron-abdeckung").abdeckungAusProzesslauf(abdeckungslaeufe[0]),
-    googleNews,
     letzterShadowLauf: shadow
       ? {
           savedAt: shadow.savedAt || null,
