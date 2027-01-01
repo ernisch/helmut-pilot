@@ -165,7 +165,21 @@ test("Abruf über den Crawler: Titel, Medium und direkter Link, kein weiterer Ne
     assert.equal(r.failedSources, 0, r.results[0].error);
     assert.equal(r.rawItems.length, 2);
     const [x] = r.rawItems;
-    assert.deepEqual([x.linkType, x.sourceName, x.content, x.imageUrl], ["direct", "taz.de", x.title, ""]);
+    assert.deepEqual([x.linkType, x.sourceName, x.content, x.imageUrl], ["direct", "taz.de", x.title, null]);
     assert.match(x.url, /^https:\/\/taz\.de\//);
   } finally { fs.rmSync(o, { recursive: true, force: true }); }
+});
+test("Fremde Presse-Überschriften werden auf 160 Zeichen an der Wortgrenze gekürzt, Treffer und Kennungen bleiben gleich", async () => {
+  const { crawlAllSources } = require("../lib/helmut/crawler"), { toRawDocumentRow } = require("../lib/helmut/dedup");
+  const kurz = "Kurze Überschrift zur Rente", lang = "Erfundene sehr lange Überschrift ".repeat(8) + "zur Rente", genau = "x ".repeat(79) + "yz";
+  assert.equal(G.kurzeUeberschrift(kurz), kurz); assert.equal(genau.length, 160); assert.equal(G.kurzeUeberschrift(genau), genau);
+  const g = G.kurzeUeberschrift(lang);
+  assert(g.length <= 160 && g.endsWith("…")); assert(lang.startsWith(g.slice(0, -1) + " "), "ganzes Wort"); assert.equal(G.kurzeUeberschrift(g), g);
+  assert.equal(G.kurzeUeberschrift("ä".repeat(300)).length, 160); assert.equal(G.kurzeUeberschrift("😀".repeat(150)).isWellFormed(), true); assert.equal(G.kurzeUeberschrift(null), "");
+  const url = G.suchadresse("Rente"), quelle = { id: "presse", name: "Presse", type: "media", active: true, crawlMethod: "rss", url, rssUrl: url, rssUrls: [url] };
+  const lauf = async titel => (await crawlAllSources([quelle], { now: () => JETZT, gdeltBestand: { lies: async () => ({ artikel: [{ titel, url: "https://taz.de/a", host: "taz.de", zeit: JETZT - 3600000 }] }) } })).rawItems;
+  const [x] = await lauf(lang); // Der Suchbegriff steht erst hinter der Kürzung: Gefunden wird trotzdem.
+  assert.deepEqual([x.title, x.content, x.excerpt], [g, g, g]); assert(!JSON.stringify(x).includes(lang));
+  const roh = require("node:crypto").createHash("sha256").update(`${lang}|${x.url}|${x.publishedAt}`).digest("hex");
+  assert.equal(x.hash, roh, "Kennung wie vor der Kürzung"); assert.equal(toRawDocumentRow(x).id, toRawDocumentRow({ ...x, title: lang }).id); assert.equal(toRawDocumentRow(x).title, g);
 });
