@@ -41,7 +41,7 @@ Infrastrukturänderung.
 ## Kundenausgabe 04.12.2026 15:41 UTC (letzte Ausgabe vor dem Sprint)
 
 - **Lage:** 2 Absätze, 8 Quellen, **19 Quellenbelege, 0 ohne URL**; inhaltlich Rente und Pflege —
-  mandatsrelevant für Cem Ince, quellengebunden (Deutschlandfunk, T-Online), `versorgung: offen`.
+  mandatsrelevant für das Pilotmandat, quellengebunden (Deutschlandfunk, T-Online), `versorgung: offen`.
 - **Mandatsbriefing:** **58 Karten, 0 ohne Quelle, 0 ohne Link, 0 ohne Primärquelle**;
   `available=true`.
 - **Morgenlage:** `status=erfolg` für 2026-12-04.

@@ -7,7 +7,7 @@ Infrastrukturaenderung.
 
 ## Befund (rein lesend, Supabase Production)
 
-Gespeichertes Tagespaket `bf-cem-ince-mandatsbriefing-2026-12-06`
+Gespeichertes Tagespaket `bf-pilotmandat-mandatsbriefing-2026-12-06`
 (`generated_at 2026-12-06 06:33:38Z`):
 
 - `payload.lageAnsicht`: 10 Vorgangskarten, aber `paragraphs` = 0,

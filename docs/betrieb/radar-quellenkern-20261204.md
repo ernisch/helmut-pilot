@@ -62,7 +62,7 @@ Dokumentverknuepfung verband den Auslandsartikel mit den Rentenartikeln.
   `verifiziert:false`, `vollstaendig:false`,
   `fehler:morgenpaket-nicht-bestaetigt`; Push uebersprungen;
   `frischeBeleg.status:fehler`, gespeichert und verifiziert.
-- Datenbank unveraendert: `bf-cem-ince-mandatsbriefing-2026-12-04`,
+- Datenbank unveraendert: `bf-pilotmandat-mandatsbriefing-2026-12-04`,
   06:20:31Z, 45 Items, InhaltHash `07dd62e8…`. Die App zeigt weiter den
   Morgen-Erfolg (`aktuell:true`).
 - Ursache nach Code- und Cache-Stand: Die cacheOnly-Lage liefert

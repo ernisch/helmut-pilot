@@ -333,10 +333,10 @@ Die zuvor offenen Parteifelder sind aktuell amtlich geschlossen (498 belegt, 2 a
 parteilos). Fuer genau vier dokumentierte Einzelfaelle hat der Betreiber am 29.09.2026
 einen Ersatz innerhalb derselben Parlamentsebene erlaubt, weil kein zulaessiger
 gleichgruppiger Ersatz im vorab bestimmten Pool verfuegbar war; die
-[Parteifeld-Schlussquittung](betrieb/500-parteifeld-schluss-20260928.json) bindet die Ausnahme.
+Parteifeld-Schlussquittung (am 01.01.2027 entfernt) bindet die Ausnahme.
 500 technische Erfolge und die Auswahlentscheidung sind keine fachliche Importfreigabe.
 Die zuvor 11 offenen Fachachsen und die letzte
-Berliner Mandatsart sind durch zwoelf reale [Ersatzprofile](betrieb/500-ersatzprofile-20260928.json)
+Berliner Mandatsart sind durch zwoelf reale Ersatzprofile (am 01.01.2027 entfernt)
 derselben Parlaments-/Fraktionsgruppe geschlossen (500/500, 330/330 Bundestag,
 0 Fachachsen, 0 Mandatsarten; alle inaktiv und nicht importfreigegeben).
 Fuer die Landesversorgung liegt ein enger Berliner Originalseiten-Leser vor:

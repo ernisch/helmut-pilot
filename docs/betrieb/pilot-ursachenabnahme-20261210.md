@@ -1,4 +1,4 @@
-# Ursachenabnahme für Cem
+# Ursachenabnahme für das Pilotmandat
 
 Stand 10.12.2026, Berliner Zeit. Ausgangspunkt `af76a003`, vorheriger
 [Abnahmebericht mit allen 72 Befundgruppen](pilotabnahme-zwei-tage-20261210.md).

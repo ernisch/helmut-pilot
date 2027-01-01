@@ -11,7 +11,7 @@
 // WICHTIG (Design-Entscheidung, explizit getestet): normalizeCommittee/slugCommittee selbst
 // bleiben UNVERAENDERT — sie speisen die Aehnlichkeits-/Embedding-Pipeline (Ranking/Score/
 // Top-50-Cut). Eine Aenderung DORT hatte nachweislich Ranking-Nebenwirkungen (Dynamiken
-// verschoben sich 7->8, obwohl Cems eigener Ausschuss nicht betroffen war — geteilter
+// verschoben sich 7->8, obwohl der eigene Ausschuss des Pilotmandats nicht betroffen war — geteilter
 // Feature-Vektor-Raum). committeeMatchKey ist eine SEPARATE, kollisionssichere Funktion NUR
 // fuer Mitgliedschafts-/Belegvergleiche (Radar-Ausschuss-Reiter). Dieser Test PINNT beide
 // Verhalten explizit, damit ein spaeteres "Aufraeumen" (Zusammenlegen beider Funktionen) die

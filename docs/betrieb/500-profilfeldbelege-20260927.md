@@ -1,5 +1,9 @@
 # 500 Profil-Feldbelege (Bundestag/Berlin/Brandenburg) — 27.09.2026
 
+**Am 01.01.2027 entfernt:** die vier Namenslisten `500-*.json` (Namensauswahl, Feldbelege, Parteifeld-Schluss,
+Ersatzprofile) und die Prüfskripte `scripts/profil-feldbelege-500*.py` samt `scripts/profil-gremien-resolver.js`.
+Dieser Text bleibt als Verlaufsbeleg; die genannten Befehle laufen nicht mehr.
+
 **Status:** Technische Offline-Zusammenstellung der Feldbelege fuer exakt 500
 Zielprofile. **Keine fachliche Freigabe, kein Importmanifest, keine Production-
 Aktion und kein 500er Nachweis.** Alle 500 Datensaetze sind `aktiv: false` und
@@ -13,7 +17,7 @@ Abgeordnete derselben Parlaments-/Fraktionsgruppe mit sauber belegbaren amtliche
 ersetzt; der Mix 330/120/50 bleibt exakt erhalten. Karoline Otte, Thomas Röwekamp,
 Alois Rainer und Regina Kittler wurden fail-closed uebersprungen, weil jeweils ein
 notwendiger aktueller Beleg fehlte. Die genaue Zuordnung und Quellenbindung stehen im
-[Ersatzbericht](500-ersatzprofile-20260928.json); die fortgeschriebene
+Ersatzbericht (am 01.01.2027 entfernt); die fortgeschriebene
 [Rollenquittung](profilrollen-43-20260928.json) enthaelt die 43 weiter relevanten
 Altfaelle (37 Rollen belegt, 6 Rollen offen), ohne daraus eine Fachachse abzuleiten.
 Die folgenden Absaetze dokumentieren die zuvor durchlaufenen Zwischenstaende. Der zuvor
@@ -66,7 +70,7 @@ Ausschussmitgliedschaft. Vorher war der offene Fachachsenfall Julia Klöckner
 (Bundestagspraesidentin) ueber ihre amtlich belegten Aufgaben geschlossen worden (kanonische
 Person separat neu gebunden, 54er-Rolle unveraendert). Die nachfolgenden bisherigen
 Teilberichte enthalten ihre damaligen Zwischenstaende; massgeblich fuer die aktuelle Bilanz
-ist das [Feldbeleg-JSON](500-profilfeldbelege-20260927.json).
+ist das Feldbeleg-JSON (am 01.01.2027 entfernt).
 
 Die eigene Indexkarte bindet Ausschuss-URL und H6-Namen an die echte H1 der jeweiligen Seite. Versteckte Inhalte, fremde URL-Parameter und aus dem Inhaltsbereich verschobene Karten werden auch bei konsistent erneuerten Quellenhashes gesperrt.
 
@@ -156,8 +160,8 @@ sind lokal bestanden. Keine Importfreigabe.
 
 | Datei | Rolle |
 |---|---|
-| [`scripts/profil-feldbelege-500.py`](../../scripts/profil-feldbelege-500.py) | reproduzierbarer Offline-Assembler (Python-Standardbibliothek und vorhandener Node-Resolver) |
-| [`docs/betrieb/500-profilfeldbelege-20260927.json`](500-profilfeldbelege-20260927.json) | erzeugte Feldbelege (500 Datensaetze) |
+| `scripts/profil-feldbelege-500.py` (am 01.01.2027 entfernt) | reproduzierbarer Offline-Assembler (Python-Standardbibliothek und vorhandener Node-Resolver) |
+| `docs/betrieb/500-profilfeldbelege-20260927.json` (am 01.01.2027 entfernt) | erzeugte Feldbelege (500 Datensaetze) |
 | [`docs/betrieb/parteifeldpruefung-335-20260927.json`](parteifeldpruefung-335-20260927.json) | versionierte, gepruefte Ergaenzungsquittung der 335 zuvor offenen Parteifelder |
 | [`docs/betrieb/brandenburg-mandatsarten-20260927.json`](brandenburg-mandatsarten-20260927.json) | versionierte lokale Mandatsartenquittung (Landesliste) fuer vier Brandenburg-Profile; keine Importfreigabe |
 | [`docs/betrieb/berlin-mandatsarten-20260927.json`](berlin-mandatsarten-20260927.json) | versionierte lokale Berliner Mandatsartenquittung (Bezirks-/Landesliste) fuer zwei Profile; amtliches Handbuch-PDF Seite 204 linke Spalte, woertliche Transkription; keine Importfreigabe |
@@ -169,22 +173,22 @@ sind lokal bestanden. Keine Importfreigabe.
 | [`docs/betrieb/amthor-aktuelles-amt-1-20260927.json`](amthor-aktuelles-amt-1-20260927.json) | vom Orchestrator gepruefte Einzelfallquittung Philipp Amthor: aktuelle Kanzleramtsrolle aus geschlossenem bpa-richtext-Lebenslauf + ein Thema aus genau einem echten li; 54er-Eintrag bleibt offen; keine Importfreigabe |
 | [`docs/betrieb/wahlausschuss-drei-aufgaben-20260927.json`](wahlausschuss-drei-aufgaben-20260927.json) | vom Orchestrator eng gepruefte Wahlausschuss-Aufgabenquittung: 3 sonstige Gremien-Achsen (Haßelmann/Hoffmann/Miersch) mit eigenstaendig neu gebundener aktueller Wahlausschuss-Rolle aus ProfilePage.mainEntity + engem Thema aus dem geschlossenen Gremienaufgabenabsatz; keine Importfreigabe |
 | [`docs/betrieb/fraktionsvorsitz-zwei-20260927.json`](fraktionsvorsitz-zwei-20260927.json) | vom Orchestrator eng gepruefte Zweierquittung der zuletzt fehlenden aktuellen Fraktionsvorsitz-Funktionsfelder (Britta Haßelmann, Dr. Matthias Miersch); kanonische Personenseite separat am lokalen Abruf und am echten Original mit H1 + ProfilePage.mainEntity `#mdb`, aktuelle Rolle im geschlossenen sichtbaren `.bt-standard-content` der amtlichen Fraktionsseite mit genau einem kanonischen Biografielink; keine Themen, keine Parteiableitung; keine Importfreigabe |
-| [`scripts/profil-gremien-resolver.js`](../../scripts/profil-gremien-resolver.js) | Node-Helfer, der den vorhandenen Ausschuss-Resolver (`lib/helmut/profile-readiness.js`) fuer den Assembler befragt — keine zweite Sollmenge |
-| [`scripts/profil-feldbelege-500-aufgaben.py`](../../scripts/profil-feldbelege-500-aufgaben.py) | getrenntes, fail-closed Pruefmodul der 6 Aufgabenachsen (haelt den Assembler schlank) |
-| [`scripts/profil-feldbelege-500-zusatzaufgaben.py`](../../scripts/profil-feldbelege-500-zusatzaufgaben.py) | getrenntes, fail-closed Pruefmodul der 3 zusaetzlichen Fachzustaendigkeiten (fixiertes PDF-Fachurteil, injizierbare Testfixtures) |
-| [`scripts/profil-feldbelege-500-bmwsb.py`](../../scripts/profil-feldbelege-500-bmwsb.py) | getrenntes, fail-closed Pruefmodul der 2 BMWSB-Unterbereichsachsen; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, fixiertes PDF-Fachurteil, injizierbare Testfixtures |
-| [`scripts/profil-feldbelege-500-amthor.py`](../../scripts/profil-feldbelege-500-amthor.py) | getrenntes, fail-closed Pruefmodul des Einzelfalls Amthor; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet die zuvor offene 54er Rolle separiert neu, injizierbare Testfixtures |
-| [`scripts/profil-feldbelege-500-wahlausschuss.py`](../../scripts/profil-feldbelege-500-wahlausschuss.py) | getrenntes, fail-closed Pruefmodul der 3 Wahlausschuss-Aufgabenachsen; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet die aktuelle Wahlausschuss-Rolle eigenstaendig aus ProfilePage.mainEntity, injizierbare Testfixtures |
-| [`scripts/profil-feldbelege-500-fraktionsvorsitz.py`](../../scripts/profil-feldbelege-500-fraktionsvorsitz.py) | getrenntes, fail-closed Pruefmodul der ZWEI aktuellen Fraktionsvorsitz-Funktionsfelder; bindet die kanonische Personenseite am lokalen Abruf und am echten Original (H1 + ProfilePage.mainEntity `#mdb`) und den sichtbaren kanonischen Biografielink im geschlossenen `.bt-standard-content`; keine Themen, keine Parteiableitung, injizierbare Testfixtures |
+| `scripts/profil-gremien-resolver.js` (am 01.01.2027 entfernt) | Node-Helfer, der den vorhandenen Ausschuss-Resolver (`lib/helmut/profile-readiness.js`) fuer den Assembler befragt — keine zweite Sollmenge |
+| `scripts/profil-feldbelege-500-aufgaben.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul der 6 Aufgabenachsen (haelt den Assembler schlank) |
+| `scripts/profil-feldbelege-500-zusatzaufgaben.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul der 3 zusaetzlichen Fachzustaendigkeiten (fixiertes PDF-Fachurteil, injizierbare Testfixtures) |
+| `scripts/profil-feldbelege-500-bmwsb.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul der 2 BMWSB-Unterbereichsachsen; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, fixiertes PDF-Fachurteil, injizierbare Testfixtures |
+| `scripts/profil-feldbelege-500-amthor.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul des Einzelfalls Amthor; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet die zuvor offene 54er Rolle separiert neu, injizierbare Testfixtures |
+| `scripts/profil-feldbelege-500-wahlausschuss.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul der 3 Wahlausschuss-Aufgabenachsen; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet die aktuelle Wahlausschuss-Rolle eigenstaendig aus ProfilePage.mainEntity, injizierbare Testfixtures |
+| `scripts/profil-feldbelege-500-fraktionsvorsitz.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul der ZWEI aktuellen Fraktionsvorsitz-Funktionsfelder; bindet die kanonische Personenseite am lokalen Abruf und am echten Original (H1 + ProfilePage.mainEntity `#mdb`) und den sichtbaren kanonischen Biografielink im geschlossenen `.bt-standard-content`; keine Themen, keine Parteiableitung, injizierbare Testfixtures |
 | [`docs/betrieb/kloeckner-praesidentinnen-aufgaben-1-20260927.json`](kloeckner-praesidentinnen-aufgaben-1-20260927.json) | vom Orchestrator eng gepruefte Einzelfallquittung Julia Klöckner: die zwei Themen Bundestagsverwaltung/Parteienfinanzierung stammen aus dem zweiten eigenen Absatz des geschlossenen H2-Abschnitts der amtlichen Praesidiumsseite, die kanonische Person wird separat ueber echte H1 + eigenen aktuellen Funktionstext neu gebunden; 54er-Rolle bleibt erhalten; keine Importfreigabe |
-| [`scripts/profil-feldbelege-500-kloeckner.py`](../../scripts/profil-feldbelege-500-kloeckner.py) | getrenntes, fail-closed Pruefmodul des Einzelfalls Klöckner; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet die zuvor offene Rolle separiert neu (echte H1 + eigener Funktionstext), injizierbare Testfixtures |
+| `scripts/profil-feldbelege-500-kloeckner.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul des Einzelfalls Klöckner; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet die zuvor offene Rolle separiert neu (echte H1 + eigener Funktionstext), injizierbare Testfixtures |
 | [`docs/betrieb/rohde-bundeshaushalt-1-20260927.json`](rohde-bundeshaushalt-1-20260927.json) | vom Orchestrator eng gepruefte Einzelfallquittung Dennis Rohde: das eine Thema Bundeshaushalt stammt aus Rohdes eigenem Kasten auf Seite 1 des amtlich verlinkten v=32-BMF-Organisationsplans (Stand 3. August 2026), kanonische Person ueber echte H1 + eigenen Funktionstext + JSON-LD-Gegenprobe neu gebunden, bestehende PSts-Rolle ohne Amtszeit erhalten; keine Importfreigabe |
-| [`scripts/profil-feldbelege-500-rohde.py`](../../scripts/profil-feldbelege-500-rohde.py) | getrenntes, fail-closed Pruefmodul des Einzelfalls Rohde; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet die kanonische Person (echte H1 + eigener Funktionstext + JSON-LD-Gegenprobe), die PDF-Originalbytes nur ueber Hash/Bytezahl/Stand/Seite und die datierte v=32-Landingpage, injizierbare Testfixtures, kein PDF-Parser |
+| `scripts/profil-feldbelege-500-rohde.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul des Einzelfalls Rohde; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet die kanonische Person (echte H1 + eigener Funktionstext + JSON-LD-Gegenprobe), die PDF-Originalbytes nur ueber Hash/Bytezahl/Stand/Seite und die datierte v=32-Landingpage, injizierbare Testfixtures, kein PDF-Parser |
 | [`docs/betrieb/merz-richtlinien-1-20260928.json`](merz-richtlinien-1-20260928.json) | vom Orchestrator eng gepruefte Einzelfallquittung Friedrich Merz: das eine Thema Richtlinien der Regierungspolitik stammt aus dem geschlossenen H2-Abschnitt "Richtlinien-Kompetenz" des eigenen innersten div.bpa-richtext der amtlichen Bundesregierungsseite (am Original woertlich als "Richtlinien-Kompetenz" belegt), Person und Amt nur aus dem echten sichtbaren eigenen Artikelkopf (nicht Bild-Alt/Bildunterschrift/JSON-LD), bestehende 54er-Rolle Bundeskanzler erhalten; keine Importfreigabe |
-| [`scripts/profil-feldbelege-500-merz.py`](../../scripts/profil-feldbelege-500-merz.py) | getrenntes, fail-closed Pruefmodul des Einzelfalls Merz; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet Person/Amt nur ueber den sichtbaren eigenen Artikelkopf, die Aufgabe nur ueber den geschlossenen H2-Abschnitt des eigenen innersten bpa-richtext und die bestehende 54er-Rolle separat neu, injizierbare Testfixtures |
-| [`scripts/profil-feldbelege-500-test.js`](../../scripts/profil-feldbelege-500-test.js) | gezielter Offline-Test (kein Netz, keine DB, kein Modell) |
-| [`scripts/profil-feldbelege-500-unit.py`](../../scripts/profil-feldbelege-500-unit.py) | gezielte Gegenproben (Quelldrift, Fraktion-keine-Partei, Gremienrollen, unbekannter Ausschuss, Mandatsartenquittung, offen-bleibt-offen) |
-| [`scripts/profil-feldbelege-500-fraktionsvorsitz-test.py`](../../scripts/profil-feldbelege-500-fraktionsvorsitz-test.py) | gezielte synthetische Negativfaelle der Fraktionsvorsitz-Zweierquittung (falsche Person, vertauschte Quelle, andere Rolle, verborgen/inert, Abschnittsausbruch, Quellen-/Metadatendrift, Personendrift, 54er-Uebernahme, Themen, Parteiableitung, Dublette, Bilanz) |
+| `scripts/profil-feldbelege-500-merz.py` (am 01.01.2027 entfernt) | getrenntes, fail-closed Pruefmodul des Einzelfalls Merz; verwendet die sicheren Helfer des Zusatzaufgabenmoduls wieder, bindet Person/Amt nur ueber den sichtbaren eigenen Artikelkopf, die Aufgabe nur ueber den geschlossenen H2-Abschnitt des eigenen innersten bpa-richtext und die bestehende 54er-Rolle separat neu, injizierbare Testfixtures |
+| `scripts/profil-feldbelege-500-test.js` (am 01.01.2027 entfernt) | gezielter Offline-Test (kein Netz, keine DB, kein Modell) |
+| `scripts/profil-feldbelege-500-unit.py` (am 01.01.2027 entfernt) | gezielte Gegenproben (Quelldrift, Fraktion-keine-Partei, Gremienrollen, unbekannter Ausschuss, Mandatsartenquittung, offen-bleibt-offen) |
+| `scripts/profil-feldbelege-500-fraktionsvorsitz-test.py` (am 01.01.2027 entfernt) | gezielte synthetische Negativfaelle der Fraktionsvorsitz-Zweierquittung (falsche Person, vertauschte Quelle, andere Rolle, verborgen/inert, Abschnittsausbruch, Quellen-/Metadatendrift, Personendrift, 54er-Uebernahme, Themen, Parteiableitung, Dublette, Bilanz) |
 
 Aufruf: `python3 scripts/profil-feldbelege-500.py`
 Test: `node scripts/lokal.js -- node scripts/profil-feldbelege-500-test.js`
@@ -192,7 +196,7 @@ Test: `node scripts/lokal.js -- node scripts/profil-feldbelege-500-test.js`
 ## Eingang und Bindung
 
 Eingang ist ausschliesslich die bereits vorab festgelegte kanonische
-[`500-namensauswahl-20260927.json`](500-namensauswahl-20260927.json), die
+`500-namensauswahl-20260927.json` (am 01.01.2027 entfernt), die
 oeffentlichen Abrufe `bundestagsprofile-330-abruf.json` (330) und
 `landesprofile-170-abruf.json` (120 Berlin + 50 Brandenburg), deren
 amtliche Detailseiten-HTML sowie die vorhandenen `*-extraktion.json`.

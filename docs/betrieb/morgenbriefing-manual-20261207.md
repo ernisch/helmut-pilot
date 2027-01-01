@@ -1,6 +1,6 @@
 # Manueller Morgenbriefinglauf und Produktabnahme — 07.12.2026
 
-**Zweck:** Freigegebener einzelner manueller Morgenbriefinglauf für `cem-ince`
+**Zweck:** Freigegebener einzelner manueller Morgenbriefinglauf für `pilotmandat`
 außerhalb des regulären Zeitfensters auf dem reparierten Code (#1542 Datenbank-
 reparatur, #1543 Teilbriefingreparatur), danach echte Kundenausgabe (Lage, Radar,
 Briefing, Teilbriefing) prüfen. Ergebnis zuerst: **alle vier Ausgaben belegt
@@ -41,7 +41,7 @@ Alle Zeiten Berlin (`Europe/Berlin`).
 
 ## 4 · Kundenausgaben (belegt geprüft)
 
-Lesepfad: `GET /api/cron/briefing-nachweis?mandat=cem-ince&tag=2026-12-07` mit
+Lesepfad: `GET /api/cron/briefing-nachweis?mandat=pilotmandat&tag=2026-12-07` mit
 Policy-Header `x-helmut-publication-eligibility-hash: 23e4bb85…` → HTTP 200,
 `available:true`, `engine:v3`, `textbeleg {aktiv, angewendet, fallback:false,
 karten:42, mitText:42}`.
@@ -69,7 +69,7 @@ neuer Tagesanlass — Stand in der Lage". `pruefung.fehler =
   07.12. 09:57Z.
 - Angezeigt im **gespeicherten Nachweis** (`?tag=…`): `stale`, 0 Artikel,
   0 Erwähnungen, 3 Dynamiken, Stand 04.12. 07:54Z.
-- **Partei ist korrekt:** `mandate_profiles` `cem-ince` = Die Linke/Die Linke;
+- **Partei ist korrekt:** `mandate_profiles` `pilotmandat` = Die Linke/Die Linke;
   `decisions` matchen `type: partei` ausschließlich „Die Linke“ (0 SPD/CDU/AfD).
 - **Eigene Veröffentlichungen erscheinen im Live-Pfad:** Die Kunden-UI liest
   `/api/briefing/latest`; dieser Pfad ergänzt über

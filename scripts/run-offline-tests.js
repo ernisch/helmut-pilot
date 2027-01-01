@@ -227,6 +227,7 @@ const STANDARD = new Set([
   "auth-store-partial-test.js",            // Revision, Feldpatch und Konflikt
   // Verbindlicher Kundenausschluss: Import/Write/Aktivierung/Verarbeitung sperren.
   "profil-zulassung-test.js",
+  "namenslisten-sperre-test.js",            // keine neuen Personenlisten docs/betrieb/500-*.json
   // — Schutz, Sicherheit, Mandantentrennung, Secrets, Auth, CAS/Schreibschutz —
   "netzschutz-test.js",                     // lokaler Netz-/Production-Schutz (fail closed)
   "mandantentrennung-test.js",              // Mandantentrennung (user_id-Filter)

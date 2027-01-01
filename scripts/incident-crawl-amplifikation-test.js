@@ -137,7 +137,7 @@ const countHits = (needle) => Array.from(hits.entries())
     let clock = 1000;
     const ledger = createSharedFetchLedger({ windowMs: 5000, now: () => clock });
     const shared = { id: "s1", url: "https://news.google.com/rss/search?q=geteilt" };
-    const own = { id: "s2", url: "https://news.google.com/rss/search?q=cem-ince" };
+    const own = { id: "s2", url: "https://news.google.com/rss/search?q=pilotmandat" };
     const direct = { id: "s3", url: "https://www.bmas.de/rss" };
 
     check("frischer Weg gilt nicht als schon abgerufen", ledger.seenRecently(shared) === false);
@@ -179,7 +179,7 @@ const countHits = (needle) => Array.from(hits.entries())
 
     // Mandat 2 (im selben Durchlauf) — dieselben geteilten Wege + eigener Weg.
     const t2 = await crawlAllSources(
-      [...sharedPaths, tenantGoogleSource("cem-ince"), directSource("bmas")],
+      [...sharedPaths, tenantGoogleSource("pilotmandat"), directSource("bmas")],
       { googleGate: createGoogleNewsGate({ concurrency: 3, minSpacingMs: 0, breakerMinObservations: 999 }), hardeningConfig: hardening, sharedLedger: ledger }
     );
     check("KEIN DOPPEL-CRAWL: geteilte Wege im zweiten Mandat nicht erneut abgerufen",
@@ -191,8 +191,8 @@ const countHits = (needle) => Array.from(hits.entries())
       t2.failedSources === 0 && t2.successfulSources === 2,
       `ok=${t2.successfulSources} failed=${t2.failedSources}`);
     check("Mandat 2: mandantseigener Google-Weg läuft weiter",
-      t2.results.find((r) => r.sourceId === "person-cem-ince").ok === true
-      && t2.results.find((r) => r.sourceId === "person-cem-ince").status !== "skipped-shared");
+      t2.results.find((r) => r.sourceId === "person-pilotmandat").ok === true
+      && t2.results.find((r) => r.sourceId === "person-pilotmandat").status !== "skipped-shared");
     check("Mandat 2: direkte Quelle läuft weiter (Priorität: Direktquellen nie bremsen)",
       t2.results.find((r) => r.sourceId === "bmas").ok === true
       && t2.results.find((r) => r.sourceId === "bmas").status !== "skipped-shared");

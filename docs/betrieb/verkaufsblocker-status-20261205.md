@@ -86,7 +86,7 @@ künstliche Vollstaendigkeit. Die 14 alten `skipped-failed` loesen sich nicht
 von selbst; sie liegen aber ueberwiegend ausserhalb des Kernmandats und ohne
 Briefing-Grundlage.
 
-## Mandatsbezug Cem Ince
+## Mandatsbezug Pilotmandat
 
 Kernmandate: Arbeit/Soziales, Wirtschaft/Energie, Digitales.
 Die 20 referenzierten Fehljobs liegen **ausserhalb** dieser Kerne: Forschung

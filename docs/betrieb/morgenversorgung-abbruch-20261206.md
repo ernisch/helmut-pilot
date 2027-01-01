@@ -31,7 +31,7 @@ wurde nur rein lesend geprueft.
 
 ### Kundenausgabe 06.12. (rein lesend geprueft)
 
-Alle Werte aus dem gespeicherten Paket `bf-cem-ince-mandatsbriefing-2026-12-06`
+Alle Werte aus dem gespeicherten Paket `bf-pilotmandat-mandatsbriefing-2026-12-06`
 (`created_at 06:30:21Z`, `generated_at 06:33:38Z`, `vorherigerStand` vorhanden).
 
 - **Die Lage ist NICHT leer.** `lageAnsicht.vorgaenge` = 10 Vorgangskarten mit
@@ -167,9 +167,9 @@ entscheidet.
 ## Dritter Fixblock 06.12.2026: haengender Mandatsclaim (Wurzel des 07:10/07:20-Ausfalls)
 
 Rein lesender Befund in `helmut_store/main-cron-fairness` (Stand
-`updated_at 06:20:09Z`): `crons["morning-briefing"]["cem-ince"]` stand auf
+`updated_at 06:20:09Z`): `crons["morning-briefing"]["pilotmandat"]` stand auf
 `status:"laufend"` mit `letzterVersuchAt 06:20:09.381Z`, `beendetAt:null`,
-`ausgaenge:{cem-ince:"begonnen"}` und `letzteDauerMs:0`. Ein Lauf ist also
+`ausgaenge:{pilotmandat:"begonnen"}` und `letzteDauerMs:0`. Ein Lauf ist also
 **mitten im Mandat gestorben**, ohne Abschluss-Schreibvorgang. Der offene Claim
 sperrte das Mandat fuer `staleMs` (30 min) und damit den Wiederholungslauf 07:20.
 
@@ -300,7 +300,7 @@ Schreibvorgang auf `briefings` moeglich und heute durch den Ausfall verhindert.
 
 ### Kundenausgabe (live gelesen 21:08 UTC = 22:08 Berlin)
 
-`/api/cron/briefing-nachweis?mandat=cem-ince&tag=2026-12-06` -> HTTP 200 nach
+`/api/cron/briefing-nachweis?mandat=pilotmandat&tag=2026-12-06` -> HTTP 200 nach
 16,9 s, `available:true`, `pendingNarrative:false`, 2 Absaetze, 41 Woerter,
 Policy-Hash `23e4bb853f7de2faafc471c0408e7de1e51875e8bc8e740d760796ee5dfb7bff`,
 gespeicherter Stand nicht veraltet. Ein vollstaendiges Morgenpaket

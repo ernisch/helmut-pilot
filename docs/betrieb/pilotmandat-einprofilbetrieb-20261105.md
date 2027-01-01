@@ -1,9 +1,9 @@
-# Cem Ince: begrenzter Tagesbetrieb
+# Pilotmandat: begrenzter Tagesbetrieb
 
 ## Abschlussstand am 06.11.2026, 01:00 UTC
 
 Der beauftragte Tagesbetrieb ist produktiv aktiv, ausschliesslich fuer
-Cem Ince. Aktuelle Lage und heutiges Morgenpaket wurden nativ gespeichert
+Pilotmandat. Aktuelle Lage und heutiges Morgenpaket wurden nativ gespeichert
 und ueber den normalen App-Start gelesen. Die Ausgabe ist aktuell und
 meldet ehrlich keine neue Tagesprioritaet. Die folgenden Abschnitte
 dokumentieren Umsetzung und Zwischenbefunde; massgeblich ist der
@@ -11,22 +11,22 @@ abschliessende Live-Nachweis am Dokumentende.
 
 ## Auftrag und Ursache
 
-Betreiberauftrag im Chat: Briefing wiederherstellen, bisher nur Cem Ince;
+Betreiberauftrag im Chat: Briefing wiederherstellen, bisher nur das Pilotmandat;
 alle anderen Profile deaktivieren. Explizite Budgetwahl: 1 USD pro Tag,
 maximal30 USD insgesamt. Dies ist ein neuer Betriebsauftrag, keine Fortsetzung
 eines500er Tests. Entwicklung/Review mit GPT-6.1 Sol und Astra; kein DeepSeek.
 
 Production14501c59 hatte keine Vercel-Zeitplaene, kein aktives relationales
 Mandat und keine heutigen Briefingquittungen. Die alten Kostentickets waren
-an ein abgelaufenes Testfenster gebunden. Die Login-Aktivitaet von Cem hatte
+an ein abgelaufenes Testfenster gebunden. Die Login-Aktivitaet vom Pilotmandat hatte
 sein fehlendes relationales Mandatsprofil nicht ersetzt.
 
 ## Vorbereitung vor Aktivierung (historischer Zwischenstand)
 
-- Bestehendes Cem-Profil ueber die vorhandene Profil-API wiederhergestellt;
+- Bestehendes Pilotmandat-Profil ueber die vorhandene Profil-API wiederhergestellt;
   amtliche Zuordnung am05.11.2026 gegen
-  https://www.bundestag.de/abgeordnete/biografien/I/ince_cem-1045160 geprueft.
-  Genau `cem-ince` aktiv,500 andere inaktiv. Keine anderen Profile geloescht.
+  bundestag.de (amtliches Profil) geprueft.
+  Genau `pilotmandat` aktiv,500 andere inaktiv. Keine anderen Profile geloescht.
 - Hash der anderen vollstaendigen Mandatszeilen unveraendert:
   `d024d08864a9f2330cd0b114122f60ff`; andere Profilzeilen:
   `2a649c4643ad656df9df8eb713903450`.
@@ -46,7 +46,7 @@ sein fehlendes relationales Mandatsprofil nicht ersetzt.
 ```json
 {
   "version": 1,
-  "profileId": "cem-ince",
+  "profileId": "pilotmandat",
   "startsAt": "2026-11-05T23:00:10.000Z",
   "dailyLimitUsd": 1,
   "totalLimitUsd": 30,
@@ -134,7 +134,7 @@ offener neuer Reserven. Bei Fehler/Unklarheit keine automatischen
 Budgeterhoehungen oder Wiederholung alter Tests. Ein erschopftes Budget kann
 die Tagesausgabe begrenzen; ehrlicher Status statt erfundener Aktualitaet.
 
-Notstopp: Cem ueber dieselbe Profil-API deaktivieren und die drei Zeitplaene
+Notstopp: das Pilotmandat ueber dieselbe Profil-API deaktivieren und die drei Zeitplaene
 zurueck auf leer stellen. Der neue Kostenstand bleibt erhalten. Entfernen
 der Betriebsvariable faellt auf die weiterhin gesperrte historische
 Admission zurueck; es gibt dadurch keine kostenfreie Umgehung. Keine
@@ -152,7 +152,7 @@ die eigentlichen Browserschritte waren fuer den Backend-Scope uebersprungen.
 Production `dpl_4cRoz1WcgQDyrfQEPjyinpqcWEAU`, Commit
 `0cda70f1bb9d460dfb3f221cf7631d6b8b51d362`, ist READY und traegt den Livealias.
 Vercel bestaetigt nativ genau die drei aktiven Zeitplaene04:00/05:00/05:15UTC.
-Unmittelbar vorher aktive Profile genau `[cem-ince]`, keine laufenden Leases,
+Unmittelbar vorher aktive Profile genau `[pilotmandat]`, keine laufenden Leases,
 keine Aufrufe seit Vertragsstart. Voriger Rollbackkandidat nach paralleler
 Navigation: `dpl_CJoBeMTV6V7MHeH86MuhM3iA1Qbj` auf7d115a41.
 
@@ -190,7 +190,7 @@ PR1060 auf `b080bcc3` bestand CI42131866123 mit180/180 Standard-,
 332/332 Bereichssuiten und nativen Datenbanknachweisen. Production
 `dpl_AmiNjw92qVNG8PYokia69dU6bHKC` ist READY auf
 `6507b11e59b58f762e33fc5dfe7a6213f233b642`, Livealias bestaetigt.
-Cem war waehrend der Korrektur voruebergehend pausiert, um keine weiteren
+Pilotmandat war waehrend der Korrektur voruebergehend pausiert, um keine weiteren
 fehlerhaften Abschluesse zu bezahlen; nach Deployment wieder aktiviert und
 nativ als einziges aktives Profil bestaetigt. Im neuen UTC-Tag vor dem
 Nachlauf0 bezahlte Aufrufe, alte4 Reserven unveraendert0,848 USD.
@@ -240,8 +240,8 @@ offene Befunde. Neue Suite ist im Standard-Pflichtlauf registriert.
   Crondefinitionen04:00/05:00/05:15UTC; keine anderen Zeitplaene.
 - Lage-Lauf `briefing-lage-20261106005917-rqemf`:1/1 erfolgreich,
   `prewarmed=1`, `vollstaendig=true`, keine Fehler. Gespeichert als
-  `bf-cem-ince-lage-2026-11-06` um00:59:49.052UTC.
-- Normaler GET `/api/app/start?politicianId=cem-ince`: HTTP200,
+  `bf-pilotmandat-lage-2026-11-06` um00:59:49.052UTC.
+- Normaler GET `/api/app/start?politicianId=pilotmandat`: HTTP200,
   Profil aktiv/vollstaendig; Lage `available=true`, `fromCache=true`,
   kein Fehlergrund,2 quellengebundene Absaetze und5 Vorgangskarten.
   Dieser Lesepfad startet keine neuen Modelle.
@@ -254,7 +254,7 @@ offene Befunde. Neue Suite ist im Standard-Pflichtlauf registriert.
   bleibt nach dem bestehenden strengeren Paketvertrag `partial`.
   `fachlichGeprueft:false` ist im normalen Morgenlauf fest vorgegeben;
   kein menschlicher oder historischer500-Fakten-PASS wird behauptet.
-- Genau `cem-ince` aktiv,500 andere inaktiv. Vollstaendige fremde
+- Genau `pilotmandat` aktiv,500 andere inaktiv. Vollstaendige fremde
   Mandatszeilen weiterhin Hash`d024d08864a9f2330cd0b114122f60ff`,
   fremde Profilzeilen weiterhin`2a649c4643ad656df9df8eb713903450`.
 - Kostenbuch: am06.11.12 Aufrufe **abgerechnet**,0,080449 USD.
@@ -270,7 +270,7 @@ offene Befunde. Neue Suite ist im Standard-Pflichtlauf registriert.
 
 Naechster regulaerer Schritt ist der vorhandene Tagesplan; keine weitere
 kostenpflichtige Nachpruefung, keine Kohorte und kein Backlog-Lauf erforderlich.
-Bei Stoerung Cem ueber die bestehende Profil-API deaktivieren; Kostenbelege
+Bei Stoerung das Pilotmandat ueber die bestehende Profil-API deaktivieren; Kostenbelege
 und Reserven erhalten. Vollstaendige Zeitplanabschaltung wie oben dokumentiert.
 
 
@@ -370,16 +370,16 @@ auf Desktop/Mobil. Pflicht-CI/Deployment folgen.
 ## Einheitlicher Betrieb und Rueckbau toter Pfade
 
 Betreiberauftrag06.11.2026 nach Rueckfrage zur Formulierung „altes ausgeliefertes
-System“: nicht als Beleg einer zweiten Cem-App verstehen. Sechs parallele
+System“: nicht als Beleg einer zweiten Pilotmandat-App verstehen. Sechs parallele
 Astra-/GPT6.1-Sol-Audits prueften Backend, Frontend, Daten/Mandanten, Pipelines,
 Deployments und Repository-Artefakte. Kein DeepSeek.
 
 Normale Aufrufkette: api/index.js -> server.js -> latestBriefingPayload ->
 buildV3Briefing -> toBriefingContractV3. App-Start und Briefing teilen diesen
 Pfad; fehlender V3-Speicher erzeugt einen ehrlichen Leerzustand, keinen alten
-Motor. Kein Cem-Standardprofil in der Mandatsaufloesung. Der Service Worker
+Motor. Kein Pilotmandat-Standardprofil in der Mandatsaufloesung. Der Service Worker
 liefert fuer Navigation Netzantwort oder Offlinehinweis, kein altes App-HTML.
-Exklusiv geschaltete V3-Crawlvarianten sind keine parallel laufende Cem-V1.
+Exklusiv geschaltete V3-Crawlvarianten sind keine parallel laufende Pilotmandat-V1.
 Der bestehende Blob-Speicher bleibt fuer Aufgaben, Themen und Profilmigrationen
 aktiv; seine Loeschung wuerde Nutzerdaten gefaehrden.
 
@@ -404,7 +404,7 @@ Vercel-Audit: genau helmut-pilot fuer ernisch/helmut-pilot; helmut-website ist
 separates Marketing und verlinkt die regulaere App. Zwei historische October-
 Production-Deployments waren ueber ihre eindeutigen Hosts noch HTTP200 erreichbar:
 adb99tmhs (a48f75db), ek7bu1hfn (b735b197). Keine aktuelle Runtimeverlinkung
-gefunden; kein Nachweis eines Cem-V1-Motors oder dortigen Datenzugriffs.
+gefunden; kein Nachweis eines Pilotmandat-V1-Motors oder dortigen Datenzugriffs.
 Projekt-Aenderung: ssoProtection.deploymentType preview ->
 all_except_custom_domains, enabled bleibt true. Das ist der kostenlose aktuelle
 Vercel-Standardschutz, kein Passwortschutz/Trusted-IP-Zusatzabo. Die Einstellung
@@ -448,9 +448,9 @@ Kein behaupteter Login auf dem Endgeraet und keine menschliche Faktenvollabnahme
 Die regulaere App-Domain bleibt erreichbar. Alte eindeutige Deployment-URLs
 und deren Assets sind ohne Vercel-Berechtigung gesperrt; historischer Build-
 und Rollbackbestand wurde nicht geloescht. Das Projektfeld wurde nativ
-gegengelesen. Budget1USD/UTC-Tag und30USD insgesamt, Cem-Einprofilbetrieb,
+gegengelesen. Budget1USD/UTC-Tag und30USD insgesamt, Pilotmandat-Einprofilbetrieb,
 Zeitplaene und Kommunikationssperre bleiben unveraendert. Abschliessender
-rein lesender nativer Profilzaehler:501 Profile, ausschliesslich cem-ince aktiv,
+rein lesender nativer Profilzaehler:501 Profile, ausschliesslich pilotmandat aktiv,
 500 andere inaktiv. Keine neuen Modellaufrufe durch diesen Auftrag. Kein DeepSeek.
 
 

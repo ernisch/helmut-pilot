@@ -978,7 +978,7 @@ gestoppt hätte, wenn die erste wegfiele (§19.5).
 | Rohdokumente / Knowledge Objects 24 h | 215 / 31 |
 | Pending-Rückstand | **50** (43 `pending` + 7 `failed`, 0 `failed-final`) — **unverändert** |
 | LLM-Tagesverbrauch | heute **34**/100; Vortage 53 · 65 · 53 · 55 — **kein** Tag am Deckel |
-| `pipeline_locks` | 3 Zeilen, **alle abgelaufen** (`global-understanding`, `crawl-cem-ince`, `lage-briefing-…`) |
+| `pipeline_locks` | 3 Zeilen, **alle abgelaufen** (`global-understanding`, `crawl-pilotmandat`, `lage-briefing-…`) |
 
 Der Bestand ist gegenüber der Messung vom 16:45–16:52 UTC **unverändert**. Die Datenbank wurde
 zuletzt am 2026-07-26 11:13:10 UTC verändert (`retrieval_paths`) — also **vor** der Sicherung.

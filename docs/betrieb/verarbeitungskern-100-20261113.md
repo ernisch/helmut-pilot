@@ -24,7 +24,7 @@ PENDING ist vor echter Evidencebindung absichtlich geschlossen. Keine Browser-,
 Mengen-, Datenbank- oder Alttestwiederholung, kein neuer Production-Fachnachweis.
 
 14.11.2026. Der Betreiber beauftragt nach dem konkreten Vorschlag eines echten
-CEM-Laufs mit echten KI-Antworten, Originalquellenpruefung, vollstaendigem Text,
+Pilotmandat-Laufs mit echten KI-Antworten, Originalquellenpruefung, vollstaendigem Text,
 Speicherbindung und App-Auslieferung: "Dann mach das bitte beweise das auch noch
 sodass wir endlich fertig werden." Diese Freigabe gilt fuer genau ein weiteres
 heutiges Quellenfenster; insgesamt hoechstens10Fenster/3000Sekunden am UTC14.11.,
@@ -36,13 +36,13 @@ bleiben erforderlich. Keine neue harte Mandantenlogik im geteilten Quellenkern.
 
 Nur nach neuen bestaetigten Eingaben hoechstens ein normaler Lageabschluss und
 ein Morgenpaketabschluss innerhalb unveraendert1USD/UTC-Tag und30USDgesamt,
-acht alte Reserven erhalten. Ausschliesslich bestehender CEM. Keine Migration,
+acht alte Reserven erhalten. Ausschliesslich bestehender Pilotmandat. Keine Migration,
 Production-Datenkorrektur, Cron-/Env-/Flag-/Kunden-/Gestaltungs-/Mailaenderung.
 Berliner Ausgabetag stets echt ermitteln: ab23UTC bereits15.11.Berlin, obwohl
 UTC-Kosten-/Quotentag14.11.bleibt. Keine Umdatierung oder bezahlte Blindwiederholung.
 
 Primaervorflug21:21:29UTC:258Calls/88heute/0,620841USDTag/3,344318gesamt,
-8alteoffeneReserven/0heuteoffen,nurCEMaktiv/0Leases. Quoten9Fenster/2700Sekunden/
+8alteoffeneReserven/0heuteoffen,nurPilotmandataktiv/0Leases. Quoten9Fenster/2700Sekunden/
 23Originale/alterZusatzkey1, neuerKey fehlt. Productionmaina70efd1c(PR1199).
 Branch `codex/briefing-echtlauf-20261114`. Noch kein neuer Quellen-/Modelllauf.
 Nur neue betroffene Grenzen pruefen; Offlinekette e5f4f488 und alte Erfolge nicht
@@ -125,12 +125,12 @@ bezahlteWiederholung,keinRuecksetzen,keineFreigabeueber10Merges+1Zusatzfensterhi
 **PR1197 einmalige Folgeoperationen und echte Auslieferung14.11.2026,14:42–14:47UTC:**
 NachneuenbestaetigtenEingaben genau1normaleLageoperation14:42:59HTTP200,availabletrue/
 fromCachetrue/5Karten/2Absaetze,versorgungoffen; Telemetriegespeichert. Genau1normaler
-Morgenabschluss14:44:05HTTP200: soleCEMavailabletrue/PaketundFrischebeleggespeichert+
+Morgenabschluss14:44:05HTTP200: solePilotmandatavailabletrue/PaketundFrischebeleggespeichert+
 verifizierttrue,fachlichvollfalse. KeinweitererSource-/Modelllauf,unbekanntenAusgang
 nieblindwiederholt. ExklusiveOperatorjournaleprivatvorSendgesichert.
 DatierterLeseabruf1malHTTP200:77Items/76Ignorieren/1Beobachten,keinPrimary/GAP.
 NormalerStoredLeseabrufdanach1malHTTP200(Requestsfo1::fra1::6htlr-1794667618598-2469a82bb1d1):
-NEUESPaketbf-cem-ince-mandatsbriefing-2026-11-14,erzeugt14:44:00.627UTC,
+NEUESPaketbf-pilotmandat-mandatsbriefing-2026-11-14,erzeugt14:44:00.627UTC,
 Hashb2cb2abddd37f0282837fa5ce098105be6579bbc387a85e7872d0720661e3c70.
 17gezielteAuslieferbedingungenalletrue:77erStand/neuerHash+Zeit/Mandat+Tag/Profilev2db79/
 BerlinerTag14/aktuelleAuswahl/Quittung/2Absatzobjektevollwortgleich/Lagebindungwortgleich/
@@ -139,7 +139,7 @@ Teilstatusehrlich/Vorlaeufig2/gleicheaktivePolicy. KeinealtenSynthetik-/Browserc
 wiederholt;keinCustomerAuthBrowserPASS. NeuerGeheimdienst-ItemScore12,Ignorieren,
 matchedFeaturesleer,Quelle13Nov22:12:48UTC. Zweidynamiken+1Parteiweitergebunden.
 Kostenpostflightunveraendert258Calls/88heute/0,620841USDTag/3,344318gesamt,
-8alteoffene/0heuteoffene,nurCEM/0aktiveLeases/0aktuelleProzesse. QuotenJETZTfinal
+8alteoffene/0heuteoffene,nurPilotmandat/0aktiveLeases/0aktuelleProzesse. QuotenJETZTfinal
 9Fenster/2700Sekunden/23Originale/Sonderkey1. Genau1ZusatzlaufundbeideFolgerechte
 sindverbraucht;10/10Nachtmergesverbraucht. KeinTagesprioritaets-/100KundenPASS.
 
@@ -155,7 +155,7 @@ ModellantwortUNKNOWN. KeinbelegterMappingfix; keinPaidRetry/direkterTagbackfill.
 5Terminalfehler:3Diagnosejobsquellenstand-versionskonfliktje1/1 und2vorhandene
 quellenstand-metadatenabweichungje3/3,engePrimebelegeprivat,nichtneuoeffnen.
 Kosten258Calls/88heute,0,620841USDTag/3,344318gesamt,8alteoffene/0heuteoffene.
-NurnochCEMaktiv/0Leases/0aktuelleProzesselaeufe; alte12NovZeilenunveraendert.
+NurnochPilotmandataktiv/0Leases/0aktuelleProzesselaeufe; alte12NovZeilenunveraendert.
 LetzteQuoten14:37:30waren9Fenster/2700s/23Originale/Sonderkey1;keineQuotarueckgabe.
 Root+Fresh/DeliverypruefengetrenntnurneueQuelle/Leseausgabe,keineTests/weitereModelle.
 EinebereitsfreigegebeneLageoperation+PaketabschlussnachneuenbestaetigtenEingabennoch
@@ -175,7 +175,7 @@ zu1196,keineSchreib-/Modellwirkung. Requestcle1::fra1::c44hs-1794662543892-fb3fa
 EchterAdminstartbeimBetreiberangefragt;Antwortausstehend,keinSourcebetriebgestartet.
 NachtzaehlerJETZT10/10(PR1188–1197),keineweiterenMergesausdieserFreigabe.
 VorMergeKostenprimaer0,581580USDTag/3,305057gesamt/254Calls/84heute/
-8alteReserven/0heuteoffen, nurCEM/0Leases. Quoten8/2400/16 unveraendert,
+8alteReserven/0heuteoffen, nurPilotmandat/0Leases. Quoten8/2400/16 unveraendert,
 Sonderkeyfehlt. KeineModell-/Produktoperation; echteAdminsession+CSRFfuerStartnoetig.
 NachREADYlesendePaket-/Schutzkontrolle,dannBetreiberueberbereitenStartknopfinformieren.
 Kein neuerFachvollPASS;bestehende25Gruppen+2Originalfixpositive nichtwiederholt.
@@ -184,7 +184,7 @@ Kein neuerFachvollPASS;bestehende25Gruppen+2Originalfixpositive nichtwiederholt.
 weitereProduktbehebungundfreigrueneMerges;diefruehere10erMergegrenzebegrenzt
 DIESENneuenAuftragnicht. Budgets/Quellenfenster/Kundenziel/Productiondatenregeln
 unveraendert. IsolierterRootbranchcodex/autonome-artikelversorgung-20261114
-abmain529d47f8, nurCEMaktiv,0Leases. Kostenbuch16:38:258Calls/88heute,
+abmain529d47f8, nurPilotmandataktiv,0Leases. Kostenbuch16:38:258Calls/88heute,
 0,620841USDTag/3,344318gesamt/8alteoffeneReserven;keineProdukt-/Modelloperation.
 
 Genau5Runtimepfade:scalable-pipeline.js+artikel-verarbeitungszustand.js+
@@ -241,7 +241,7 @@ Hauptalias+geschuetzteRuntime4d70c990/ProfilExklusiv/Kommunikations-/Kohortensch
 bewahrtPaketb2cb2abd/77Items/2gepruefteTexte/gebundenenRadar+Quittungwortgleich.
 LesendeProbe,keineProdukt-/Modellschreibwirkung. KeinneuerTagesprioritaetsnachweis.
 VorMergeKostenprimaer258Calls/88heute/0,620841USDTag/3,344318gesamt/8alteoffene,
-nurCEM/0aktiveLeases. QuellenfensterundbisherigeEinmalfolgerechtebleibenverbraucht.
+nurPilotmandat/0aktiveLeases. QuellenfensterundbisherigeEinmalfolgerechtebleibenverbraucht.
 NeueBetreiberfreigabeweiterauftragsbezogenegrueneMerges,ersterdavon1198;
 keinBudget-/Cron-/Env-/Kunden-/Datenkorrekturrechtabgeleitet. WeiterarbeitamProdukt,
 naechsteregulaereQuelle/Lage/PaketbeobachtungbleibtfuerLiveabnahmeerforderlich.
@@ -278,7 +278,7 @@ CI-/Vollbaumreviews ohneBefund,18Pfade/15NonCIblobs+3CI,alleManifestwerteexakt.
 beidePflichtchecksgruenamKopf:6NEUEPlanfaelle+14geänderteJS-Syntax,25lokaleGruppen
 hashgebundenuebernommen. Browserbewusstnichtgelaufen,keinneuerBrowserPASS.
 FrischerPrimaervorflug vorFreigabefrage:254Calls/84heute/0,581580USDTag/3,305057USDgesamt,
-8alteoffeneReserven/0heuteoffen,nurCEM/0Leases;Quoten8Fenster/2400s/16Originale,
+8alteoffeneReserven/0heuteoffen,nurPilotmandat/0Leases;Quoten8Fenster/2400s/16Originale,
 Sonderkeynochnichtvorhanden. KeinProduktlauf/Modellaufruf/Reservereset.
 KonkreteFrageviarequest_user_input_asyncgestellt:genaudieserPRnormalmergen/ausrollen,
 einmal14Novmax300s+16Extraoriginale(gesamt9/2700/32),KIlimits1USDTag/30gesamtgleich;
@@ -360,7 +360,7 @@ Sachstandnichtverwerfen.KeineThemenlexik-/Schwellen-/Mandats-/Budgetlockerung.
 Altegespeichertecomplete/UNKNOWN-Ergebnisse nichtneuoeffnen/bezahltwiederholen.
 Lage-Paarreview beweistnurRelevanzseinerAbsaetze,nichtRangfolge/Dringlichkeit/Topnachricht;
 keinentsprechenderUrteiltransfer. Admin-Fachtagbackfill istkostenvertraglichnichtzugelassen.
-Live11:44:U78erledigt/19failed/105wartend,Source150done/2failed/1wartend,0Leases,nurCEM.
+Live11:44:U78erledigt/19failed/105wartend,Source150done/2failed/1wartend,0Leases,nurPilotmandat.
 Alle105wartendenU sindfaelligundattempts0;104artikelkontext-offen,1Verstehenartikelkontext-offen.
 SiehängenVORModellstartamOriginalinhaltspfad, derjetztgezieltuntersuchtwird.
 Quellen-GAP sperrt gueltigePrioritaetennicht; erscheintersbei0Candidates,keinFalse-Gapbelegt.
@@ -463,7 +463,7 @@ beide Pflichtchecks gruen:6neuePlangruppen+4Syntax,6lokaleNativegruppen wiederve
 allefrueheren21Fach/6Plan/5Browsererfolge1194 erhalten. Root+2unabhaengigeReviews.
 NormalGitdeploymentdpl_8GpRgQ8nEex5RHS65A8LZghDjMS4 Production/fra1 READY10:43:19.616UTC;
 Hauptalias/Runtime8750/Profil-/Kommunikations-/Kohortensperren bestaetigt. Nacht8/10.
-VorflugnurCEM/0aktuelleProzesse/0Leases,0,581580USDTag/3,305057gesamt/8alteReserven.
+VorflugnurPilotmandat/0aktuelleProzesse/0Leases,0,581580USDTag/3,305057gesamt/8alteReserven.
 GENAU1begruendeter normaler0KI-Morgenabschluss auf CP-/Identitaetskorrektur ausgefuehrt,
 keine Extraquelle oder Modell-/Reset-/SQLkorrekturoperation. Kein Verbrauch alter Recoveryrechte.
 Neues Paket10:45:36.302UTC/hashd41c1c162fbc3b3cf127b75d84517556c066a38b796047ef556ac1ebc7aa04f1:
@@ -472,7 +472,7 @@ Neues Paket10:45:36.302UTC/hashd41c1c162fbc3b3cf127b75d84517556c066a38b796047ef5
 beideTexte WORTGLEICH, QuellenID/URL/Titel/Name/Publikationszeit+Quellenbindung gleich,
 keine privaten Review-/Ergaenzungsdaten. Der widerlegte Pflege-/Suchthilfemix ist ganz entfernt.
 Budget und Aufrufzaehler SQL vorher/nachher identisch:254Calls/84heute/8alte/0heuteoffen,
-0,581580/3,305057USD, nurCEM/0laufend. AlterPakethash812d3b81 exakt alsvorherigerStand
+0,581580/3,305057USD, nurPilotmandat/0laufend. AlterPakethash812d3b81 exakt alsvorherigerStand
 realSQLbestaetigt. Push gesperrt. Unabhaengiger dateibasierter Budget-/Receipt-/Archivreview
 konsistent; kein neuer Netzdurchlauf/Modell. Gesamtstand bewusstpartial/completefalse,
 Quellenversorgungoffen und keine belegteTagesprioritaet; kein Kundenbrowser-/100PASS.
@@ -611,7 +611,7 @@ Userfreigabe separat angefragt und AUSSTEHEND. Keine API-Deploymentmutation,
 kein zweiter Weg, kein neuer Quell-/Modell-/SQLlauf. Vor eventuellem GO erneut
 Dedupe und aktuelle Lage lesen, danach READY/Commit/Alias/Auth/Assetbytes pruefen.
 Budgetvorflug unveraendert0,581580USDTag/3,305057USDgesamt/8alteReserven,
-nurCEM/0aktuelleProzesse/Leases. Keine UI-Liveabnahme behaupten, solange alte Assets.
+nurPilotmandat/0aktuelleProzesse/Leases. Keine UI-Liveabnahme behaupten, solange alte Assets.
 
 **PR1193 konkrete UI-Reparatur, erste gezielte Abnahme offen:**
 Radarbackend e8b51613 (Root2dda1b5e) von Root+Delivery abgenommen: nur neutrale
@@ -646,7 +646,7 @@ keine Wiederholung alter Suiten, bisher noch keine Tests ausgefuehrt.
 
 **Einmalige Wiederaufnahme nach konkreter Betreiberfreigabe,14.11.08:01–08:05UTC:**
 Betreiber erteilte ausdruecklich „Ja, diese einmalige Wiederaufnahme freigeben“.
-Vorflug: Runtime097d14/Schutzsperren korrekt, nurCEMaktiv/0aktuelleProzesse/Leases,
+Vorflug: Runtime097d14/Schutzsperren korrekt, nurPilotmandataktiv/0aktuelleProzesse/Leases,
 0,567350USDTag/3,290827USDgesamt/8alteoffene/0heuteoffeneReserven. Genau der
 gepruefte SQL-Entwurf ef4c31b5 mit gesetztem Einmal-GO wurde ausgefuehrt; vollstaendiges
 Originalarchiv inklusive Owner/Hash/created_at rein lesend bestaetigt,0altePhasen.
@@ -677,7 +677,7 @@ Browser-/Mengenbelege nicht wiederholt. Root plus unabhaengige Code-/Test-/CI-/
 Vollbaumreviews ohne Befund; Evidencea6b1293c. Vercel
  dpl_EtEw1QHg1rx3PnsuRw445u5WJAhd Git/Production/fra1 READY06:20:30UTC,
 Hauptalias/Runtime097d14/anonym401 und exklusive Profile/Sperren bestaetigt.
-Vor Merge weiter0aktuelleProzesse/Leases/nurCEM;0,567350USDTag/3,290827USDgesamt/
+Vor Merge weiter0aktuelleProzesse/Leases/nurPilotmandat;0,567350USDTag/3,290827USDgesamt/
 8alteoffeneReserven/0heuteoffen. Keine erneute Produkt-/Modelloperation.
 Korrektur hebt unbekannten vorhandenen Start nicht auf. Konkreter separater
 Wiederaufnahmeentwurf ist von Root und unabhaengig geprueft; konkrete Betreiber-
@@ -755,7 +755,7 @@ geaenderte JS-Syntax bestanden. Keine alten Gruppen ausgefuehrt. Root und
 unabhaengige Fach-/Test-/CI-/Vollbaumreviews ohne Befund, Evidence5cf693f2.
 Vercel dpl_3zGF2y2A1NuGN33QgvEC2X4Wnu1Y Git/Production/fra1 READY05:29:09UTC,
 Hauptalias/Runtime0339, anonym401; exklusive Profile und Sperren bestaetigt.
-Vor Merge0laufendeProzesse/Leases und nurCEMaktiv. Kosten05:34unveraendert
+Vor Merge0laufendeProzesse/Leases und nurPilotmandataktiv. Kosten05:34unveraendert
 0,567350USDTag/3,290827USDgesamt/8alteoffeneReserven; aktuelles79erPaket und
 Quittung05:15unveraendert. Keine Produktlaeufe/Modelle oder Datenkorrekturen
 zur Nachkontrolle, Diagnose greift kuenftig im normalen Sourcepfad.
@@ -810,7 +810,7 @@ JS-Syntax bestanden; beide Pflichtchecks gruen, Browserbelege nur wiederverwende
 Root/Runtime-/CI-/Vollbaumreviews ohne Befund, Evidencec1512499.
 Regulaeres Gitdeploymentdpl_CDE4tn7LvZDQyGwBtiMGeMYQ5drd READY/fra1 um04:30:45UTC;
 Hauptalias/Runtime441ed0af, exklusive relationale Profile und Sperren bestaetigt,
-anonym401. Vor Merge keine laufenden Prozesse/Leases, nur CEM aktiv.
+anonym401. Vor Merge keine laufenden Prozesse/Leases, nur Pilotmandat aktiv.
 Nachtzaehler jetzt **2/10**, acht weitere nur bei Gruen. Keine Budget-/Datenaenderung.
 Noch auf5a gestarteter Lauf04:30:23–04:34:08UTC:105erledigt/0Fehler/193deferred.
 Neuer Abrufanteil kann erst im regulaeren04:45-Fenster real beansprucht werden.
@@ -828,7 +828,7 @@ Extraktion spart Netzbytes, kann aber TOAST-/DB-RAMarbeit erhoehen; deshalb ohne
 belegten DB-Ressourcenvorteil nicht eingebaut. Konkretes offenes100-Kunden-Risiko,
 kein Kapazitaets-/RAMversprechen. Keine Test-, Modell- oder Migrationswiederholung.
 **Kontrolle 14.11., 04:07 UTC und gezielter Folgefix:** main/Runtime weiterhin
-5a734cc3; nur CEM aktiv, Kommunikations-/Kohortensperre bestaetigt.
+5a734cc3; nur Pilotmandat aktiv, Kommunikations-/Kohortensperre bestaetigt.
 Fuenfter Quellenlauf 04:00:46–04:04:33 UTC: 2 erledigt, 2 endgueltige Fehler,
 50 zurueckgestellt, 29 Wiederholungen; keine aktive Prozesszeile danach.
 Heute 47 Quellenabrufe/53 U erledigt, 106 Abrufe/76 U offen, 5 U fehlgeschlagen.
@@ -874,7 +874,7 @@ keine neue Wiederverarbeitung, Tests oder Modellaufrufe zur Diagnose.
 
 **Zwischenlauf14.11.,03:35–03:50UTC:** Drittes regulaeres Quellenfenster
 03:30:12–03:34:02UTC erledigt16Auftraege ohne Einzelfehler,81zurueckgestellt.
-Danach einmal bestehende Lage- und Morgenpaketroute fuer CEM im laufenden
+Danach einmal bestehende Lage- und Morgenpaketroute fuer Pilotmandat im laufenden
 Einprofilauftrag auf neuen Eingaben gestartet, beide200. Neuer Paketstand
 03:37:17.783UTC:72Eintraege/5Lagekarten/1bestaetigterAbsatz, Hash
 495c41d1c460b9a37f9587464a5bb61f3e41bf6cca2950a321546668eac4787b.
@@ -919,7 +919,7 @@ Jobversuche03:15 endeten ohne zweiten Modellstart. Keine Historienblockade
 belegt und keine Wiederaufnahme, Reset- oder Codeaenderung vorgenommen.
 Rein lesende Fruehkontrolle14.11.02:48UTC: main/Runtime weiter5a734cc3,
 kein neuer Quellenlauf/Plan14 vor03UTC; Paket/hash63694c77 und Kostenbindung
-0USDTag/2,723477USDgesamt/8offeneReserven unveraendert, nurCEMaktiv.
+0USDTag/2,723477USDgesamt/8offeneReserven unveraendert, nurPilotmandataktiv.
 Die ChatGPT-condition_watch-Ausfuehrung erfolgte vor dem geplanten03:07-Termin;
 eigene Nachtaufgabe deshalb auf exact_schedule fuer03:07–07:07UTC gestellt.
 Nur ChatGPT-Ausfuehrungszeit korrigiert, keine Produktcron-/Env-/Budgetaenderung.
@@ -956,7 +956,7 @@ Hauptalias und Runtime5a734cc3 bestaetigt, anonym401. Ausgelieferteclient.js
 bytegleich zum geprueften Original, SHA256
 `f9d55ded81c94405c9661880872692878bbc3f1158ddff83f2146aca82f0254b`,
 neueRadarkundentexte vorhanden. Kommunikations-/Kohortenquellensperre aktiv.
-VorMerge0laufendeProzesse/aktiveLeases. GenauCEMaktiv; Tagesbindung14.11.UTC0USD,
+VorMerge0laufendeProzesse/aktiveLeases. GenauPilotmandataktiv; Tagesbindung14.11.UTC0USD,
 gesamt2,723477USD/8alteoffeneReserven unveraendert. Kein neuerQuellen-/Modelllauf,
 keine Datenkorrektur/Migration/Env-/Budget-/Cron-/Kunden-/Mailaenderung.
 Bestehendes Paket00:07:20.357UTC/hash63694c77 unveraendert57Eintraege/1Absatz;
@@ -1218,7 +1218,7 @@ Uhr-/Quotenmanipulation oder Budgeterhoehung.
 ## Ausgefuehrter Einprofil-Rollout und damaliger Stand (13.11.2026)
 
 **Nachtrag nach weiterem ausdruecklichem Test-Go, 20:49–20:50 UTC:**
-Manueller Production-Einprofiltest jetzt ausgefuehrt, ausschliesslich `cem-ince`.
+Manueller Production-Einprofiltest jetzt ausgefuehrt, ausschliesslich `pilotmandat`.
 Vorflug bestaetigte genau ein aktives Profil, null laufende Leases, unveraenderte
 Runtime597d7876 und gesperrte Kommunikation/Kohortenquellen. Bestehendes Kostenbuch
 konsistent; Tagesbindung0,301504 USD, verfuegbarer Rest0,698496 USD. Keine Erhoehung.
@@ -1295,13 +1295,13 @@ Der genehmigte Merge mit `[skip ci]` loeste keine breite Wiederholungs-CI aus;
 Vercels regulaere Gitintegration baute und veroeffentlichte Production.
 
 Schalter/Zulassung/Kostenbuch vor Merge erneut lesend bestaetigt: ausschliesslich
-`cem-ince`, Pipeline on, Narrativqueue off, globale Phase/Abrufe off, Dispatch
+`pilotmandat`, Pipeline on, Narrativqueue off, globale Phase/Abrufe off, Dispatch
 shadow, Kommunikation gesperrt, 1 USD/UTC-Tag und 30 USD insgesamt. Kostenbuch
 konsistent, acht bestehende offene Reserven unveraendert. Keine weiteren Kunden,
 keine manuellen Modell-/Quellen-/Recoverylaeufe, keine Profil-/Budget-/Cron-/Env-
 oder fachlichen Datenkorrekturen. Kein Code-/SQL-Rueckbau erforderlich.
 
-Heutiges gespeichertes Paket und Morgenquittung fuer `cem-ince` wurden nur ueber
+Heutiges gespeichertes Paket und Morgenquittung fuer `pilotmandat` wurden nur ueber
 ihre beiden Primaerschluessel gelesen: Mandat/Tag/Inhaltshash und gespeicherte
 Quittungsbindung stimmen. Der vorhandene Stand vom 13.11. bleibt **teilweise**:
 Quellenversorgung unvollstaendig, kein Tagesanlass, keine volle gespeicherte
@@ -1309,7 +1309,7 @@ Lageansicht. Der Rollout hat dieses Paket nicht umgeschrieben oder durch einen
 bezahlten Aufruf ersetzt. Keine authentifizierte Kundenbedienabnahme und kein
 neuer erfolgreicher regulaerer Tageslauf behauptet.
 
-**Genau naechster Schritt:** den naechsten regulaeren Morgenlauf fuer `cem-ince`
+**Genau naechster Schritt:** den naechsten regulaeren Morgenlauf fuer `pilotmandat`
 am 14.11. ab 06:15 Berlin samt neuer Paketvollstaendigkeit beobachten.
 Die folgenden Implementierungs- und Planabschnitte erhalten den historischen
 Vorbereitungsstand; fuer den ausgefuehrten Betrieb gilt dieser Statuskopf.
@@ -1611,20 +1611,20 @@ damit keine untersagten alten Mengenlaeufe ausgeloest werden.
 Geltungsbereich: PR1183 mit exakt freizugebendem aktuellem Kopf, Basis/Production
 `fe94f3eb9b2c959af7c0e2e9e554d676efbb8d6f`, Vercelprojekt
 `prj_xbZ6QzTkr7YoxQI71lW59FT03IR3`, Team `team_bTAfzDHwD3mT03r1z7rh1TC3`,
-Supabaseprojekt `ddckuvvpcytqbyfmbvie`, ausschliesslich bestehendes `cem-ince`.
+Supabaseprojekt `ddckuvvpcytqbyfmbvie`, ausschliesslich bestehendes `pilotmandat`.
 
 ### Frische Primaerbelege und notwendige kleine Korrektur
 
 Productiondeployment `dpl_9pPQ7jtKwrXeQx6Puzr7a8ZkZNRd` ist READY auf `fe94f3eb`
 mit regulaerem Alias. Supabase-Migrationsregister bestaetigt #1179 weiterhin;
 neue Kernmigration/Spalte fehlen. Enger read-only-Vorflug bestaetigt ein aktives
-Profil (`cem-ince`), Jobtabelle einschliesslich Indizes 27.279.360 Bytes,
+Profil (`pilotmandat`), Jobtabelle einschliesslich Indizes 27.279.360 Bytes,
 22.709 statistisch geschaetzte Zeilen und null wartende Tabellensperren zum
 Abfragezeitpunkt. Kein Vollscan von Jobpayloads und keine Lastprobe.
 
 Vercel-Konfiguration einzeln rein lesend bestaetigt: Pipeline **on**, Narrativqueue
 **off**, globale Phase/Abrufe **off**, Dispatch **shadow**, Kommunikation
-**gesperrt**. Zulassung enthaelt nur `cem-ince`; Geldvertrag weiterhin
+**gesperrt**. Zulassung enthaelt nur `pilotmandat`; Geldvertrag weiterhin
 1 USD/UTC-Tag und 30 USD insgesamt. Die Betriebsnotiz vom 05.11. mit Pipeline
 `off` ist an dieser Stelle ueberholt. Die neue Quellen-/Artikel-/Projektions-
 und Paketlogik wird deshalb bereits beim Code-Rollout wirksam; das Narrativ
@@ -1688,7 +1688,7 @@ Wiederverwendung wird ausdruecklich ausgewiesen; kein neuer Browserlauf behaupte
    exakten Mergecommit und regulaeren Alias lesen. Bei CANCELLED/fehlendem Build
    stoppen, keinen zweiten Deploymentweg automatisch starten. Ein explizites
    Ersatzdeployment waere erneut gesondert freizugeben.
-7. Keine manuellen bezahlten Cron-/Modellaufrufe. Auslieferung an `cem-ince` lesen:
+7. Keine manuellen bezahlten Cron-/Modellaufrufe. Auslieferung an `pilotmandat` lesen:
    Mandat, Profilhash, Berliner Tag, Quellenmanifest und Frischequittung pruefen.
    Fehlendes/teilweises Paket bleibt ehrlich sichtbar; der naechste regulaere
    05:15-UTC-Lauf baut es im Hintergrund. Den naechsten regulaeren Quellen-/Lage-/

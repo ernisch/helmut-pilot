@@ -1,16 +1,16 @@
 # Radar-Partei und Warteschlange — Nachprüfung zur Abnahme 07.12.2026
 
 **Zweck:** Fehlerhafte Bewertung der Abnahme vom 07.12. korrigieren. Zwei Fragen
-prüfen: (1) Nutzt der Radar für `cem-ince` die richtige Partei und zeigt er eigene
+prüfen: (1) Nutzt der Radar für `pilotmandat` die richtige Partei und zeigt er eigene
 Veröffentlichungen? (2) Warum stehen 12.888 offene Wissensobjekte, aber nur rund
 950 wartende Aufträge? Alles rein lesend, keine Schreibzugriffe, kein Altbestand
 neu verarbeitet. Zeiten Berlin.
 
 ## 1 · Parteizugehörigkeit ist korrekt
 
-- `mandate_profiles` `cem-ince`: `partei = Die Linke`, `fraktion = Die Linke`,
+- `mandate_profiles` `pilotmandat`: `partei = Die Linke`, `fraktion = Die Linke`,
   `politische_ebene = bundestag`, `bundesland = Niedersachsen`, `aktiv = true`.
-- `decisions` (700) für `cem-ince`: `matched_features` mit `type: partei` enthält
+- `decisions` (700) für `pilotmandat`: `matched_features` mit `type: partei` enthält
   ausschließlich `Die Linke` (65 Einträge); 0 SPD/CDU/AfD. Das Matching nutzt die
   richtige Partei.
 
@@ -29,10 +29,10 @@ neu verarbeitet. Zeiten Berlin.
 
 ## 3 · Warum die Abnahme „0" sah (Korrektur)
 
-- Die Abnahme las `GET /api/cron/briefing-nachweis?mandat=cem-ince&tag=2026-12-07`.
+- Die Abnahme las `GET /api/cron/briefing-nachweis?mandat=pilotmandat&tag=2026-12-07`.
   Mit `tag` nutzt der Server den **gespeicherten** Nachweispfad
   (`aktuellGespeichert`) — bewusst ohne Live-Ergänzung.
-- Im gespeicherten Stand `bf-cem-ince-mandatsbriefing-2026-12-07` gilt:
+- Im gespeicherten Stand `bf-pilotmandat-mandatsbriefing-2026-12-07` gilt:
   `anzeige.environment.party = 0`, aber Rohbestand `environment.party = 1`. Der
   eine Roh-Treffer ist die Fraktionsmeldung vom 29.11. 20:45Z; sie ist heute älter
   als 7 Tage. Der strenge Anzeigefilter (`radarAnzeige`) und das 7-Tage-Fenster

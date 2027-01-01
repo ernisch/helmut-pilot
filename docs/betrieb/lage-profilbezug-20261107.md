@@ -101,8 +101,8 @@ bis zum nächsten regulär autorisierten Lauf; der lesende App-Start erzeugt kei
 
 ## Belegte Vorher-/Nachherwirkung
 
-Cems fachliche Profilfelder wurden am 07.11., 15:59:45 UTC ausschließlich über
-`storage.getProfileFromDb('cem-ince')` gelesen. Unter anderem ordentlich
+Die fachlichen Profilfelder des Pilotmandats wurden am 07.11., 15:59:45 UTC ausschließlich über
+`storage.getProfileFromDb('pilotmandat')` gelesen. Unter anderem ordentlich
 Arbeit/Soziales, stellvertretend Wirtschaft/Energie und Digitales/Staatsmodernisierung,
 Industriearbeitsplätze, Berichterstatterthemen Arbeit/Soziales und
 Salzgitter-Wolfenbüttel/Niedersachsen. Hash des vom Gate verwendeten Kontextes:
@@ -116,12 +116,12 @@ Modell-/Schreibgrenzen gesperrt. Kein Vergleich heutiger Production-Karten.
 
 | Profil / lokale Artikelmenge | Vorher | Nachher | Wichtige Solltreffer verloren |
 | --- | ---: | ---: | ---: |
-| Aktuelles Cem-Profil, sechs passende + sechs unpassende Fälle | 12 | 6 | 0 von 6 |
+| Aktuelles Pilotmandat-Profil, sechs passende + sechs unpassende Fälle | 12 | 6 | 0 von 6 |
 | Bundestag Gesundheit/Pflege, drei verschiedene Fachthemen | 3 | 1 | 0 von 1 |
 | Berlin Wohnen/Mietrecht, dieselben drei Themen | 3 | 1 | 0 von 1 |
 | Brandenburg Landwirtschaft, dieselben drei Themen | 3 | 1 | 0 von 1 |
 
-Die sechs Cem-Sollfälle: Tariftreue/Tarifbindung, industrielle Arbeitsplätze,
+Die sechs Pilotmandat-Sollfälle: Tariftreue/Tarifbindung, industrielle Arbeitsplätze,
 Energiepreise mit Industriewirkung, digitale Staatsmodernisierung, konkrete
 Bahnverbindung in Salzgitter und Betriebsratswahlen. Entfernt: bloße
 Parteispitze, allgemeines Reformpaket, wissenschaftliche „Arbeit“, privater

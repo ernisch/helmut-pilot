@@ -477,7 +477,7 @@ const lauf = (db, opts, input = {}) =>
   check("T6b der abgewiesene Lauf schreibt NICHTS",
     db6.runs.size === 0 && db6.results.size === 0 && db6.zaehler.saveResults === 0);
   check("T6c die Sperre traegt keine feste Mandantenbindung",
-    auditModul.lockName("x-1") === "matching-x-1" && !/cem/i.test(auditModul.lockName("x-1")));
+    auditModul.lockName("x-1") === "matching-x-1" && !/pilotmandat/i.test(auditModul.lockName("x-1")));
   check("T6d nach einem regulaeren Lauf ist die Sperre wieder frei",
     (await (async () => {
       const d = makeDb();
@@ -1086,7 +1086,7 @@ const lauf = (db, opts, input = {}) =>
   // Z — Mandantenneutralität, Vollständigkeit, Vertragsdetails
   // ═════════════════════════════════════════════════════════════════════════
   for (const [name, src] of Object.entries({ ...NEUE_MODULE, MIGRATION, ROLLBACK })) {
-    check(`Z1 ${name} enthaelt keinen hartkodierten Mandanten`, !/cem[-_\s]?ince/i.test(src));
+    check(`Z1 ${name} enthaelt keinen hartkodierten Mandanten`, !/pilot[-_\s]?mandat/i.test(src));
   }
   check("Z2 die Laufzeile bildet alle geforderten Auditangaben ab",
     ["id", "user_id", "mandate_profile_id", "engine_version", "rezept_version", "vektor_version",

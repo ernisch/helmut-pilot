@@ -55,7 +55,7 @@ Schwerpunkte u. a. Buergergeld/Pflege/Mindestlohn). Die Datenbasis ist also nich
 ## 4 · Geplante Aenderungen (Reihenfolge, jeweils mit Abnahmekriterium)
 
 1. **Themenabgleich aus Titel/Auszug** (deterministisch, ganzes Wort, Profilthemen).
-   Abnahme: "Haushaltsdebatte zu Arbeit und Soziales" erreicht fuer `cem-ince` mindestens
+   Abnahme: "Haushaltsdebatte zu Arbeit und Soziales" erreicht fuer `pilotmandat` mindestens
    "Beobachten" (≥40); ein fachfremder Titel bleibt "Ignorieren".
 2. **Gratis-Vorfilter vor der bezahlten Auswertung**: nur auswerten, wenn der Titel Partei,
    Fraktion, Ausschuss, Thema, Wahlkreis oder Ministerium nennt; sonst als reine
@@ -158,13 +158,13 @@ Nichts davon laeuft ohne gruene Pflicht-CI, unabhaengige Pruefung und Beleg.
 | Beobachten | 1 | 9 |
 | Ignorieren | 170 | 171 |
 
-Grundlage: 295 KOs der letzten 3 Tage, Profil `cem-ince`, echter `decisions`-Motor.
+Grundlage: 295 KOs der letzten 3 Tage, Profil `pilotmandat`, echter `decisions`-Motor.
 Skript nicht im Git (nur Analyse). Ergebnis: Titelthemen allein reichen nicht; ohne
 Volltext und Kalender bleibt die Lage duenn.
 
 ## 12 · Profilwirkung (belegt)
 
-Das Profil wirkt: Die Quellen werden aus ihm gebaut (`cem-ince-news-ausschuss-themen`,
+Das Profil wirkt: Die Quellen werden aus ihm gebaut (`pilotmandat-news-ausschuss-themen`,
 `-ministerien`, `-fraktion-partei`, `-themen-medien`, `-region`), der Abgleich nutzt
 Partei/Ausschuesse/Wahlkreis/Themen, der Radar nutzt Partei/Fraktion. Sichtbar fehlt nur
 der Input: keine erkannten Akteure (`mentions: 0`) und kein Kalender. Das ist kein

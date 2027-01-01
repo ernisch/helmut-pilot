@@ -96,7 +96,7 @@ async function main() {
       ["Zusatzfeld neben den zwei erlaubten", { jobId: UUID, schemaVersion: 1, mandat: "x" }],
       ["jobId ist ein Idempotenzschluessel", { jobId: "source_fetch:geteilt:2026-08-14", schemaVersion: 1 }],
       ["jobId ist eine URL", { jobId: "https://example.com/feed.xml", schemaVersion: 1 }],
-      ["jobId traegt freien Text", { jobId: "Cem Ince Morgenlage", schemaVersion: 1 }],
+      ["jobId traegt freien Text", { jobId: "Pilot Mandat Morgenlage", schemaVersion: 1 }],
       ["schemaVersion als String", { jobId: UUID, schemaVersion: "1" }],
       ["schemaVersion 0", { jobId: UUID, schemaVersion: 0 }],
       ["schemaVersion nicht ganzzahlig", { jobId: UUID, schemaVersion: 1.5 }],

@@ -42,15 +42,15 @@ deshalb jede Analyse dauerhaft an der Profilbindung scheitert. **Er trifft nicht
 
 ```
 kosten.aktiv: true | Vertrag gesetzt: true | Zulassung gesetzt: true
-Vertrag OK: profileId=cem-ince Tagesgrenze=1 Gesamt=30 Start=2026-11-05T23:00:10Z
-Zulassung roh: version=1 profileIds=1 erste=["cem-ince"]
+Vertrag OK: profileId=pilotmandat Tagesgrenze=1 Gesamt=30 Start=2026-11-05T23:00:10Z
+Zulassung roh: version=1 profileIds=1 erste=["pilotmandat"]
 Profile gelesen: 501
-PROFILBINDUNG OK: profileIds=["cem-ince"], betriebskostenProfileId=cem-ince
+PROFILBINDUNG OK: profileIds=["pilotmandat"], betriebskostenProfileId=pilotmandat
 ```
 
-Bestand: **501 Profile, genau 1 aktiv (`cem-ince`)**, 500 inaktive synthetische
+Bestand: **501 Profile, genau 1 aktiv (`pilotmandat`)**, 500 inaktive synthetische
 Testprofile (`test-kohorte-synthetik-*`). Kostenvertrag und Betriebszulassung
-(`HELMUT_BETRIEBSZULASSUNG_JSON`) nennen beide ausschließlich `cem-ince`.
+(`HELMUT_BETRIEBSZULASSUNG_JSON`) nennen beide ausschließlich `pilotmandat`.
 `betriebskosten-budget.pruefeProfile()` liefert damit ein grünes Ergebnis.
 
 **Folge:** Die 635 fehlgeschlagenen Analysen mit `betriebskosten-profilbindung-abweichend`

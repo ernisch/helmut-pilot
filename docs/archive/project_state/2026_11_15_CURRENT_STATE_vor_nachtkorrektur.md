@@ -22,10 +22,10 @@ insgesamt maximal10Fenster/3000Sekunden, Originalgesamtcap32 bleibt unveraendert
 Neuer taggebundener Once-Key briefing-echtnachweis-v1; alte9/2700/Key1 bleiben
 verbraucht, keinReset/UNKNOWN-Retry. Echte Adminsitzung+CSRF weiterpflichtig.
 Nur nach neuen bestaetigten Eingaben max1normaleLage+1Morgenabschluss; Geldvertrag
-unveraendert1USDUTC/30USDgesamt, nurCEM,8alteReserven erhalten. Keine Migration,
+unveraendert1USDUTC/30USDgesamt, nurPilotmandat,8alteReserven erhalten. Keine Migration,
 Productionkorrektur, Cron-/Env-/Flag-/Kunden-/Gestaltungsaenderung.
 Vorflug21:21:29UTC:258Calls/88heute/0,620841USDTag/3,344318gesamt/8alteoffene,
-0heuteoffen,nurCEMaktiv/0Leases. Quoten9Fenster/2700s/23Originale/alterKey1,
+0heuteoffen,nurPilotmandataktiv/0Leases. Quoten9Fenster/2700s/23Originale/alterKey1,
 neuerKeyfehlt. Noch kein neuer Quellen-/Modell-/Produktlauf gestartet.
 Isolierter Branchcodex/briefing-echtlauf-20261114 abmain/Productiona70efd1c.
 RootCI/Docs, separaterAgentnurFenstergate+neuerTest, unabhaengigerReview;
@@ -64,7 +64,7 @@ Evidence50a3315d/Treeffa9ccd9exaktgleich. CI43620326473beidePflichtchecksgruen,
 Git/Production/fra1dpl_Ax4JYCaVSTxXL5e8AEndyyUH2Wpc READY17:20:46.412UTC.
 Runtime/Hauptalias/Profil-/Kommunikationsschutz17:21:54bestaetigt;normalStoredGET200
 bewahrtPaketb2cb2abd/77Items/2Texte/Radar/Quittungwortgleich. Kostenweiter0,620841USD
-Tag/3,344318gesamt/258Calls/8alteReserven,nurCEM/0Leases. KeinSource-/Modellstart.
+Tag/3,344318gesamt/258Calls/8alteReserven,nurPilotmandat/0Leases. KeinSource-/Modellstart.
 NeueBetreiberfreigabe:1gruenerMerge1198bisher,kein10erNeulimit;Ressourcengrenzenbleiben.
 ProducerwirkungaufechteneuenArtikelstandOFFEN;keinTagesprioritaets-/100KundenPASS.
 Auftraglaeuftweiter:SichereOriginalantwort-WiedergewinnungundFachstatuspruefen,
@@ -96,7 +96,7 @@ Lage und Radar; sichere begrenzte Reparatur ohne Aufweichen von Belegen oder UNK
 Isolierter Branch codex/autonome-artikelversorgung-20261114 abmain529d47f8.
 Root integriert; Fresh schreibt nur Artikel-Abseits/Pipeline, Delivery nur Fachbelege,
 je eigenerWorktree, maximal3Agenten. Historische Nachweise unveraendert behalten.
-NurCEM bleibt aktiv; Budgets1USDTag/30gesamt und8alteReserven unveraendert.
+NurPilotmandat bleibt aktiv; Budgets1USDTag/30gesamt und8alteReserven unveraendert.
 Keine neuen Quellenfenster, Datenkorrekturen, Migrationen, Env/Cron/Flags oder Kunden
 allein aus Mergefreigabe ableiten; kein Designumbau, keine Mails/Kommunikation.
 Betriebsvorflug16:38UTC:258Calls/88heute/0,620841USDTag/3,344318gesamt/8offene/0Leases.
@@ -110,7 +110,7 @@ Neu belegt: regulärer Understandingvertrag erzeugt/uebernimmt keineFachtags;
 Matcher erwartetFachtags/belegteAusschuesse.4gezielteLiveKOs besitzen alleFacharraysleer.
 PR1197: gleicherCall-Fachtags8/8neuPASS; Originalseitenlayoutfix9/9neuPASS+2echteFixpositive.
 Quellen-GAP ist kein pauschalesPrioritaetsverbot; gueltigeKandidaten bleibenzulaessig.
-Live11:44:78Udone/19failed/105wartend,Source150done/2failed/1wartend,0Leases,nurCEM.
+Live11:44:78Udone/19failed/105wartend,Source150done/2failed/1wartend,0Leases,nurPilotmandat.
 105Uattempts0:38ohneArtikelziel/67DirectohneText;2echteLayoutfehlerreproduziert.
 Tageskontingenteprimaerbestaetigt8/8Fenster,2400/2400s UND16/16Originalabrufeverbraucht.
 PR1197Kopfedae1493:25neueGruppen+2OriginalePASS,CI43596599597beidePflichtchecksgruen.
@@ -173,7 +173,7 @@ daraus entstehen keine neuen Laufrechte.
 
 ## Verwaltungszahlen: Korrektur ausgerollt (06.11.2026)
 
-Rein lesend bestaetigt:501 relationale Mandatsprofile, davon nur `cem-ince`
+Rein lesend bestaetigt:501 relationale Mandatsprofile, davon nur `pilotmandat`
 aktiv;500 synthetische Testprofile inaktiv. Production nutzt
 den exklusiven relationalen Leser. Die alte Vorschau von PR1065 (`91903c00`)
 erreicht dieselbe Datenbank, hat aber die nur fuer Production gesetzten
@@ -196,13 +196,13 @@ Vercel-Deployment `dpl_BgRfSUKMaW2X1KZNNS8qqTWgd8MU` READY, regulaerer Alias
 `helmut-pilot.vercel.app`. Lesende Nachkontrolle06.11.,12:11 Istanbul:
 Runtime bestaetigt Mergecommit `6663c7a2`, Production und exklusiven relationalen
 Profilzugriff; Release/Storage bereit. Datenbank exakt501 Mandate,1 aktiv
-(`cem-ince`),500 inaktiv. Verwaltung ohne Sitzung HTTP401. Kein authentifizierter
+(`pilotmandat`),500 inaktiv. Verwaltung ohne Sitzung HTTP401. Kein authentifizierter
 Production-Klicktest; die Originalanzeige501/1 wurde lokal im Browser geprueft.
 Auftrag abgeschlossen; keine weitere Profil- oder Konfigurationsaenderung noetig.
 
-## Aktueller Auftrag: taegliche Versorgung nur fuer Cem Ince
+## Aktueller Auftrag: taegliche Versorgung nur fuer das Pilotmandat
 
-Der Betreiber hat die Wiederaufnahme ausschliesslich fuer Cem Ince und die
+Der Betreiber hat die Wiederaufnahme ausschliesslich fuer das Pilotmandat und die
 Deaktivierung aller anderen Profile beauftragt. Zusaetzlich ausdruecklich
 freigegeben: **1 USD je Tag, maximal 30 USD insgesamt** fuer diesen neuen Betrieb.
 Entwicklung und Review nur mit GPT-6.1 Sol/Astra, kein DeepSeek.
@@ -210,7 +210,7 @@ Entwicklung und Review nur mit GPT-6.1 Sol/Astra, kein DeepSeek.
 **Betrieb aktiv und live gegengelesen (06.11.2026, 01:00 UTC).**
 Production `8b01e1ff` nach PR1061 und Pflicht-CI42136772045:
 181/181 Standardsuiten,332/332 Bereichssuiten und native Datenbanknachweise
-gruen. Nur `cem-ince` aktiv;500 andere Mandatsprofile unveraendert inaktiv.
+gruen. Nur `pilotmandat` aktiv;500 andere Mandatsprofile unveraendert inaktiv.
 Vercel bestaetigt drei Tagesjobs:04:00 Quellen,05:00 Lage,05:15 Morgenpaket
 UTC (Abschluss06:15 Berlin im Winter,07:15 im Sommer).
 
@@ -275,7 +275,7 @@ keine JS-Fehler oder Generierungsaufrufe. Alte Cachetexte bleiben ausgeschlossen
 Neuer ausdruecklicher Betreiberauftrag: alte Systemteile pruefen und entfernen,
 Helmut einheitlich betreiben; parallel nur Astra/GPT6.1 Sol, kein DeepSeek.
 Sechs getrennte Audits bestaetigen einen normalen App-Einstieg und denselben
-V3-Motor fuer App-Start/Briefing. Kein zweites Cem-V1-System und kein automatischer
+V3-Motor fuer App-Start/Briefing. Kein zweites Pilotmandat-V1-System und kein automatischer
 V2-Rueckfall nachgewiesen. Marketingprojekt und historische Daten bleiben erforderlich.
 
 Produktiv entfernt:58 unerreichbare Frontendfunktionen (darunter zwei alte

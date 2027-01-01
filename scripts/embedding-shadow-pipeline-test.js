@@ -234,7 +234,7 @@ async function main() {
   });
   await pruefe("17b kein Mandant ist im Pipeline-Modul hartkodiert", () => {
     const quelle = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "embedding-shadow-pipeline.js"), "utf8");
-    assert.ok(!/cem[-_]?ince/i.test(quelle));
+    assert.ok(!/pilot[-_]?mandat/i.test(quelle));
   });
 
   // 18: Legacy-Matching unverändert

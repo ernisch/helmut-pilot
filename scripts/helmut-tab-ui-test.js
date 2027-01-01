@@ -329,7 +329,7 @@ check("Leer: neutraler Leerzustand (.hstand--state), kein Crash",
 check("Leer: kein Vorschlags-Fließtext (keine erfundenen Motor-Inhalte)",
   !htmlEmpty.includes("ui-hero-next"));
 check("Leer: KEINE hartkodierte Partei / keine Personen-Logik",
-  !/cem|ince|\bSPD\b|\bCDU\b|Gr[üu]ne|\bLinke\b|\bAfD\b|\bFDP\b/i.test(htmlEmpty));
+  !/pilotmandat|\bSPD\b|\bCDU\b|Gr[üu]ne|\bLinke\b|\bAfD\b|\bFDP\b/i.test(htmlEmpty));
 
 // === 4) currentHelmutState fehlt ganz ===
 api.setBriefing({ engine: "v3" });
@@ -389,7 +389,7 @@ check("Review: rendert den vollen Stand (kein Leerzustand)",
 check("Review: KEINE Kostenwerte im gerenderten Review-Stand",
   !/cost|estimat|token|pipelineStep|€\s?\d|\$\d/i.test(fxHtml));
 check("Review: keine hartkodierte Partei / keine Personen-Logik im Fixture",
-  !/\bcem\b|ince(?!Last)|\bSPD\b|\bCDU\b|\bAfD\b|\bFDP\b|Gr[üu]ne/i.test(JSON.stringify(fx).replace(/changedSinceLastVisit/g, "")));
+  !/pilotmandat|\bSPD\b|\bCDU\b|\bAfD\b|\bFDP\b|Gr[üu]ne/i.test(JSON.stringify(fx).replace(/changedSinceLastVisit/g, "")));
 
 const geteilterVorgang = {
   id: fxState.primaryItem.id, vorgangId: fxState.primaryItem.id,

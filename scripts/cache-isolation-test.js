@@ -3,7 +3,7 @@
 // Cache-Isolationstest (Mehrmandantenfaehigkeit Phase 9).
 // Beweist, dass die Cache-Schluessel pro Mandant getrennt sind: Kunde A kann
 // niemals Cache-Daten von Kunde B erhalten, und ein neuer Kunde startet nicht mit
-// Cems Cache. Reine Schluessel-Logik (kein Netz, keine DB).
+// den Cache des Pilotmandats. Reine Schluessel-Logik (kein Netz, keine DB).
 
 const storage = require("../lib/helmut/storage");
 

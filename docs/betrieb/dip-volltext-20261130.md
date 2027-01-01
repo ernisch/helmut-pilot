@@ -5,7 +5,7 @@ gemessen bzw. lokal geprueft; keine Production-Aenderung ausser dem Code selbst.
 
 ## 1. Befund: wo der Text verloren geht
 
-Fertiges Briefing `bf-cem-ince-mandatsbriefing-2026-11-30`, 57 Karten:
+Fertiges Briefing `bf-pilotmandat-mandatsbriefing-2026-11-30`, 57 Karten:
 
 | Kriterium | Karten | Anteil |
 |---|---|---|

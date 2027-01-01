@@ -6,7 +6,7 @@ const { main } = require("./synthetik-konten-entfernen");
 const mk = () => ({
   users: [
     { id: "user-a", role: "admin", status: "aktiv" },
-    { id: "user-c", role: "abgeordneter", status: "aktiv", politicianId: "cem-ince" },
+    { id: "user-c", role: "abgeordneter", status: "aktiv", politicianId: "pilotmandat" },
     { id: "user-s1", role: "abgeordneter", status: "deaktiviert", politicianId: "test-kohorte-synthetik-bt-001" },
     { id: "user-s2", role: "abgeordneter", status: "deaktiviert", politicianId: "test-kohorte-synthetik-bt-002" },
     { id: "user-s3", role: "abgeordneter", status: "aktiv", politicianId: "test-kohorte-synthetik-bt-003" },

@@ -303,7 +303,7 @@ const FLAG_BE = { HELMUT_LANDESMODULE: "berlin" };
   check("6n Die Abnahme-Id erscheint in jeder Datei und keine andere Mandats-Id",
     namen.every((n) => {
       const s = ausfuehrbar(lies(n));
-      return s.includes(P.PROFIL_ID) && !/'(cem|t-be|t-bb|t-bund)[^']*'/i.test(s);
+      return s.includes(P.PROFIL_ID) && !/'(pilotmandat|t-be|t-bb|t-bund)[^']*'/i.test(s);
     }));
 }
 

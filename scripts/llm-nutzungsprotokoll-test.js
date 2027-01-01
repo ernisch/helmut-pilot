@@ -73,7 +73,7 @@ const freiMitModell = bau({ callType: "skipped-x", model: "none", keinAufruf: tr
 check("2.7 Nicht-Aufruf: ausdrücklich übergebener Marker (\"none\") bleibt erhalten", freiMitModell.model === "none" && freiMitModell.estimatedCost === 0);
 
 // --- 3 · Erfolgreicher echter Aufruf mit bekanntem Modell ------------------------------------
-const echt = bau({ callType: "understanding", model: "gpt-5-mini", politicianId: "cem-ince", usage: { input_tokens: 1000, output_tokens: 500 }, success: true });
+const echt = bau({ callType: "understanding", model: "gpt-5-mini", politicianId: "pilotmandat", usage: { input_tokens: 1000, output_tokens: 500 }, success: true });
 check("3.1 Echter Aufruf: estimatedCost numerisch und exakt nach Preistabelle", echt.estimatedCost === 0.00125, JSON.stringify(echt.estimatedCost));
 check("3.2 Echter Aufruf: kanonischer Modellname verbatim", echt.model === "gpt-5-mini");
 check("3.3 Echter Aufruf: kein keinAufruf-Feld", !("keinAufruf" in echt));
@@ -124,10 +124,10 @@ check("9.1 politicianId/userId/profileId-Zuordnung", frei.politicianId === "ange
 // gemacht hat. Das ist der dokumentierte Bestand — KEINE neue Produktregel.
 const zeilen = [
   { id: "angela-merkel", mandate_profiles: [{ aktiv: false, geloescht_at: null }] },
-  { id: "cem-ince", mandate_profiles: [{ aktiv: true, geloescht_at: null }] }
+  { id: "pilotmandat", mandate_profiles: [{ aktiv: true, geloescht_at: null }] }
 ];
 const aktive = tenantContext.aktiveMandateAusRelationalenZeilen(zeilen);
-check("10.1 Deaktiviertes Mandat ist aus der Cron-Auflösung ausgeschlossen", Array.isArray(aktive) && !aktive.includes("angela-merkel") && aktive.includes("cem-ince"), JSON.stringify(aktive));
+check("10.1 Deaktiviertes Mandat ist aus der Cron-Auflösung ausgeschlossen", Array.isArray(aktive) && !aktive.includes("angela-merkel") && aktive.includes("pilotmandat"), JSON.stringify(aktive));
 check("10.2 Deaktivierung ist kein Löschen (Lebenszyklus-Projektion liefert die Zeile mit profileActive=false)",
   (() => { const l = tenantContext.relationalesProfilLebenszyklus(zeilen[0]); return l && l.profileActive === false; })());
 

@@ -4149,7 +4149,7 @@ ersetzt, blieb sie ohne Wirkung. Betroffen waren **alle fünf** aktiven Profile:
 | Profil | `ausschuesse` vorher (relational, wirksam) | `stellvertretende_ausschuesse` vorher |
 |---|---|---|
 | `annika-klose` | `{Gesundheit, Europäische Union, Kultur und Medien}` | `{}` |
-| `cem-ince` | `{Arbeit und Soziales}` — **korrekt** | `{}` |
+| `pilotmandat` | `{Arbeit und Soziales}` — **korrekt** | `{}` |
 | `helmut-kleebank` | `{Finanzen, Haushalt}` | `{}` |
 | `ottilie-paola-klein-2` | `{Gesundheit, Digitales, Bildung, Forschung und Technikfolgenabschätzung}` | `{}` |
 | `ruppert-st-we` | `{Haushalt}` | `{}` |
@@ -4165,7 +4165,7 @@ Bereitschaftsprüfung — auflösbar ist nicht dasselbe wie richtig.
 | Profil | `ausschuesse` nachher | `stellvertretende_ausschuesse` nachher |
 |---|---|---|
 | `annika-klose` | `{Ausschuss für Arbeit und Soziales}` | `{Finanzausschuss}` |
-| `cem-ince` | **unverändert** `{Arbeit und Soziales}` | `{Ausschuss für Wirtschaft und Energie, Ausschuss für Digitales und Staatsmodernisierung}` |
+| `pilotmandat` | **unverändert** `{Arbeit und Soziales}` | `{Ausschuss für Wirtschaft und Energie, Ausschuss für Digitales und Staatsmodernisierung}` |
 | `helmut-kleebank` | `{Ausschuss für Wirtschaft und Energie, Ausschuss für Umwelt, Klimaschutz, Naturschutz und nukleare Sicherheit}` | **unverändert** `{}` |
 | `ottilie-paola-klein-2` | `{Ausschuss für Kultur und Medien, Ausschuss für Arbeit und Soziales}` | `{Ausschuss für die Angelegenheiten der Europäischen Union, Finanzausschuss}` |
 | `ruppert-st-we` | `{Petitionsausschuss}` | `{Ausschuss für Forschung, Technologie, Raumfahrt und Technikfolgenabschätzung, Haushaltsausschuss, Ausschuss für Wohnen, Stadtentwicklung, Bauwesen und Kommunen}` |
@@ -4242,7 +4242,7 @@ gegen den vorbereiteten Bericht bestätigt · Sicherung `node scripts/backup-exp
 ebenso `Finanzen` und `Haushalt Themenradar`; neu treten
 `Ausschuss für Wirtschaft und Energie`, `Ausschuss für Arbeit und Soziales`,
 `Ausschuss für Kultur und Medien` und `Petitionsausschuss Themenradar` auf.
-`Arbeit und Soziales Themenradar` (cem-ince) bleibt unverändert. Liefert ein neues
+`Arbeit und Soziales Themenradar` (pilotmandat) bleibt unverändert. Liefert ein neues
 Langform-Radar dauerhaft 0 Treffer, ist die exakte Suchphrase zu eng — dann ist der Rückfall
 auf die Kurzform zu erwägen.
 
@@ -4503,7 +4503,7 @@ exakt die Aufteilung, die §34.13 für Stufe A angibt.
 
 **Radar-Wirkungsbeleg (§9 CURRENT_STATE) bleibt *teilweise*:** natürlich belegt sind
 `annika-klose` (Arbeit und Soziales) und `ruppert-st-we` (Petitionsausschuss). Offen bleiben
-`helmut-kleebank`, `ottilie-paola-klein-2` und `cem-ince`. **Es wurde kein Lauf ausgelöst**;
+`helmut-kleebank`, `ottilie-paola-klein-2` und `pilotmandat`. **Es wurde kein Lauf ausgelöst**;
 die Beobachtung war ausschließlich lesend.
 
 ### §36.8 Der eine ungewollte Nebeneffekt: `crawlRuns` 36 → 20
@@ -5193,7 +5193,7 @@ Ergebnis: `aktiviert 20 · bereitsAktiv 0 · fehlgeschlagen 0 · beruehrtKeineKo
 - Im Blob tragen alle 20 Einträge `profiles.<id>.profileActive: true`, Schreibzeitstempel **11:38:15,506 –
   11:38:57,909** — lückenlos im Laufzeitfenster.
 - **Invariante gehalten:** `max(updated_at)` der 9 Nicht-Kohortenprofile unverändert `2026-08-06 08:01:31,744+00`;
-  jede mandantenspezifische Zeile (`main-p-*`) älter als der Lauf (jüngste `main-p-cem-ince` 10:00:42, regulärer Cron).
+  jede mandantenspezifische Zeile (`main-p-*`) älter als der Lauf (jüngste `main-p-pilotmandat` 10:00:42, regulärer Cron).
 - **Kosten:** der Lauf verbrauchte **0** Modellaufrufe (`llm_budget_counters` unverändert 67, zuletzt 11:33:41).
   Tagesverbrauch 05.09. bis 11:33 UTC 63 Aufrufe / **0,2010 USD**; 04.09. 108 / 0,3202 USD. Rund **0,0032 USD**
   je Aufruf — unter der vorab berechneten Reißgrenze 0,004139. Kohorte: **0** Aufrufe, **0** USD.
@@ -5225,12 +5225,12 @@ auf `true` ging. Der relationale Zeitstempel belegt die Änderung **nicht**. Urs
 ### §40.1 Der Blocker, Production belegt
 
 Lauf `cron-lage-check-20260905100015-he8tk`, **10:00:15,104 → 10:04:16,853 UTC** (241,749 s), `status: teilweise`,
-`kapazitaet: 1`, `obergrenzeLaeufe: 5`. Ausgänge: `cem-ince: fehlgeschlagen` (beansprucht 10:00:16,167, als Fehler
+`kapazitaet: 1`, `obergrenzeLaeufe: 5`. Ausgänge: `pilotmandat: fehlgeschlagen` (beansprucht 10:00:16,167, als Fehler
 gebucht 10:04:16,698, `letzteDauerMs 240531`), `annika-klose` / `ruppert-st-we` / `helmut-kleebank` /
 `ottilie-paola-klein-2` jeweils `zeitbudget` — **nie begonnen**. Also **0 von 5 erfolgreich, 1 von 5 begonnen**.
 Der Systemfehler wurde 10:04:17,944 geschrieben.
 
-Aufteilung dieser 240,5 s (`main-p-cem-ince.lageChecks` und `process_runs`, run_id `lage-20260905100016-5bc8j`):
+Aufteilung dieser 240,5 s (`main-p-pilotmandat.lageChecks` und `process_runs`, run_id `lage-20260905100016-5bc8j`):
 
 | Abschnitt | Dauer | Anteil |
 |---|---|---|
@@ -5437,7 +5437,7 @@ Vollständiger Abbau des Altbestands ist keine Voraussetzung für B.
 
 Der Lage Cron ruft nach `runLageCheck` weiterhin `sendLageChangePush` auf. Die neue PR Änderung eröffnet
 keinen neuen Kanal, aber **der bestehende Lagepfad ist nicht von sich aus versandfrei**. Die Kennungsfamilie
-blockiert die Kohorten, nicht die fünf älteren Testkennungen. Für `cem-ince` wurden ein aktives Konto ohne
+blockiert die Kohorten, nicht die fünf älteren Testkennungen. Für `pilotmandat` wurden ein aktives Konto ohne
 deaktivierende Benachrichtigungseinstellung und ein aktives Push Abonnement gelesen. Vor einem kontrollierten
 25er Lauf muss deshalb `HELMUT_TESTLAUF_KOMMUNIKATION=gesperrt` wirksam belegt sein; keine eigenmächtige
 Env Änderung und keine behauptete Sperre aufgrund der neuen Betreiberbezeichnung „Testprofil".
@@ -8657,7 +8657,7 @@ nachtraeglich rekonstruieren.
 
 Die Textstichprobe wurde frisch aus `briefings.payload.paragraphs` gelesen:
 **5 von 22 vorhandenen Texten, 18 Absaetze; 5 von 500 Zielprofilen**. Bewusst
-vier reale Profile (`helmut-kleebank`, `annika-klose`, `cem-ince`,
+vier reale Profile (`helmut-kleebank`, `annika-klose`, `pilotmandat`,
 `ottilie-paola-klein-2`) und ein synthetisches (`test-kohorte-a-001`). Keine
 Zufallsstichprobe, keine Abnahme aller 500. Drei Quellengruppen mit sieben
 Rohdokumenten wurden relational gebunden; bei allen sieben war `summary` leer.

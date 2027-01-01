@@ -623,10 +623,10 @@ löschen). Vorprüfung unmittelbar davor: genau 1 Zeile, `aktiv=true`, `geloesch
 (unverändert seit 2026-07-20T23:42:31Z).
 
 **9.3 · Mandatsmengen und Signaturen (gemessen).**
-- Vorher: **6** aktive relational (`annika-klose, cem-ince, helmut-kleebank,
+- Vorher: **6** aktive relational (`annika-klose, pilotmandat, helmut-kleebank,
   max-mustermann, ottilie-paola-klein-2, ruppert-st-we`) = **`m6-4705b9f9aac98cd4`**;
   Blob-Sicht 5.
-- Nachher: **5** aktive (`annika-klose, cem-ince, helmut-kleebank,
+- Nachher: **5** aktive (`annika-klose, pilotmandat, helmut-kleebank,
   ottilie-paola-klein-2, ruppert-st-we`) = **`m5-9aee228dbf2c9f13`** — identisch in
   allen drei Sichten (relationale DB per SQL, Laufzeitprojektion per purer
   Merge-Projektion, korrigiertes Nachweiswerkzeug per gemeinsamer

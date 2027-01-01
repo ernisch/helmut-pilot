@@ -37,7 +37,7 @@ const BESTAND_IST = Object.freeze([
     profileActive: true
   }),
   Object.freeze({
-    id: "cem-ince", fullName: "Cem Ince", party: "Die Linke", faction: "Die Linke",
+    id: "pilotmandat", fullName: "Pilot Mandat", party: "Die Linke", faction: "Die Linke",
     parliamentType: "Bundestag", politicalLevel: "Bund", state: "Niedersachsen",
     constituency: "Salzgitter-Wolfenbüttel", committees: ["Arbeit und Soziales"],
     focusTopics: ["Arbeit", "Soziales", "Bürgergeld", "Mindestlohn", "Pflege", "Rente"],
@@ -125,14 +125,14 @@ const REPARATUREN = Object.freeze([
     ])
   }),
   Object.freeze({
-    id: "cem-ince",
+    id: "pilotmandat",
     felder: Object.freeze([
       Object.freeze({
         feld: "profiles.name (relationale Zeile)",
-        ist: "cem-ince",
-        vorschlag: "Cem Ince",
+        ist: "pilotmandat",
+        vorschlag: "Pilot Mandat",
         grund: "LATENTER Mangel: die wirksame Blob-Sicht traegt den Klarnamen, die relationale profiles.name-Zeile nur den Slug. Beim kuenftigen Umschalten auf HELMUT_PROFILE_DB_MODE wuerde die Radar-Personensuche zur Slug-Query degradieren (personNewsSource baut die Query woertlich aus fullName).",
-        quelle: "Rein lesende Bestandspruefung 2026-08-04 (Blob vs. profiles/mandate_profiles); Klarname: bundestag.de/abgeordnete/biografien/I/ince_cem-1045160",
+        quelle: "Rein lesende Bestandspruefung 2026-08-04 (Blob vs. profiles/mandate_profiles); Klarname: bundestag.de (amtliches Profil)",
         status: "belegt", abrufdatum: ABRUFDATUM
       }),
       Object.freeze({
@@ -140,7 +140,7 @@ const REPARATUREN = Object.freeze([
         ist: [],
         vorschlag: ["Ausschuss für Wirtschaft und Energie", "Ausschuss für Digitales und Staatsmodernisierung"],
         grund: "Qualitaetsergaenzung (empfohlen, kein Blocker): stellvertretende Mitgliedschaften verbessern Zustaendigkeitsbelege. Getrennt vom ordentlichen Sitz (Arbeit und Soziales) gefuehrt.",
-        quelle: "dielinkebt.de/abgeordnete/profil/cem-ince (Fraktionsprofil); bundestag.de/abgeordnete/biografien/I/ince_cem-1045160",
+        quelle: "dielinkebt.de (Fraktionsprofil); bundestag.de (amtliches Profil)",
         status: "belegt", abrufdatum: "2026-08-04 (Korrektur 2. Durchgang: kanonische Namen)"
       })
     ])

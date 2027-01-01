@@ -5,7 +5,7 @@ kein Cron-Trigger, keine Flag-/Env-Aenderung, 0 KI-Aufrufe.
 Messzeitpunkt: 2026-08-08T20:39:44.583Z
 
 == EINGABEN (rein lesend) ==
-aktive Mandate am Fensterende (KANONISCH relational): m5-9aee228dbf2c9f13 (annika-klose, cem-ince, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we)
+aktive Mandate am Fensterende (KANONISCH relational): m5-9aee228dbf2c9f13 (annika-klose, pilotmandat, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we)
 Blob-Vergleichssicht: m5-9aee228dbf2c9f13 · Laufzeitplanung (juengster global-Lauf): m5-9aee228dbf2c9f13
 eingefrorene Startbaseline: m5-9aee228dbf2c9f13 (erhoben 2026-08-07T20:21:46.472Z, Datei-Signatur m5-9aee228dbf2c9f13)
 Laufdatensaetze im Blob: 36 (Retention 36) · dauerhafte globalphase-Zeilen: 13

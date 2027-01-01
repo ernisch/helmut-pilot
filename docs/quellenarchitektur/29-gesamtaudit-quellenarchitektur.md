@@ -575,7 +575,7 @@ Git-Historie (`git show`) klärt den Ursprung jeder einzelnen:
    eingefroren.
 2. **Der Mandantenneutralisierungs-Kommentarblock.** Commit `40e130f`
    („Mandantenneutralisierung: Pilot-Hardcode aus aktivem Code entfernt", 2026-07-17) editierte
-   die Seed-SQL-Datei **von Hand** (Entfernen der `pkg-profil-cem-ince`-Zeile, Text-Anpassungen)
+   die Seed-SQL-Datei **von Hand** (Entfernen der `pkg-profil-pilotmandat`-Zeile, Text-Anpassungen)
    statt den Generator erneut laufen zu lassen — nachweisbar daran, dass der committete Seed einen
    Kommentarblock trägt, den `build()` selbst nie erzeugt.
 3. **Die Publisher-Reihenfolge.** Indiz für denselben Root Cause: `aggregator-google-news` steht

@@ -76,7 +76,7 @@ Vorgänger: [`op30-kapazitaet-morgenslots-2026-08-09.md`](op30-kapazitaet-morgen
 | Verbindlicher Quellstand | `main` (`dcd6da5`, Merge PR #239) **plus** der Korrektur-PR dieses Sprints. Der Branch `claude/helmut_scaling_foundation_1000` ist damit vollständig ausgewertet und wird nicht mehr gebraucht. |
 | Migrationen | Sechs Paare, alle auf `main`. Kette an echter PostgreSQL 16.13 bewiesen: vorwärts, wiederholt, Rollback, erneut vorwärts, Teilzustände, Datenerhalt, RLS (31/31). **Seit 2026-08-11 auf Production angewendet (§12).** |
 | Flags | Alle OP-30-Flags Default AUS, in Production **nirgends gesetzt** (gegengeprüft: 0 OP-30-Tabellen, 0 OP-30-Funktionen in Production, 2026-08-11). |
-| Fünf Mandate | Bestätigt (rein lesend): genau `annika-klose`, `cem-ince`, `helmut-kleebank`, `ottilie-paola-klein-2`, `ruppert-st-we` sind `aktiv=true`. |
+| Fünf Mandate | Bestätigt (rein lesend): genau `annika-klose`, `pilotmandat`, `helmut-kleebank`, `ottilie-paola-klein-2`, `ruppert-st-we` sind `aktiv=true`. |
 | Zeile `mdb-a` | Gefunden, Ursache belegt, **beeinflusst keinen aktiven Datenweg** und blockiert die Aktivierung nicht. Bereinigungsplan in §9, Ausführung freigabepflichtig. |
 | KI-Deckel für 5 Mandate | **Reicht, aber ohne großen Puffer**: global `used` der letzten 10 Tage 63–80, zweimal 100 (= Deckel erreicht, 01./02.08.). Der Warteschlangenpfad erhöht die Aufrufzahl nicht (gleiche Arbeit, Budget-Schicht kann nur senken). Grenzwerte in §8. |
 
@@ -544,14 +544,14 @@ gelesen und nie beschrieben**.
 ### 13.4 Alle fünf Mandate, genau einmal
 
 ```
-[cron/pipeline/fairness] geplant=ruppert-st-we,cem-ince,annika-klose,ottilie-paola-klein-2,
+[cron/pipeline/fairness] geplant=ruppert-st-we,pilotmandat,annika-klose,ottilie-paola-klein-2,
 helmut-kleebank begonnen=<dieselben fünf> erfolgreich=5 fehlgeschlagen=0 zeitbudget=-
 laeuftBereits=- sperreVerweigert=- kapazitaet=5 obergrenzeLaeufe=1 laufzustand=abgeschlossen
 abweichung=- zustand=ok
 ```
 
 Relational gegengelesen: alle fünf Mandate haben im Laufzeitfenster frische `decisions`
-(annika-klose 21 · cem-ince 24 · helmut-kleebank 25 · ottilie-paola-klein-2 22 ·
+(annika-klose 21 · pilotmandat 24 · helmut-kleebank 25 · ottilie-paola-klein-2 22 ·
 ruppert-st-we 23; letzte Schreibvorgänge 16:06:50–16:07:03Z). **Kein sechstes Mandat, kein
 `mdb-a`, kein Testmandat.** `obergrenzeLaeufe=1` und `laeuftBereits=-` belegen: kein
 Zweitlauf, keine konkurrierende Verarbeitung.
@@ -655,7 +655,7 @@ gestoppt statt improvisiert wurde.
 | 5 | Sechs OP-30-Migrationen registriert | ✅ exakt `20260811104749 / 104841 / 104923 / 105100 / 105131 / 105229`; Gesamtzahl 25 unverändert |
 | 6 | `helmut_jobs` leer | ✅ 0 Zeilen; `n_tup_ins/upd/del = 0/0/0`, `idx_scan=0` (seit Anlage nie beschrieben) |
 | 7 | `llm_reservations` leer | ✅ 0 Zeilen; `n_tup_ins/upd/del = 0/0/0`, `idx_scan=0` |
-| 8 | Exakt die fünf Mandate aktiv | ✅ `annika-klose, cem-ince, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we` (9 Zeilen gesamt, 5 aktiv) |
+| 8 | Exakt die fünf Mandate aktiv | ✅ `annika-klose, pilotmandat, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we` (9 Zeilen gesamt, 5 aktiv) |
 | 9 | `mdb-a` unverändert und inert | ✅ `profiles` 1 / `decisions` 1 / `mandate_profiles` **0** — wie §9 |
 | 10 | V2-Betrieb und OP-31 unauffällig | ✅ alle Läufe des Tages `success`/`partial`(Normalstand), `failed_count=0`; 10 Briefingzeilen (5× `morgenlage` 05:00:31–05:00:39Z, 5× `lage` 05:45:33–05:45:59Z), je genau eine je Mandat |
 | 11 | Kein laufender Lauf/Worker | ✅ `process_runs` ohne `finished_at`: **0**; aktive Datenbankabfragen 0; gewährte Sperren fremder Sitzungen 0; nächster Regel-Slot erst 20:00 UTC |
@@ -745,7 +745,7 @@ Bezugsgröße ist die K0-Grundlinie aus §14.3 (erhoben 17:47 UTC, vor der Aktiv
 | 2 | Welcher Commit läuft tatsächlich | `githubCommitSha` **`eb136522b89c39a908c3feccbc2385f007dd5186`**, `githubCommitRef=main` — identisch mit `main`-HEAD (Merge PR #242) und mit dem Vor-Aktivierungsstand. `source/action = redeploy`, `originalDeploymentId = dpl_7XYS3L6pMBtkQwiXJCswmWYkYKvY` ⇒ **reine Konfigurationsänderung, kein Codewechsel** | ✅ |
 | 3 | Wann war das neue Deployment bereit | erstellt **18:52:32.338Z**, Build ab 18:52:35.039Z, **READY 18:52:47.418Z** (= 20:52:47 Uhr Berlin). **Zwei** Redeploys desselben Commits: `dpl_H2ReArdsfMuxwTiNaoZF2jTkuwsR` 18:50:54.086Z und der obige 98 s später; der zweite trägt die Production-Aliasse und ist der wirksame Stand | ✅ (Doppel-Redeploy vermerkt, unschädlich) |
 | 4 | Anwendung erreichbar und fehlerfrei | `GET https://helmut-pilot.vercel.app/` → **HTTP 200**, 18:57:54Z, vollständige HTML-Auslieferung, Sicherheitskopfzeilen (CSP, HSTS, `x-frame-options`) unverändert. **Ausgelieferte Asset-Version `?v=eb136522`** — der laufende Commit ist damit **aus der Anwendung selbst** bestätigt, nicht nur aus der Deployment-Verwaltung | ✅ |
-| 5 | Weiterhin exakt fünf Mandate aktiv | `mandate_profiles`: **5 aktiv** — `annika-klose, cem-ince, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we`; 9 Zeilen gesamt | ✅ unverändert |
+| 5 | Weiterhin exakt fünf Mandate aktiv | `mandate_profiles`: **5 aktiv** — `annika-klose, pilotmandat, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we`; 9 Zeilen gesamt | ✅ unverändert |
 | 6 | `mdb-a` unverändert inert | `profiles` 1 / `decisions` 1 / `mandate_profiles` **0** — identisch zu §9 und §14.3 | ✅ unverändert |
 | 7 | Ausgangszustand `helmut_jobs` / `llm_reservations` vor dem ersten aktiven Lauf | beide **0 Zeilen**; `pg_stat_user_tables`: `n_tup_ins/upd/del = 0/0/0`, `idx_scan = 0` auf **beiden** Tabellen ⇒ seit ihrer Anlage (10:47 UTC) **nie beschrieben**. Die `seq_scan`-Zähler (18 bzw. 11) stammen ausschließlich aus den lesenden Prüfabfragen dieser und der Vorsitzungen | ✅ erwarteter Ausgangszustand |
 | 8 | KI-Budget, Briefings, OP-31 unverändert | `llm_budget_counters` 2026-08-11 `global.used` = **41**, letzte Änderung **16:06:11Z** (also vom V2-Pipelinelauf, **nicht** von der Aktivierung) · `briefings` gesamt **163** · heute genau 10 Zeilen: 5× `morgenlage` (alle `status=erfolg`, 05:00:31–05:00:39Z) + 5× `lage` (05:45:33–05:45:59Z), je genau eine je Mandat | ✅ unverändert, **0 Zusatzkosten durch die Aktivierung** |
@@ -811,7 +811,7 @@ geholten Dokumenten). Aufteilung nach Typ, Mandat und Zustand:
 |---|---|---|---|---|
 | `source_fetch` | (global) | 169 | 43 | 126 |
 | `source_fetch` | annika-klose | 3 | 2 | 1 |
-| `source_fetch` | cem-ince | 2 | 1 | 1 |
+| `source_fetch` | pilotmandat | 2 | 1 | 1 |
 | `source_fetch` | helmut-kleebank | 3 | 2 | 1 |
 | `source_fetch` | ottilie-paola-klein-2 | 3 | 2 | 1 |
 | `source_fetch` | ruppert-st-we | 3 | 2 | 1 |
@@ -1019,7 +1019,7 @@ zuletzt berührt wurde.
 178 `wartend` mit `attempts=0`, davon **43** mit sichtbarem Zurückstellgrund
 (`zurueckgestellt: verstehen-uebersprungen: understanding-locked` u. a.) · **2** `wartend`
 mit `attempts=1` und Grund `auftrag-zeitlimit (document_understanding, 22 216 ms)`.
-Mandatsverteilung unverändert: annika-klose 5 · cem-ince 4 · helmut-kleebank 5 ·
+Mandatsverteilung unverändert: annika-klose 5 · pilotmandat 4 · helmut-kleebank 5 ·
 ottilie-paola-klein-2 5 · ruppert-st-we 5 · ohne Mandatsbezug (global) 211.
 
 **Das ist genau der von §7 Schritt 2 versprochene Zustand:** die Aufträge stehen als
@@ -1120,7 +1120,7 @@ Der Test ist **zweiseitig und ohne Auslegungsspielraum**, weil alle 235 Aufträg
 
 | Prüfpunkt | Messwert | Urteil |
 |---|---|---|
-| aktive Mandate | **5**: `annika-klose`, `cem-ince`, `helmut-kleebank`, `ottilie-paola-klein-2`, `ruppert-st-we` | unverändert |
+| aktive Mandate | **5**: `annika-klose`, `pilotmandat`, `helmut-kleebank`, `ottilie-paola-klein-2`, `ruppert-st-we` | unverändert |
 | `mandate_profiles` gesamt / letzte Änderung | 9 / **2026-08-06 08:01:31Z** | seit dem K2-Betreiberschritt **nichts angefasst** |
 | `profiles` | 10 | unverändert |
 | `mdb-a` (`profiles`/`decisions`/`mandate_profiles`/`helmut_jobs`) | **1 / 1 / 0 / 0**, letzte Berührung `dec-y` 2026-08-07 23:41:05Z | **unverändert inert** |
@@ -1228,7 +1228,7 @@ Laufquittung (Vercel-Runtimelog, wörtlich):
 [cron/crawl/globalphase] 208443ms status=teilweise quellen=174 rohdokumente=1978
   verstanden=4 frisch=false budgetGlobalMs=229731 reserveMs=40000 restMs=61287
   lauf=cron-crawl-20260812040115-0xlmm-global
-[cron/crawl/fairness] geplant=ottilie-paola-klein-2,cem-ince,helmut-kleebank,annika-klose,
+[cron/crawl/fairness] geplant=ottilie-paola-klein-2,pilotmandat,helmut-kleebank,annika-klose,
   ruppert-st-we begonnen=<dieselben fünf> erfolgreich=5 fehlgeschlagen=0 kapazitaet=5
   obergrenzeLaeufe=1 laufzustand=abgeschlossen abweichung=- zustand=ok
 [cron/crawl] 233079ms tenants=5 bounded=false lauf=cron-crawl-20260812040115-0xlmm

@@ -87,7 +87,7 @@ Modelltext.
 
 \* Artikelzahlen je Stufe überlappen; global sind es 76 Artikel (74 Vertrag + 2 DIP).
 
-Einordnung: Cem Ince führt den Ausschuss Arbeit und Soziales; Stellvertretung
+Einordnung: Pilotmandat führt den Ausschuss Arbeit und Soziales; Stellvertretung
 Wirtschaft und Energie sowie Digitales. Finanzen, Verkehr, Umwelt und Wohnen
 sind als Fachpakete vorbereitet, aber nicht aktiv. Die übrigen Ausschüsse sind
 Teil der 24 amtlichen Pflichtfeeds und damit politisches Umfeld, nicht

@@ -373,7 +373,7 @@ check("Kostenlog: fehlende SaaS-Felder -> null (kein Crash, mandantenfaehig)",
 const neutralStaff = contract.koStaffFields(baseKo({ understanding_status: "complete" }), NOW);
 const neutralSerialized = JSON.stringify(neutralStaff).toLowerCase();
 check("Keine hartkodierte Partei/Person in leeren Stabschef-Feldern",
-  !/cem|ince|spd|cdu|grüne|gruene|linke|afd|fdp/.test(neutralSerialized));
+  !/pilotmandat|spd|cdu|grüne|gruene|linke|afd|fdp/.test(neutralSerialized));
 
 // Production: die 240-Zeichen-Kappung verlor echte Satzenden. Weder neue
 // Antworten abschneiden noch alte Fragmente als vollstaendige Empfehlung lesen.

@@ -36,12 +36,12 @@ function check(name, cond, detail = "") {
 }
 function abschnitt(t) { console.log(`\n== ${t} ==`); }
 
-// Produktionsprofil Cem Ince in seinen oeffentlichen, belegten Merkmalen
+// Produktionsprofil Pilot Mandat in seinen oeffentlichen, belegten Merkmalen
 // (Bundestag, Die Linke, Ausschuss Arbeit und Soziales, Schwerpunkte). Keine
 // privaten Daten; nur die Merkmale, die der Plan selbst nennt.
 const PROFIL = {
-  id: "cem-ince",
-  name: "Cem Ince",
+  id: "pilotmandat",
+  name: "Pilot Mandat",
   party: "Die Linke",
   politicalLevel: "Bundestag",
   committees: ["Ausschuss fuer Arbeit und Soziales"],
