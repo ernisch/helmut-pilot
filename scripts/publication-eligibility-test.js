@@ -250,11 +250,13 @@ const callWitness = async env => {
   });
   await test("Actual active Matching RPC refills safe ranks and propagates policy/read failures", async () => {
     activate(); const rows = candidates.map((k, i) => ({ id: k.id, similarity: 1 - i / 10 })), requests = [];
-    const deps = { storeReady: () => true, request: async (_path, opts) => {
-      const n = JSON.parse(opts.body).match_count; requests.push(n); return rows.slice(0, n);
+    const deps = { storeReady: () => true, request: async (path, opts) => {
+      const q = new URL(path, "https://fixture.invalid").searchParams, offset = Number(q.get("offset"));
+      A.equal(q.get("order"), "similarity.desc,id.asc"); requests.push(offset);
+      return rows.slice(0, JSON.parse(opts.body).match_count).slice(offset, offset + Number(q.get("limit")));
     } };
     const out = await S.matchKnowledgeObjectsByEmbedding({ embedding: [0.5], matchCount: 1 }, deps);
-    A.deepEqual(out.results.map(r => r.id), ["ko-safe"]); A.deepEqual(requests, [1,2]);
+    A.deepEqual(out.results.map(r => r.id), ["ko-safe"]); A.deepEqual(requests, [0]);
     for (const matchCount of [Infinity, 501, 0, 1.5])
       await A.rejects(S.matchKnowledgeObjectsByEmbedding({ embedding: [0.5], matchCount }, deps), e => e.code === "PUBLICATION_ELIGIBILITY_UNAVAILABLE");
     const reader = S.getPublicationSourceIdentities;
@@ -263,7 +265,7 @@ const callWitness = async env => {
     finally { S.getPublicationSourceIdentities = reader; }
     deactivate(); requests.length = 0;
     A.deepEqual((await S.matchKnowledgeObjectsByEmbedding({ embedding: [0.5], matchCount: 1 }, deps)).results, [rows[0]]);
-    A.deepEqual(requests, [1]); activate(); A.equal(forbidden, 0);
+    A.deepEqual(requests, [0]); activate(); A.equal(forbidden, 0);
   });
   await test("Actual current stored GET rebuilds pre-policy and same-policy changedsource without writes/models", async () => {
     activate(); const B = require("../lib/helmut/briefing-speicher"), oldLese = B.lese;

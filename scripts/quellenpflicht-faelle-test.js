@@ -211,10 +211,10 @@ console.log("— Fall 4: fehlende Veroeffentlichungsdaten bleiben leer —");
   };
   api.setBriefing({ engine: "v3", currentRadarState: state });
   const html = api.renderRadar();
+  // Der Seitenkopf nennt das heutige Datum. Am 1., 11., 21. und 31. Januar enthaelt es selbst "1. Jan".
+  const ohneTagesdatum = html.replace(/<p class="ui-date">[\s\S]*?<\/p>/, "");
   check("Radar: Karte ohne Veroeffentlichungsdatum erscheint MIT Quelle, aber OHNE Zeitangabe",
-    html.includes("Erwaehnung-ohne-Datum") && !html.includes("radar2-time") && !html.includes("1970")
-      // Das heutige Datum im Seitenkopf zaehlt nicht: Am 1., 21. und 31. Januar enthaelt es selbst "1. Jan".
-      && !html.replace(/<p class="ui-date">[\s\S]*?<\/p>/, "").includes("1. Jan"));
+    html.includes("Erwaehnung-ohne-Datum") && !html.includes("radar2-time") && !html.includes("1970") && !ohneTagesdatum.includes("1. Jan"));
   check("Radar-Kopf: Inhalt ohne belegtes Datum erfindet keinen Stand",
     !/Stand: (?:heute|gestern|\d)|Neueste Quelle v/.test(html) && !html.includes("Noch keine Radar-Daten"));
 }
