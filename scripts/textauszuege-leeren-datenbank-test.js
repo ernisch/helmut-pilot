@@ -161,6 +161,14 @@ async function lauf() {
       A.equal(erneut.ok, true); A.equal(lies(), "");
       A.equal(psql(`select count(*) from public.helmut_store where data->'dokument'->>'id' = ${lit(zeile.id)} and coalesce(data->'dokument'->>'summary','') <> '';`), "0", "auch das Archiv enthält keinen Text");
     });
+    await test("Eine früher ungekürzt gespeicherte Presse-Überschrift bleibt bei erneutem Fund unverändert und stört den Abruf nicht", async () => {
+      const lang = "Erfundene lange Überschrift ".repeat(8).trim(), item = { url: "https://taz.de/a", sourceUrl: "https://taz.de", sourceId: "presse", sourceName: "taz.de", sourceType: "media", linkType: "direct",
+        publishedAt: "2026-11-01T07:30:00.000Z", retrievedAt: "2026-11-01T08:00:00.000Z", confidence: "mittel", raw: {} }, kurz = require("../lib/helmut/gdelt-suche").kurzeUeberschrift(lang);
+      A.equal((await storage.persistiereRohdokumenteWarteschlange([{ ...item, title: lang, content: lang }])).ok, true);
+      const lies = () => psql("select to_jsonb(r)::text from public.raw_documents r where url = 'https://taz.de/a';"), vorher = lies(); A(JSON.parse(vorher).title.length > 160);
+      const erneut = await storage.persistiereRohdokumenteWarteschlange([{ ...item, title: kurz, content: kurz, retrievedAt: "2026-11-02T08:00:00.000Z" }]);
+      A.deepEqual([erneut.ok, erneut.neuIds.length, erneut.artikelFehler?.length || 0], [true, 0, 0]); A.equal(lies(), vorher);
+    });
   } finally {
     for (const k of Object.keys(process.env)) if (!Object.hasOwn(alteUmgebung, k)) delete process.env[k];
     Object.assign(process.env, alteUmgebung);
