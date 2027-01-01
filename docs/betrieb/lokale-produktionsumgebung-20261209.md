@@ -58,7 +58,7 @@ Diese Variante ist dem Betrieb am nächsten. Sie läuft auch in der Pflicht-CI (
 ### Sieben Betriebstage (`live-woche`, 01.01.2027)
 
 ```bash
-node scripts/helmut-lokal.js lauf live-woche                    # rund zwei Minuten, auch im Lauf „Produktionsnaher Morgen“
+node scripts/helmut-lokal.js lauf live-woche                    # rund zwei Minuten; in der CI dreieinhalb, dort nur von Hand
 node scripts/helmut-lokal.js lauf live-woche --menge            # vorher 50.000 erfundene Dokumente, 14.000 Vorgänge, 48.000 Aufträge
 node scripts/helmut-lokal.js lauf live-woche --schalter <Ordner>  # Schalterwerte vom Server statt der eingetragenen
 node scripts/helmut-lokal.js lauf live-woche --echt             # aufgezeichnete echte Antworten

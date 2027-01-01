@@ -191,14 +191,15 @@ t("Prüfstand löscht nur den selbst angelegten Ordner, nie den vorgefundenen TM
   const fremd = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "helmut-fremd-"));
   try {
     fs.writeFileSync(path.join(fremd, "fremde-datei"), "bleibt");
-    const env = { ...process.env, TMPDIR: fremd };
+    // In der CI steht GITHUB_SHA auf einem anderen Commit als der Checkout. Darum geht es hier nicht.
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GITHUB_"))), TMPDIR: fremd };
     delete env.HELMUT_QUELLEN_DB_UHR; // Ohne Datenbankuhr endet der Lauf sofort, das Aufräumen läuft trotzdem.
     const r = require("node:child_process").spawnSync(process.execPath, [path.join(__dirname, "quellen-pruefstand.js"), "live-plan"], { env, encoding: "utf8" });
     assert.match(r.stdout + r.stderr, /Kontrollierte Datenbankuhr fehlt/);
     assert.deepEqual(fs.readdirSync(fremd), ["fremde-datei"]);
   } finally { fs.rmSync(fremd, { recursive: true, force: true }); }
 });
-t("live-woche hat sieben Tage, feste Prüfpunkte und läuft in der Pflicht-CI", () => {
+t("live-woche hat sieben Tage, feste Prüfpunkte und ist in der CI von Hand startbar", () => {
   const W = require("./fixtures/live-woche"), { NAMEN } = require("./live-woche-pruefpunkte");
   assert.equal(W.tage.length, 7);
   W.tage.slice(1).forEach((tag, i) => assert.equal(Date.parse(tag) - Date.parse(W.tage[i]), 86400000, "Die Tage folgen aufeinander"));
@@ -208,8 +209,9 @@ t("live-woche hat sieben Tage, feste Prüfpunkte und läuft in der Pflicht-CI", 
   assert(["Berlin", "Brandenburg"].every(land => W.mandate.some(m => m.state === land)), "Beide Regionalpakete brauchen ein Mandat");
   assert(NAMEN.length >= 26 && new Set(NAMEN).size === NAMEN.length);
   const ablauf = fs.readFileSync(path.join(__dirname, "../.github/workflows/manuelle-quellenpruefung.yml"), "utf8");
-  assert.match(ablauf, /quellen-entwicklungspruefung\.js produktionsnah ohne live-woche/);
-  assert.match(ablauf, /require\("\.\/scripts\/live-woche-pruefpunkte"\)/);
+  assert.match(ablauf, /- live-plan\n\s+- live-woche\n/);
+  assert.match(ablauf, /inputs\.pruefvariante != 'live-woche' && '24' \|\| '22\.24\.0'/, "Die Woche läuft mit dem Node des Servers");
+  assert.doesNotMatch(ablauf, /produktionsnah ohne live-woche/, "Über zwei Minuten: nicht im Pflichtlauf");
 });
 t("Schalterabgleich meldet jede Abweichung und verweigert Zugangsdaten", () => {
   const S = require("./lokal-umgebung/schalter"), dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "helmut-schalter-")), datei = path.join(dir, "liste.txt");
