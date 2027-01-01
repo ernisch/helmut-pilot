@@ -1,8 +1,8 @@
 # CURRENT STATE — Helmut
 
-## Aktueller Stand · 31.12.2026
+## Aktueller Stand · 01.01.2027
 
-**Live-Stand / Git-Basis.** [#1859](https://github.com/ernisch/helmut-pilot/pull/1859) ist mit `477338a6` auf Hetzner; der erste reguläre Quellenlauf quittierte 1 verarbeitet, 0 vertagt, 0 Fehler. [#1879](https://github.com/ernisch/helmut-pilot/pull/1879) ist mit `a6c1a230` auf `main`, der produktive Einbau der Migration ist mangels Schemaabgleich unbestätigt; Datenbank-Bereitschaft um 19:22 Uhr Berlin grün. [#1880](https://github.com/ernisch/helmut-pilot/pull/1880) ist geprüft, aber nicht live. Git-Stand und tatsächlich belegte Dienstversion getrennt halten.
+**Live-Stand / Git-Basis.** App und Worker laufen seit 1.1.2027, 16:40 UTC mit `7f6e290ae` ([#1948](https://github.com/ernisch/helmut-pilot/pull/1948)); erster Quellenlauf ohne Fehler. [#1879](https://github.com/ernisch/helmut-pilot/pull/1879) ist mit `a6c1a230` auf `main`, der produktive Einbau der Migration ist mangels Schemaabgleich unbestätigt; Datenbank-Bereitschaft um 19:22 Uhr Berlin grün. [#1880](https://github.com/ernisch/helmut-pilot/pull/1880) ist geprüft, aber nicht live. Git-Stand und tatsächlich belegte Dienstversion getrennt halten.
 
 **[Quellenrechte](betrieb/quellenrechte-20261230.md) (1.1.2027).** Angewendet: `20261230210000`, `20261231150000` bis `…170000` (IAB, Termine, rbb24 aus). Offen: `…190000` (DIW), `…200000` (Ämter), `20270101120000`, `…130000` (BReg, BE/BB)
 
