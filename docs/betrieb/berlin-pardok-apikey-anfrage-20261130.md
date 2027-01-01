@@ -1,6 +1,6 @@
-# Entwurf: Antrag auf eigenen PARDOK-API-Schlüssel (30.11.2026)
+# Antrag auf eigenen PARDOK-API-Schlüssel (30.11.2026)
 
-**Status:** Entwurf zur Prüfung. **Nicht versendet.** Kein Kontakt aufgenommen.
+**Status (berichtigt 01.01.2027):** Versendet und beantwortet. Antwort und Schlüssel liegen beim Betreiber, nicht im Repository.
 Platzhalter in eckigen Klammern vor dem Senden ausfüllen. Empfänger laut
 `https://pardok.parlament-berlin.de/portala/opendata.tt.html`: `opendata@parlament-berlin.de`.
 Anlass: Der dort veröffentlichte Testschlüssel ist bis Ende Dezember 2026 befristet.

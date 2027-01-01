@@ -97,6 +97,14 @@ Aufträge, falsch gezählte Pflichtbereiche). Jeder PR mit unabhängiger Abnahme
 
 D bei Bedarf teilen: Linkauflösung, dann Umbenennung.
 
+**Stand 01.01.2027:** A ist gemergt (#1943). Hinweise aus der Abnahme für die nächsten Schritte:
+
+- **B:** `scripts/quellen-abbau-altauftraege-test.js:100` wird mit B rot und ist dort anzupassen. `quellen-medienfrist.js` (189 Kennungen) nicht kürzen, sonst verlieren Altdokumente ihre kurze Frist.
+- **B:** Die Liste enthält sieben Regionskennungen eines einzelnen Wahlkreises; nicht ausweiten, mit B entfernen.
+- **E:** `fach-bibb-qube-21168` gilt ohne `bekanntgabe` als frei; beim Entfernen ausdrücklich behandeln.
+- **Später:** `scalable-pipeline.js:1043` wirft bei fehlender Quelle vor der Rechteprüfung in `:1049`. Der Sperrgrund steht nicht in der Auftragszeile. `artikel-versionskonflikt-test.js:74` schaltet die Prüfung für die ganze Suite ab.
+- **F:** Die lokalen Morgenvarianten `zwei-mandate-morgen` und `pilot-pflichtquellen` sind seit der Quellensperre veraltet (3 und 19 rote Punkte, auf `main` und mit A gleich) und mit den Pflichtbereichen neu zu fassen.
+
 ## 4. Pflichtbereiche nach dem Abbau
 
 | Paket | Bleibt Pflicht |
