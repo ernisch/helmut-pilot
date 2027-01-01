@@ -221,9 +221,11 @@ Code: `lib/helmut/quellen-bundesregierung-govdata.js`. In Production gibt es den
   Ausnahme: Nennt der Feed später eine andere Überschrift, ist der Text der Datei überholt. Dann bleibt die neuere Überschrift stehen, bis die Datei nachzieht.
 - **Korrekturen:** Ändert die Datei Text, Überschrift oder Datum einer Mitteilung, ersetzt die neue Fassung die gespeicherte. Auszug, Auswertung und
   Lizenzbeleg gehören damit immer zusammen.
-- **Pflichtbereich „Mitteilungen der Bundesregierung“ bleibt offen:** Er hängt am RSS-Feed, und dessen Artikel gelten ohne Text als nicht gelesen.
-  Trüge die Datei diesen Bereich, gälte er schon mit einer ausgewerteten Pressemitteilung als versorgt, auch wenn alle Kabinettsthemen ungelesen sind.
-  Von den 45 neuesten Mitteilungen stammen viele vom Kulturstaatsminister oder betreffen Gespräche des Kanzlers. Deshalb bleibt die Klasse `amtliche_daten`.
+- **Pflichtbereich „Mitteilungen der Bundesregierung“ (geändert am 01.01.2027 mit Abbau F):** Die Datei trägt ihn, Klasse `regierung_bund`. Gedeckt ist
+  er, wenn die Datei fristgerecht abgerufen ist und keiner ihrer Artikel hängt. Fällt sie aus, bleibt die Lücke offen, auch wenn der RSS-Feed
+  liefert. Artikel, die nur als Überschrift vorliegen dürfen, halten ihn nicht mehr offen, denn Helmut darf sie nie lesen.
+  **Grenze:** Kabinettsthemen und Erklärseiten stehen allein im RSS-Feed und bleiben ungelesene Überschriften. Von den 45 neuesten Mitteilungen der Datei
+  stammen viele vom Kulturstaatsminister oder betreffen Gespräche des Kanzlers.
 - **Aktualität:** Die neueste Mitteilung war vom 28.12.2026. Ob die Datei nachhängt oder seitdem keine erschien, ist mit einem Abruf nicht zu unterscheiden.
   Pausen von mehr als vier Tagen gab es seit Mai 2025 neunzehnmal. Einen Zeitstempel für die Erstellung nennt die Datei nicht.
 - **Menge:** je Abruf die 12 neuesten, im Mittel rund eine Mitteilung am Tag (640 seit dem 07.05.2025). Überschriften über 300 Zeichen fallen weg (3 von 640).

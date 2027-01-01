@@ -131,9 +131,9 @@ const antwort = (body, finalUrl = G.URL_XML) => async (url) => {
   const path = A.buildCatalog().retrievalPaths.find(item => item.id === `rp-${G.ID}`);
   assert.equal(path?.status, "paused");
   assert.equal(path?.activation_mode, "manual");
-  // Die Datei enthält nur Pressemitteilungen. Kabinettsthemen und Erklärseiten stehen allein im RSS-Feed, der nur Überschriften
-  // liefern darf. Deshalb trägt sie den Pflichtbereich nicht, auch nicht eingeschaltet wie nach der Migration.
-  assert.ok(path && !path.coverage_classes.includes("regierung_bund"));
+  // Die Datei ist die einzige Textquelle der Bundesregierung und trägt den Pflichtbereich (Abbau F). Kabinettsthemen stehen
+  // allein im RSS-Feed und bleiben Überschriften; das nennt die Rechteliste als Grenze.
+  assert.deepEqual(path?.coverage_classes, ["regierung_bund"]);
   const katalog = A.buildCatalog(), ID = `rp-${G.ID}`;
   katalog.retrievalPaths = katalog.retrievalPaths.map(p => p.id === ID ? { ...p, status: "healthy", activation_mode: "auto" }
     : p.id === "rp-bundesregierung" ? { ...p, status: "healthy" } : p);
@@ -141,8 +141,12 @@ const antwort = (body, finalUrl = G.URL_XML) => async (url) => {
     parliamentType: "Bundestag", bundesland: "Berlin", state: "Berlin", focusTopics: ["Arbeit und Soziales"] };
   const bereiche = require("../lib/helmut/morgen-abdeckung").planFuerMandat(profil, katalog);
   const regierung = bereiche.find(b => b.name.startsWith("Mitteilungen der Bundesregierung"));
-  assert.deepEqual(regierung.pfade.map(p => p.id), ["rp-bundesregierung"]);
-  assert.ok(bereiche.every(b => !b.pfade.some(p => p.id === ID)));
+  assert.deepEqual(regierung.pfade.map(p => p.id).sort(), ["rp-bundesregierung", ID]);
+  assert.ok(bereiche.every(b => b === regierung || !b.pfade.some(p => p.id === ID)));
+  const { nurTitel } = require("../lib/helmut/quellenrechte"), { toCrawlerSource } = require("../lib/helmut/quellenarchitektur/source-mode");
+  const legacy = new Map(require("../lib/helmut/sources").v1Sources.map(q => [q.id, q]));
+  assert.deepEqual(regierung.pfade.map(p => [p.id, nurTitel(toCrawlerSource(p, legacy))]).sort(),
+    [["rp-bundesregierung", true], [ID, false]]);
   const M = require("../lib/helmut/quellenarchitektur/source-mode"), { v1Sources } = require("../lib/helmut/sources");
   const plan = M.buildRelationalCrawlPlan({ ...katalog, legacySources: v1Sources, env: {}, profiles: [profil] });
   assert.ok(plan.aktiv.some(w => w.id === ID) && plan.aktiv.some(w => w.id === "rp-bundesregierung"));

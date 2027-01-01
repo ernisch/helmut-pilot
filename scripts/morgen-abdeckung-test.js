@@ -488,6 +488,23 @@ test("Ein Leerabruf ersetzt einen gebundenen Artikelfehler nicht", async () => {
   A.equal((await w.lese({ nachlieferungen: true })).zustand, "unbekannt");
 });
 
+test("Reine Überschriften halten einen Bereich nicht offen, solange die Textquelle abgerufen ist", async t => {
+  t.mock.method(require("../lib/helmut/quellenrechte"), "nurTitel", q => /presse\.example/.test(q.url));
+  const mitText = (...args) => { const w = presseMitArtikeln([HAENGT, HAENGT]); w.abruf(w.ersatz, ...args); return w; };
+  A.deepEqual(await mitText().lese(), { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] });
+  // Gegenproben: Die Textquelle fällt aus, fehlt ganz, hat selbst offene Artikel oder darf auch nur Überschriften liefern.
+  for (const status of ["wartend", "laeuft", "fehlgeschlagen"])
+    A.deepEqual((await mitText({ status }).lese()).informationsluecken, [PRESSE], status);
+  A.deepEqual((await presseMitArtikeln([HAENGT]).lese()).informationsluecken, [PRESSE], "ohne Textquelle");
+  const offen = presseMitArtikeln([HAENGT]);
+  presseMitArtikeln([HAENGT], offen, offen.ersatz, 100);
+  A.deepEqual((await offen.lese()).informationsluecken, [PRESSE], "Textquelle mit offenem Artikel");
+  require("../lib/helmut/quellenrechte").nurTitel.mock.mockImplementation(() => true);
+  A.deepEqual((await mitText().lese()).informationsluecken, [PRESSE], "nur Überschriften");
+  require("../lib/helmut/quellenrechte").nurTitel.mock.mockImplementation(() => false);
+  A.deepEqual((await mitText().lese()).informationsluecken, [PRESSE], "Ein Leerabruf ersetzt keinen lesbaren Artikel");
+});
+
 test("Ein eingereihter Projektionsauftrag ohne persistierten Abschluss bleibt offen", async () => {
   const w = welt();
   w.abruf(w.presse);
@@ -1022,7 +1039,7 @@ test("Pflicht ist genau, was eine erlaubte Quelle liefern kann; der Rest steht g
 });
 
 test("Eine erlaubte Quelle bleibt Pflicht, auch ausgeschaltet, zur Prüfung gesperrt oder ganz aus dem Katalog genommen", () => {
-  const ids = new Set(["rp-bundesregierung", "rp-dip", ...BT.QUELLEN.map(q => q.retrievalPathId)]);
+  const ids = new Set(["rp-bundesregierung", "rp-bundesregierung-presse-govdata-rss", "rp-dip", ...BT.QUELLEN.map(q => q.retrievalPathId)]);
   for (const [fall, aendere] of Object.entries({
     pausiert: p => ({ ...p, status: "paused" }), manuell: p => ({ ...p, activation_mode: "manual" }),
     rechtepruefung: p => p.id === "rp-dip" ? { ...p, status: "paused" } : { ...p, rights_review_required: true }, defekt: p => ({ ...p, status: "broken" }), entfernt: () => null })) {
