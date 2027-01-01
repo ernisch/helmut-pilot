@@ -7,7 +7,7 @@ const A = require("node:assert/strict"), fs = require("node:fs"), path = require
 const { execFileSync, spawnSync } = require("node:child_process");
 const WEGE = require("./fixtures/quellenrechte-wege.json"), { recht } = require("../lib/helmut/quellenrechte");
 const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "20261230210000_quellenrechte_sperre.sql", IAB = "20261231150000_iab_forum_quelle.sql",
-  AMT = "20261231200000_amtliche_quellen.sql", DIW = "20261231190000_diw_wochenbericht_quelle.sql";
+  AMT = "20261231200000_amtliche_quellen.sql", DIW = "20261231190000_diw_wochenbericht_quelle.sql", BREG = "20270101120000_bundesregierung_mitteilungen.sql";
 const lies = name => fs.readFileSync(path.join(ORDNER, name), "utf8");
 const PG = { host: process.env.HELMUT_TEST_PG_HOST || "", port: process.env.HELMUT_TEST_PG_PORT || "5432", user: process.env.HELMUT_TEST_PG_USER || "postgres" };
 const lit = wert => wert === null ? "null" : "'" + String(wert).replaceAll("'", "''") + "'";
@@ -77,7 +77,7 @@ function main() {
   if (!PG.host) return offen("HELMUT_TEST_PG_HOST ist nicht gesetzt.");
   A(/^(?:127\.0\.0\.1|localhost|::1|\/(?:private\/)?tmp\/.*)$/.test(PG.host), "Nur eine lokale PostgreSQL ist erlaubt");
   if (spawnSync("psql", ["--version"]).status !== 0) return offen("psql ist nicht vorhanden.");
-  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke, iab = "helmut_rechte_iab_" + marke, diw = "helmut_rechte_diw_" + marke, amt = "helmut_rechte_amt_" + marke;
+  const marke = crypto.randomBytes(4).toString("hex"), haupt = "helmut_rechte_" + marke, abbruch = "helmut_rechte_abbruch_" + marke, iab = "helmut_rechte_iab_" + marke, diw = "helmut_rechte_diw_" + marke, amt = "helmut_rechte_amt_" + marke, breg = "helmut_rechte_breg_" + marke;
   try {
     neueDatenbank(haupt, BESTAND);
     const vorher = stand(haupt);
@@ -255,6 +255,40 @@ function main() {
       A.deepEqual(stand(amt), vorher); A.deepEqual(amtPakete(), pakete); A.equal(amtVerlage(), "3");
     });
 
+    // Mitteilungen der Bundesregierung: ein Weg an bund-basis, der vorhandene RSS-Weg und der Herausgeber bleiben.
+    neueDatenbank(breg, BESTAND);
+    psql(breg, lies(NAME));
+    const ohneBreg = stand(breg), G = require("../lib/helmut/quellen-bundesregierung-govdata"), BREG_ID = "rp-" + G.ID;
+    const bregPakete = () => psql(breg, "select coalesce(string_agg(package_id || ' ' || retrieval_path_id, ','), '') from public.package_paths;");
+    const bregVerlag = () => psql(breg, "select count(*) from public.publishers where id = 'publisher-bundesregierung.de';");
+    const abweichend = error => /bundesregierung-mitteilungen-abweichend/.test(String(error.stderr));
+    check("Bundesregierung: Ein leerer Katalog bleibt leer, auch der Rückweg läuft dort ohne Fehler", () => {
+      psql(breg, lies(BREG)); psql(breg, lies("rollback_" + BREG)); A.deepEqual(stand(breg), ohneBreg);
+    });
+    check("Bundesregierung: Ohne den amtlichen Herausgeber oder ohne bund-basis bricht die Aufnahme ohne Spuren ab", () => {
+      psql(breg, amtPaket("anderes", "active")); A.throws(() => psql(breg, lies(BREG)), abweichend);
+      psql(breg, "insert into public.publishers (id, name, canonical_domain, publisher_type, evidence_role, trust) values ('publisher-bundesregierung.de', 'Bundesregierung', 'bundesregierung.de', 'government', 'official_primary', 'hoch');");
+      A.throws(() => psql(breg, lies(BREG)), error => /foreign key/.test(String(error.stderr)));
+      A.deepEqual(stand(breg), ohneBreg); A.equal(bregPakete(), "");
+    });
+    check("Bundesregierung: Genau ein Weg kommt dazu, zweimal ausgeführt ändert nichts", () => {
+      psql(breg, amtPaket("bund-basis", "active") + lies(BREG));
+      const { [BREG_ID]: neu, ...rest } = stand(breg);
+      A.deepEqual(rest, ohneBreg); A.deepEqual([neu.status, neu.activation_mode, neu.max_items, recht(neu.url).nutzung], ["needs_review", "auto", G.QUELLE.maxItems, "frei"]);
+      A.equal(G.istQuelle(require("../lib/helmut/quellenarchitektur/source-mode").toCrawlerSource(neu)), true); A.equal(bregPakete(), "pkg-bund-basis " + BREG_ID);
+      psql(breg, `update public.retrieval_paths set status = 'healthy' where id = '${BREG_ID}';`);
+      const vorher = stand(breg); psql(breg, lies(BREG)); A.deepEqual(stand(breg), vorher); A.equal(bregPakete(), "pkg-bund-basis " + BREG_ID);
+    });
+    check("Bundesregierung: Der Rückweg entfernt genau den eigenen Weg, auch beim zweiten Mal; der Herausgeber bleibt", () => {
+      for (let i = 0; i < 2; i++) { psql(breg, lies("rollback_" + BREG)); A.deepEqual(stand(breg), ohneBreg); A.equal(bregPakete(), ""); A.equal(bregVerlag(), "1"); }
+    });
+    check("Bundesregierung: Ein von Hand geänderter Weg stoppt beide Richtungen und bleibt stehen", () => {
+      psql(breg, lies(BREG) + `update public.retrieval_paths set activation_mode = 'manual' where id = '${BREG_ID}';`);
+      const vorher = stand(breg);
+      for (const sql of [lies(BREG), lies("rollback_" + BREG)]) A.throws(() => psql(breg, sql), abweichend);
+      A.deepEqual(stand(breg), vorher); A.equal(bregPakete(), "pkg-bund-basis " + BREG_ID);
+    });
+
     // DIW Wochenbericht: dieselbe Reihenfolge, aber fünf Pakete und eine wiederholbare Aufnahme.
     const W = require("../lib/helmut/quellen-diw-wochenbericht");
     neueDatenbank(diw, BESTAND);
@@ -349,7 +383,7 @@ function main() {
     } finally { try { psql("postgres", `drop database if exists ${reg} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ } }
     console.log(`PASS ${pass}  FAIL 0`);
   } finally {
-    for (const db of [haupt, abbruch, iab, diw, amt]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
+    for (const db of [haupt, abbruch, iab, diw, amt, breg]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }
   }
 }
 main();
