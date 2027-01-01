@@ -297,6 +297,56 @@ function main() {
       A.throws(() => psql(diw, lies("rollback_" + DIW)), error => /diw-wochenbericht-weg-abweichend/.test(String(error.stderr)));
       A.deepEqual(stand(diw), vorher); A.equal(pakete().split(" ").length, 5); A.equal(diwVerlag(), "1");
     });
+
+    // Regionalpakete Berlin und Brandenburg: eigene Datenbank mit Geografie, weil tabellen() diese Spalte weglässt.
+    const reg = "helmut_rechte_reg_" + marke, REG = "20270101130000_regionalpakete_be_bb.sql", STAT_ID = "rp-amt-statistik-bbb-presse";
+    try {
+      neueDatenbank(reg, BESTAND);
+      psql(reg, lies(NAME) + "create table public.geographies (id text primary key); alter table public.source_packages add geography_id text references public.geographies(id) on delete set null;");
+      const { PACKAGE_DEFINITIONS } = require("../lib/helmut/quellenarchitektur/seeds/packages");
+      const regPakete = () => JSON.parse(psql(reg, "select coalesce(json_agg(to_jsonb(p) - 'created_at' - 'updated_at' order by id), '[]') from public.source_packages p where id like 'pkg-regional-%';"));
+      const regWege = () => psql(reg, "select coalesce(string_agg(package_id || ' ' || retrieval_path_id, ',' order by package_id), '') from public.package_paths where package_id like 'pkg-regional-%';");
+      const soll = PACKAGE_DEFINITIONS.filter(p => /^regional-(?:berlin|brandenburg)$/.test(p.key)).sort((a, b) => a.id < b.id ? -1 : 1)
+        .map(({ id, key, name, purpose, is_base, political_level, geography_id, required_classes }) => ({ id, key, name, purpose, status: "active", is_base, political_level, geography_id, required_classes }));
+      const verknuepft = soll.map(p => p.id + " " + STAT_ID).join(","), ab = error => /regionalpakete-abweichend/.test(String(error.stderr)), leer = stand(reg);
+      A.equal(soll.length, 2);
+      check("Regionalpakete: Ein leerer Katalog bleibt leer, auch der Rückweg läuft dort ohne Fehler", () => {
+        psql(reg, lies(REG)); psql(reg, lies("rollback_" + REG)); A.deepEqual(regPakete(), []); A.deepEqual(stand(reg), leer);
+      });
+      check("Regionalpakete: Ohne die Geografie bricht die Aufnahme ohne Spuren ab", () => {
+        psql(reg, paket("bund-basis")); A.throws(() => psql(reg, lies(REG)), error => /foreign key/.test(String(error.stderr))); A.deepEqual(regPakete(), []);
+        psql(reg, "insert into public.geographies values ('geo-land-berlin'), ('geo-land-brandenburg');");
+      });
+      check("Regionalpakete vor den amtlichen Quellen: Genau zwei aktive Pakete, der Weg kommt mit jener Migration dazu", () => {
+        for (let i = 0; i < 2; i++) { psql(reg, lies(REG)); A.deepEqual(regPakete(), soll); A.equal(regWege(), ""); A.deepEqual(stand(reg), leer); }
+        psql(reg, lies(AMT)); A.equal(regWege(), verknuepft);
+        const wege = stand(reg); psql(reg, lies(REG)); A.deepEqual(stand(reg), wege); A.deepEqual(regPakete(), soll); A.equal(regWege(), verknuepft);
+      });
+      check("Regionalpakete: Der Rückweg entfernt nur die Pakete, auch beim zweiten Mal; der Weg bleibt", () => {
+        const wege = stand(reg); A(wege[STAT_ID]);
+        for (let i = 0; i < 2; i++) { psql(reg, lies("rollback_" + REG)); A.deepEqual(regPakete(), []); A.equal(regWege(), ""); A.deepEqual(stand(reg), wege); }
+        A.equal(psql(reg, "select count(*) from public.source_packages where id = 'pkg-bund-basis';"), "1");
+      });
+      check("Regionalpakete nach den amtlichen Quellen: derselbe Endstand, kein Weg ändert sich", () => {
+        const wege = stand(reg); psql(reg, lies(REG)); A.deepEqual(regPakete(), soll); A.equal(regWege(), verknuepft); A.deepEqual(stand(reg), wege);
+      });
+      check("Regionalpakete: Ein Weg mit anderer Adresse wird nicht verknüpft", () => {
+        psql(reg, lies("rollback_" + REG) + `update public.retrieval_paths set url = 'https://example.org/' where id = '${STAT_ID}';` + lies(REG));
+        A.equal(regWege(), ""); A.deepEqual(regPakete(), soll);
+        psql(reg, `update public.retrieval_paths set url = 'https://www.statistik-berlin-brandenburg.de/presse/' where id = '${STAT_ID}';` + lies(REG)); A.equal(regWege(), verknuepft);
+      });
+      check("Regionalpakete: Andere Werte stoppen beide Richtungen, ein fremder Weg stoppt den Rückweg", () => {
+        for (const [hin, her] of [["status = 'prepared'", "status = 'active'"], ["id = 'pkg-fremd'", "id = 'pkg-regional-berlin'"]]) {
+          psql(reg, `delete from public.package_paths where package_id = 'pkg-regional-berlin'; update public.source_packages set ${hin} where key = 'regional-berlin';`);
+          const vorher = psql(reg, "select json_agg(p order by id) from public.source_packages p;");
+          for (const sql of [lies(REG), lies("rollback_" + REG)]) A.throws(() => psql(reg, sql), ab);
+          A.equal(psql(reg, "select json_agg(p order by id) from public.source_packages p;"), vorher);
+          psql(reg, `update public.source_packages set ${her} where key = 'regional-berlin';`);
+        }
+        psql(reg, "insert into public.package_paths values ('pkg-regional-brandenburg', 'rp-bundestag');");
+        A.throws(() => psql(reg, lies("rollback_" + REG)), ab); A.deepEqual(regPakete(), soll);
+      });
+    } finally { try { psql("postgres", `drop database if exists ${reg} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ } }
     console.log(`PASS ${pass}  FAIL 0`);
   } finally {
     for (const db of [haupt, abbruch, iab, diw, amt]) try { psql("postgres", `drop database if exists ${db} with (force);`); } catch { /* Aufräumen nach Möglichkeit */ }

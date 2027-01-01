@@ -169,8 +169,12 @@ genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der 
   Land kann sie über ein gemeinsames Fachthema sehen; diesen Teil der Auswahl ändert der Stand nicht.
 - **Einschalten, nur mit Freigabe:** Erst den Programmstand ausrollen und die Sperre `20261230210000` anwenden, dann
   `20261231200000_amtliche_quellen.sql`. Danach läuft die EU-Quelle über `bund-basis`, das Bundesgesetzblatt bleibt aus. Die beiden Regionalpakete gab es am
-  31.12.2026 in Production nicht (nur gelesen). Sie anzulegen und einzuschalten ist eine eigene Entscheidung. Danach dasselbe SQL noch einmal
-  ausführen, es ergänzt dann nur die Zuordnung.
+  31.12.2026 in Production nicht (nur gelesen). Sie anzulegen und einzuschalten ist eine eigene Entscheidung.
+- **Regionalpakete (01.01.2027):** `20270101130000_regionalpakete_be_bb.sql` legt genau diese zwei Pakete aktiv an, nicht angewendet. Die Reihenfolge mit
+  `20261231200000` ist egal, ein zweiter Lauf ist nicht nötig. Einziger verknüpfter Weg ist die Statistik. Das Amtsblatt der Stadt Brandenburg an der Havel
+  bleibt außen vor, seine Rechte sind offen. Ein Paket bekommen nur Mandate mit gültigem Bezug zu Berlin oder Brandenburg, im Bundestag wie im Landtag.
+  Neue Pflichtbereiche entstehen nicht. „Berichterstattung aus dem Wahlkreis“ oder „Regionale Berichterstattung“ steht dort schon heute offen und
+  bleibt offen, weil Statistik keine Berichterstattung ersetzt (`quellen-regionalpakete-test.js`).
 
 ## Nachtrag 31.12.2026: Die Rechteliste gilt auch beim Anzeigen
 
