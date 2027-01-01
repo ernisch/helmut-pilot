@@ -595,6 +595,25 @@ async function main() {
       try { await H(auftrag, deps); } catch (e) { fehler = e.message; }
       check("7.7 Eine leere/unvollstaendige Modellantwort wird abgelehnt, nichts veroeffentlicht",
         /narrativ-voruebergehend/.test(String(fehler)) && cache.size === 0);
+
+      // 7.8 Nur eine Ueberschrift: Das Modell koennte sie nur nacherzaehlen. Kein Aufruf, keine
+      //     Veroeffentlichung, der alte Stand bleibt; die Karte erscheint als Link, je Mandat eigen.
+      aiAntwort = (v) => ({ paragraphs: [{ text: "Alt.", vorgang_ids: [v[0].vorgang_id] }], model: "gpt-5-mini", wordCount: 1 });
+      await H(auftrag, deps);
+      const altStand = JSON.stringify([...cache.entries()]), aufrufeVor78 = aiCalls;
+      const mitText = storage.getSourcesForVorgang;
+      storage.getSourcesForVorgang = async (vg) => (await mitText(vg)).map(({ summary, ...q }) => ({ ...q, title: `Nur Titel zur Rente ${vg}` }));
+      let ergebnis = null; fehler = null;
+      try { ergebnis = await H(auftrag, deps); } catch (e) { fehler = e.message; }
+      const fremd = await lage.buildLageBriefing(profil("m-fremd", { committee: "Arbeit und Soziales", focusTopics: ["Rente"] }), { politicianId: "m-fremd" });
+      const eigen = await lage.buildLageBriefing(profil("m-echt", { committee: "Arbeit und Soziales", focusTopics: ["Rente"] }), { politicianId: "m-echt" });
+      check("7.8 Nur Ueberschrift: kein Modellaufruf, nichts veroeffentlicht, der alte Stand bleibt",
+        aiCalls === aufrufeVor78 && ergebnis?.veroeffentlicht !== true && JSON.stringify([...cache.entries()]) === altStand,
+        JSON.stringify({ aiCalls, aufrufeVor78, ergebnis, fehler }));
+      check("7.9 Nur Ueberschrift: die Karte erscheint als Link, ohne Absatz und ohne Stand eines anderen Mandats",
+        [eigen, fremd].every((r) => r.vorgaenge.length === 2 && r.vorgaenge.every((v) => v.title.startsWith("Nur Titel") && v.sources[0].url === "https://dserver.bundestag.de/rente"))
+        && !fremd.paragraphs.length && !JSON.stringify(fremd).includes("m-echt") && !JSON.stringify(fremd).includes("Alt."),
+        JSON.stringify(fremd).slice(0, 300));
     } finally {
       Object.assign(storage, {
         v3StoreReady: orig.v3StoreReady, listKnowledgeObjects: orig.listKnowledgeObjects,

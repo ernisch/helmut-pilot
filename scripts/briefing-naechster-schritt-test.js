@@ -5,6 +5,7 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const N = require("../lib/helmut/briefing-naechster-schritt");
+const { naechsterTermin } = require("../lib/helmut/briefing-termin");
 const S = require("../lib/helmut/briefing-sachbelege");
 const C = require("../lib/helmut/briefingContract");
 const { bewerte } = require("./lib/bewertungsbogen");
@@ -66,7 +67,7 @@ test("Ohne Beleg steht keine „Chance“ an der Karte, auch nicht bei Gegenstim
 });
 
 test("Der nächste Termin kommt nur aus dem Quellentext", () => {
-  const T = text => N.naechsterTermin(text, now)?.satz ?? null;
+  const T = text => naechsterTermin(text, now, "2027-01-11")?.satz ?? null;
   assert.equal(T("Der Ausschuss hat beraten. Die öffentliche Anhörung zur Rente findet am 20. Januar 2027 statt."), "Nächster Termin laut Quelle: Anhörung am 20.01.2027.");
   assert.equal(T("Die Frist für Stellungnahmen endet am 15.01.2027."), "Nächster Termin laut Quelle: Frist am 15.01.2027.");
   assert.equal(T("Die Anhörung ist am 25.01.2027. Die Abstimmung ist am 18.01.2027 geplant."), "Nächster Termin laut Quelle: Abstimmung am 18.01.2027.");

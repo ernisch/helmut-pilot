@@ -93,6 +93,12 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
   await test("Briefing, Helmut und Entwurfsgrundlage zeigen nur Vorgänge aus erlaubten Quellen", async () => {
     pruefeAnsicht(await server.__buildV3Briefing(profile, profile.id, { now }));
   });
+  await test("Auch die interne Entwurfsgrundlage nimmt keinen Text einer Quelle ohne Textfreigabe auf", async () => {
+    for (const opts of [{ quellenGebundelt: true }, {}]) {
+      const { briefing, eingabe } = await server.__buildV3Briefing(profile, profile.id, { now, aussagenEingabe: true, ...opts });
+      pruefeAnsicht(briefing); A(!enthaelt(eingabe, "TEXT-offen")); A(enthaelt(briefing, "TEXT-uf"));
+    }
+  });
   await test("Der gemeinsame Paketbau und das Tagesradar folgen derselben Regel ohne Lesung je Vorgang", async () => {
     lesungen.length = 0;
     const eingang = server.__paketKandidateneingang(profile.id);

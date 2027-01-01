@@ -55,6 +55,39 @@ test("Ein altes Dokument mit kommendem Termin bleibt dringend, mit abgelaufenem 
   assert.deepEqual(["kommt", "vorbei", "heute"].map(id => karte(stand, id).decision), ["Sofort reagieren", "Beobachten", "Sofort reagieren"]);
 });
 
+test("Ein Datum hält nur als Termin dringend", () => {
+  const { naechsterTermin, hatKommendenTermin } = require("../lib/helmut/briefing-termin");
+  const faelle = [ // Satz, genannter Tag, hält dringend, Dokumenttag
+    ["Die Anhörung findet am 20. Januar 2027 statt.", "2027-01-20", true],
+    ["Die Anhörung findet am 20. Januar statt.", "2027-01-20", true],
+    ["Die Anhörung findet am 20.01.27 um 14 Uhr statt.", "2027-01-20", true],
+    ["Die Anhörung findet am 20.1. um 14.30 Uhr statt.", "2027-01-20", true],
+    ["Die Anhörung findet am 20. Januar statt.", null, false, "2025-12-16"],
+    ["Die Anhörung fand am 18. Dezember statt.", null, false, "2027-01-04"],
+    ["Stellungnahmen sind bis 20.01.2027 möglich.", "2027-01-20", true],
+    ["Nach der Abstimmung tritt das Gesetz am 1. Januar 2030 in Kraft.", null, false],
+    ["Nach der Abstimmung tritt das Gesetz am 1. Februar 2027 in Kraft.", null, false],
+    ["Das Gesetz, das am 1. Februar in Kraft treten soll, wird am 20. Januar beraten.", null, true],
+    ["Die Anhörung ist am 20. Januar 2027, die Abstimmung am 27. Januar 2027.", null, true],
+    ["Die Anhörung ist am 12. und 13. Januar 2027.", null, true],
+    ["Die Anhörung am 20. Januar 2027 wurde abgesagt.", null, false],
+    ["Die Anhörung wurde auf den 20. Januar verschoben.", null, true],
+    ["Die Mittel stehen ab 20. Januar 2027 bereit.", null, false],
+    ["Zu Punkt 3.2. wird die Beratung fortgesetzt.", null, false]
+  ];
+  for (const [satz, tag, dringend, vom = "2026-12-16"] of faelle) {
+    assert.equal(naechsterTermin(satz, now, vom)?.tag || null, tag, satz);
+    assert.equal(hatKommendenTermin(satz, now, vom), dringend, satz);
+  }
+  const stand = ausgabe(faelle.map(([satz, , , vom = "2026-12-16"], i) => ({ ko: ko(`d${i}`), score: 70,
+    docs: [meldung(`d${i}`, vom, `Beispielrente Meldung ${i}`, `Der Bundestag hat sich mit der Beispielrente ${i} befasst. ${satz}`)] })));
+  for (const [i, [satz, , dringend]] of faelle.entries()) {
+    const k = karte(stand, `d${i}`);
+    if (k) assert.equal(k.decision, dringend ? "Sofort reagieren" : "Beobachten", satz);
+  }
+  assert.deepEqual([stand.items.length, frage5(stand)], [faelle.length, []]);
+});
+
 test("Eine neu überwiesene alte Vorlage bleibt aktuell", () => {
   const fall = (nr, kopf) => ({ ko: ko(nr), score: 70, docs: [drucksache(nr, "Antrag", "2026-11-03", `Beispielrente ${nr}`, `Antrag Beispielrente ${nr} Der Bundestag wolle beschließen: Die Rente wird angepasst.`, ["880001"], kopf)] });
   const stand = ausgabe([fall("09931", "Ausschussüberweisung laut DIP am 2027-01-11: Ausschuss für Arbeit und Soziales (federführend) am 2027-01-11. — "), { ...fall("09932", ""), }]);
@@ -77,8 +110,36 @@ test("Ein späteres Ereignis ersetzt das frühere nur bei gleicher Vorgangsnumme
   assert.deepEqual(ids([frueh("880001"), spaet("880001")]), ["vg-spaet"]);
   assert.deepEqual(ids([frueh("880001"), spaet("880002")]), ["vg-frueh", "vg-spaet"], "andere Vorgangsnummer");
   assert.deepEqual(ids([frueh("880001"), spaet("880001", "")]), ["vg-frueh", "vg-spaet"], "spätere Meldung ohne lesbaren Text");
+  const spaetMit = score => ({ ...spaet("880001"), score });
+  const dringend = { ...frueh("880001"), score: 70 };
+  assert.equal(karte(ausgabe([dringend, spaetMit(20)]), "frueh")?.decision, "Sofort reagieren", "ein nicht gezeigtes späteres Dokument ersetzt nichts");
+  assert.deepEqual(ids([dringend, spaetMit(45)]), ["vg-spaet"]);
+  const begleitend = { ko: ko("spaet"), score: 45, docs: [drucksache("09942", "Änderungsantrag", "2027-01-11", "Änderung zu Beispielrente anpassen", ANTRAG, ["880001"])] };
+  assert.deepEqual(ids([dringend, begleitend]), ["vg-frueh", "vg-spaet"], "ein Änderungsantrag ersetzt den Antrag nicht");
   const beide = { ko: ko("beide"), score: 50, docs: [...frueh("880001").docs, ...spaet("880001").docs] };
   assert.match(ausgabe([beide]).items[0].summary, /^Empfehlung des Ausschusses/, "auch innerhalb einer Karte zählt das spätere Dokument");
+});
+
+test("Auch die Lage ersetzt nur durch einen gezeigten späteren Stand", async () => {
+  const storage = require("../lib/helmut/storage"), L = require("../lib/helmut/lage");
+  const tag = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10), jetzt = new Date(Date.now() - 3600000).toISOString();
+  const ANTRAG = "Antrag Rente für Beispielberufe anpassen Der Bundestag wolle beschließen: Der Bundestag stellt fest: Die Rente reicht nach Angaben der Verbände vielen Beschäftigten nicht aus. Die Kosten steigen seit Jahren.";
+  const EMPFEHLUNG = "Beschlussempfehlung und Bericht A. Problem Die Fraktion fordert eine höhere Rente für alle Versicherten im ganzen Land. B. Lösung Ablehnung des Antrags mit den Stimmen der Fraktionen Blau und Grün. C. Alternativen Keine.";
+  const kos = ["frueh", "spaet"].map(id => ko(id, { created_at: jetzt, updated_at: jetzt, headline: "Arbeit und Soziales: Beispielrente", politikfelder: ["Arbeit und Soziales"] }));
+  const original = { ...storage };
+  const ids = async (nummer, text) => {
+    const quellen = { "vg-frueh": [drucksache("09941", "Antrag", tag(3), "Rente für Beispielberufe anpassen", ANTRAG, ["880001"])],
+      "vg-spaet": [drucksache("09942", "Beschlussempfehlung und Bericht", tag(1), "Empfehlung zur Rente für Beispielberufe", text, [nummer])] };
+    Object.assign(storage, { v3StoreReady: () => true, listKnowledgeObjects: async () => kos, listMatchingResults: async () => [],
+      getSourcesForVorgang: async id => quellen[id], getRenderedBriefingV3: async () => null });
+    storage.listAktuelleLageQuellen = require("./fixtures/lage-quellenmetadaten")(kos, id => storage.getSourcesForVorgang(id));
+    return (await L.buildLageBriefing(profile, { cacheOnly: true })).vorgaenge.map(v => v.vorgangId).sort();
+  };
+  try {
+    assert.deepEqual(await ids("880001", EMPFEHLUNG), ["vg-spaet"]);
+    assert.deepEqual(await ids("880002", EMPFEHLUNG), ["vg-frueh", "vg-spaet"], "andere Vorgangsnummer");
+    assert((await ids("880001", "")).includes("vg-frueh"), "späteres Dokument ohne lesbaren Text");
+  } finally { Object.assign(storage, original); }
 });
 
 test("Die Kopfzeile wiederholt an ruhigen Tagen keine alte Meldung", () => {
