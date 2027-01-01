@@ -308,8 +308,10 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       await w.run(geteilt);
       A.equal(terminAbrufe, 2, "Bereits vorhandene Termin-Drucksache wird nicht erneut geladen");
       A.deepEqual(w.forbidden, []);
-      // Grenze: 12 Titeltreffer, je zweimal 6 Drucksachen und Reden, 8 Termin-Drucksachen.
-      w.deps.dipQueueDocuments = async () => Array.from({ length: 45 }, (_, i) => dokument(991000 + i));
+      // Grenze: 12 Titeltreffer, 24 überwiesene und 6 persönliche Drucksachen, zweimal 6 Reden, 8 Termin-Drucksachen.
+      const B = require("../lib/helmut/dip-bezug"), grenze = 12 + B.UEBERWEISUNGEN_JE_PROFIL + B.JE_PROFIL + 12 + 8;
+      A.equal(grenze, 62);
+      w.deps.dipQueueDocuments = async () => Array.from({ length: grenze + 1 }, (_, i) => dokument(991000 + i));
       await A.rejects(w.run(geteilt), /dip-eingang-ungueltig/);
     } finally { storage.supabaseRequest = originalRequest; termine.leseStaende = originalStaende; }
   });

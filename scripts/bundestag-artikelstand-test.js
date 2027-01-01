@@ -503,6 +503,7 @@ async function speicherUndLeser() {
         for (const filter of url.searchParams.getAll("raw_documents.published_at")) {
           if (filter === "is.null") { if (row.published_at != null) return false; continue; }
           if (row.published_at == null) return false;
+          if (filter.startsWith("lt.")) { if (Date.parse(row.published_at) >= Date.parse(filter.slice(3))) return false; continue; }
           const grenze = Date.parse(filter.slice(4));
           if (filter.startsWith("gte.") ? Date.parse(row.published_at) < grenze : Date.parse(row.published_at) > grenze) return false;
         }
@@ -619,7 +620,9 @@ async function speicherUndLeser() {
     const standProjektion = sel => sel.includes("bundestag_artikelstand:raw->helmutBundestagArtikelstand")
       || sel.includes("berlin_artikelstand:raw->helmutBerlinArtikelstand")
       || sel.includes("brandenburg_artikelstand:raw->helmutBrandenburgLandtagPresseArtikelstand");
-    const ohneAlias = geseheneSelects.filter(sel => sel !== "id,finding_count"
+    // Später überwiesene Drucksachen haben einen eigenen Pfad, fest an source_id=dip gebunden.
+    const ueberwiesen = "knowledge_object_id,raw_source_version_id,raw_source_version_sha256,raw_documents!inner(id,title,url,canonical_url,published_at,summary,source_name,source_id,document_type,retrieved_at,dip_quellfelder:raw->helmutDipQuellfelder)";
+    const ohneAlias = geseheneSelects.filter(sel => sel !== "id,finding_count" && sel !== ueberwiesen
       && sel !== "knowledge_object_id,raw_source_version_id,raw_source_version_sha256,raw_documents!inner(id,title,url,canonical_url,published_at,source_id,document_type,retrieved_at,dip_quellfelder:raw->helmutDipQuellfelder)"
       && !standProjektion(sel));
     assert.deepEqual(ohneAlias, []);

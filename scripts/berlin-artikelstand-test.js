@@ -737,6 +737,7 @@ async function speicherUndLeser(erzeugt, bezeichnung) {
     for (const filter of url.searchParams.getAll("raw_documents.published_at")) {
       if (filter === "is.null") out = out.filter(x => x.doc.published_at == null);
       else if (filter.startsWith("gte.")) out = out.filter(x => x.doc.published_at != null && Date.parse(x.doc.published_at) >= Date.parse(filter.slice(4)));
+      else if (filter.startsWith("lt.")) out = out.filter(x => x.doc.published_at != null && Date.parse(x.doc.published_at) < Date.parse(filter.slice(3)));
       else if (filter.startsWith("lte.")) out = out.filter(x => x.doc.published_at != null && Date.parse(x.doc.published_at) <= Date.parse(filter.slice(4)));
     }
     if (url.searchParams.get("raw_documents.raw->helmutBundestagArtikelstand") === "not.is.null") {
