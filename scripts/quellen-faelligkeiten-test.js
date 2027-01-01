@@ -1099,6 +1099,28 @@ async function main() {
     A(bericht.faelligkeiten[0].blocker.length > 0);
     A(gelesen.some(p => p.includes("quellenplan-2026-11-19")));
   });
+  await test("Ein nachgeholter Quellenausfall ist keine offene Lücke mehr, ein laufender schon", async () => {
+    const TAG = 86400000, weg = { id: "fixture-feed", url: "https://fixture.invalid/feed", rssUrl: "https://fixture.invalid/feed", crawlMethod: "rss" };
+    const job = (nr, ms, status) => ({ id: id.slice(0, -1) + nr, idempotency_key: "abruf-" + nr, tenant_id: null, first_due_at: new Date(ms).toISOString(),
+      due_at: new Date(ms).toISOString(), freshness_window: new Date(ms).toISOString().slice(0, 13) + "Z", priority: 100, status,
+      finished_at: new Date(ms + 60000).toISOString(), last_error: status === "fehlgeschlagen" ? "HTTP 503" : null, payload: { art: "geteilt", quelle: weg } });
+    const bericht = async jobs => {
+      const belege = new Map();
+      for (const j of jobs.filter(j => j.status === "erledigt"))
+        await Q.speicher({ storeId: "fixture", request: async (_, { body }) => { const r = JSON.parse(body); belege.set(j.id, r.data); return [r]; } })
+          .sichern({ id: j.id, tenantId: null, firstDueAt: j.first_due_at, payload: j.payload }, { art: "keine-funde", rohIds: [], analyse: [] }, Date.parse(j.finished_at));
+      return C.abgleichen({ catalog: { retrievalPaths: [{ id: "rp-fixture" }], packages: [], packagePaths: [], publishers: [] }, profiles: [], manifest: null,
+        jobs, belege, analyseJobs: [], ausgaben: new Map(), jetztMs: jetzt, env });
+    };
+    const ausfall = job(1, jetzt - 2 * TAG, "fehlgeschlagen"), erfolg = job(2, jetzt - TAG, "erledigt");
+    const abruf = r => r.faelligkeiten.map(f => [f.abruf, f.grund]);
+    A.deepEqual(abruf(await bericht([ausfall])), [["fehlgeschlagen", "abruf_endfehler"]]);
+    const geheilt = await bericht([ausfall, erfolg]);
+    A.deepEqual(abruf(geheilt), [["aufgeholt", null], ["keine-funde", null]]);
+    A.deepEqual(geheilt.luecken, []);
+    A.equal(geheilt.faelligkeiten[0].blocker, "HTTP 503");
+    A.deepEqual(abruf(await bericht([ausfall, erfolg, job(3, jetzt - 3600000, "fehlgeschlagen")])).at(-1), ["fehlgeschlagen", "abruf_endfehler"]);
+  });
   await test("Fälligkeitsleser bindet den Tagesplan an den Berliner Betriebstag", async () => {
     const gelesen = [];
     const jetztMs = Date.parse("2026-12-25T23:15:00Z");

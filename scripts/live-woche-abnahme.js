@@ -54,6 +54,8 @@ async function beobachte(umgebung) {
   // Der Leerlaufbeleg läuft über den echten Code. Nur die Systemdatei des Servers, die den laufenden Worker nennt, ist nachgestellt.
   const leerlauf = require("../lib/helmut/quellen-leerlauf"), instanz = "0123456789ab", gestartetMs = uhr.now() - STUNDE;
   process.env.HELMUT_COMMIT_SHA ||= "0".repeat(40);
+  // Wie auf dem Server. Ohne beide Angaben entsteht kein Leerlaufbeleg, und jede Ruhe sähe nach Stillstand aus.
+  Object.assign(process.env, { HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de" });
   const leseWorker = () => ({ version: 1, commit: process.env.HELMUT_COMMIT_SHA, instanz, gestartetMs, beobachtetMs: uhr.now() });
   const ruhe = {}, abbruch = [], fenster = [], doppelt = [];
   const { setze: rolle } = require("./lokal-umgebung/schalter");
@@ -62,7 +64,9 @@ async function beobachte(umgebung) {
     const startMs = uhr.now();
     let ergebnis;
     await worker.einmal({ signal: new AbortController().signal, jetzt: uhr.now, log: () => {},
-      speichereQuellenstatus: args => leerlauf.schreibe({ ...args, instanz, prozessStartMs: gestartetMs }), lauf: () => miss("Worker", async () => (ergebnis = await worker.quellenlauf())) });
+      lauf: () => miss("Worker", async () => (ergebnis = await worker.quellenlauf())) });
+    // `einmal` schreibt den Beleg nicht, das macht im Dauerbetrieb `betreibe` nach jedem Fenster.
+    await leerlauf.schreibe({ startMs, jetztMs: uhr.now(), ergebnis, instanz, prozessStartMs: gestartetMs });
     if (!ergebnis.arbeitsfenster) ruhe[ergebnis.grund] = (ruhe[ergebnis.grund] || 0) + 1;
     if (ergebnis.arbeitsfenster) fenster.push({ startMs, ende: ergebnis.lauftelemetrie?.ende === true, status: ergebnis.lauftelemetrie?.status ?? null });
     return ergebnis;
@@ -115,7 +119,7 @@ async function beobachte(umgebung) {
       } else health.push(await gesundheit(slot.watch));
     }
     uhr.setze(tagesende(tag) - 1000);
-    const abrufauftraege = json(`select j.id, j.payload->'quelle'->>'id' as quelle, j.status, j.attempts as versuche, j.tenant_id as mandat, b.data#>>'{ergebnis,art}' as ergebnis
+    const abrufauftraege = json(`select j.id, j.payload->'quelle'->>'id' as quelle, j.status, j.attempts as versuche, j.finished_at as fertig, j.tenant_id as mandat, b.data#>>'{ergebnis,art}' as ergebnis
       from public.helmut_jobs j left join public.helmut_store b on b.id = 'main-quellenfaelligkeit-' || j.id
       where j.job_type = 'source_fetch' and j.first_due_at >= to_timestamp(${beginn / 1000}) and j.first_due_at < to_timestamp(${tagesende(tag) / 1000}) order by 2`);
     // Wartend ist nur ein Auftrag, der fällig war und nicht erledigt ist. Der Grund steht dabei.
