@@ -770,8 +770,10 @@ check("Briefing nennt weder Quellenzahlen noch Namen fehlender Bereiche",
     html().indexOf(termin.text) > 0 && html().indexOf(termin.text) < html().indexOf("<details") && html().includes(`href="${termin.url}"`));
   check("Der Termin nennt Grundlage und Lesetag", html().includes(`${termin.text}, laut amtlicher Tagesordnung, gelesen am 12.01. <a`));
   for (const [name, mehr] of [["ohne Angabe der Grundlage", { beleg: null }], ["Lesezeit in der Zukunft", { gelesenAm: in2Tagen }], ["begonnene Sitzung", { beginn: new Date(Date.now() - 1000).toISOString() }], ["Stand älter als ein Tag", { gelesenAm: new Date(Date.now() - 25 * 36e5).toISOString() }],
-    ["fremde Adresse", { url: "https://www.bundestag.de.example.test/resource/blob/9048/TO-48.pdf" }], ["ohne Lesezeit", { gelesenAm: null }]])
+    ["fremde Adresse", { url: "https://www.bundestag.de.example.test/resource/blob/9048/TO-48.pdf" }], ["ohne Lesezeit", { gelesenAm: null }], ["fremde Adresse zum neuen Beginn", { beginnUrl: "https://example.test/a.pdf" }]])
     check(`Kein Termin auf der Karte: ${name}`, !html(mehr).includes("data-naechster-termin"));
+  const mitteilung = "https://www.bundestag.de/resource/blob/9049/TO-48-1.pdf";
+  check("Ein geänderter Beginn verlinkt Tagesordnung und Mitteilung", [termin.url, mitteilung].every(u => html({ beginnUrl: mitteilung }).includes(`href="${u}"`)) && !html().includes("neuen Beginn"));
   const quelle = { name: "DIP Bundestag", url: "https://dserver.bundestag.de/btd/21/012/2101234.pdf", publishedAt: ebenGelesen };
   api.setBriefing({ currentHelmutState: { ...fullState, items: [] }, items: [{ id: "item-vg-t", vorgangId: "vg-t", decision: "Beobachten", finalScore: 50, title: "Beispielrente stärken",
     summary: "Die Fraktion fordert eine Stärkung der Beispielrente.", url: quelle.url, linkType: "direct", sources: [quelle], primarySource: quelle, naechsterTermin: termin }] });

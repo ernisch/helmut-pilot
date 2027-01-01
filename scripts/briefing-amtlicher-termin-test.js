@@ -158,6 +158,64 @@ test("Eine Anhörung ohne Tagesordnungspunkte nennt Sitzung und Drucksache, aber
   assert.equal(await text(arbeit(fassung({ punkte, nachListe: " – abgesagt" }))), null);
 });
 
+// Aufbau der amtlichen "Änderungs-/Ergänzungsmitteilung" vom Dezember 2026 mit erfundenem Inhalt.
+const block = (nr, drs, zusatz = "") => `\n Tagesordnungspunkt ${nr}\n\n Gesetzentwurf der Bundesregierung\t Federführend:\n\t Ausschuss für Beispielfragen\n Entwurf eines Gesetzes zur Änderung des Beispielrechts\n BT-Drucksache   ${drs}\n${zusatz} Beratung, Abschluss\n\t Frist für die Abgabe der Voten: 13.01.2027\n`;
+function mitteilung({ n = 1, tag = "Mittwoch, dem 13. Januar 2027", zeit = "9.30", hinweis = "", punkte = block(10, "21/1300"), ende = "", stand = `${30 + Math.min(n, 1)}. Dezember 2026`, kopf = "",
+  einleitung = "wird um folgenden Tagesordnungspunkt ergänzt\n und wie folgt geändert:", titel = `${n}. Änderungs-/Ergänzungsmitteilung` } = {}) {
+  const url = blob(9100 + n, `TO-48-Erg-${n}`);
+  const [link] = E.dokumentLinks(ARBEIT, `<tr><td>${stand}</td><td><a href="${url}">${n}. Änderungs-/Ergänzungsmitteilung zur Tagesordnung der 48. Sitzung am ${tag}, ${zeit} Uhr - nichtöffentlich</a></td></tr>`);
+  const seite = `21. Wahlperiode\n\t Ausschuss für Arbeit und Soziales\n ${titel}\t  Berlin, den ${stand}\n Die Tagesordnung der 48. Sitzung des Ausschusses\t Sekretariat\n für Arbeit und Soziales am\n ${tag}, ${zeit} Uhr\n`
+    + `\t Sitzungssaal\n Sitzungssaal: 4.900\n${kopf} ${einleitung}\n${hinweis}${punkte}${ende}\n Vorsitz\n 21. Wahlperiode   Tagesordnung\t Seite   1   von   1\n 48. Sitzung\n`;
+  return E.tagesordnung(ARBEIT, link, Buffer.from(`%PDF-${seite}`), [seite]);
+}
+const NEUE_ZEIT = " Achtung: Der Sitzungsbeginn wird von 9:30 Uhr auf 14:30 Uhr geändert\n";
+const GRUND = top(3, "BT-Drucksache 21/1234") + "\n Tagesordnungspunkt 9\n\n Verschiedenes\n";
+const neu1300 = { docs: [drucksache("01300")] };
+
+test("Eine Ergänzungsmitteilung lässt bestehende Termine stehen und fügt neue hinzu", async () => {
+  const ende = " Der bisherige Tagesordnungspunkt 9 – Verschiedenes – wird Tagesordnungspunkt 11.\n";
+  const docs = [fassung({ punkte: GRUND }), mitteilung({ punkte: block(9, "21/1299") + block(10, "21/1300"), ende, einleitung: "wird um folgende Tagesordnungspunkte ergänzt\n und wie folgt geändert:" })];
+  assert.equal(await text(arbeit(...docs)), ERWARTET);
+  const t = (await karte(arbeit(...docs), neu1300)).naechsterTermin;
+  assert.deepEqual([t.text, t.url, t.beginnUrl], [ERWARTET.replace("21/1234 (TOP 3)", "21/1300 (TOP 10)"), blob(9101, "TO-48-Erg-1"), undefined]);
+  const zweite = mitteilung({ n: 2, punkte: block(11, "21/1301"), ende: " Der bisherige Tagesordnungspunkt 11 – Verschiedenes – wird Tagesordnungspunkt 12.\n" });
+  for (const [nr, punkt] of [["01234", 3], ["01299", 9], ["01300", 10], ["01301", 11]])
+    assert.match(await text(arbeit(...docs, zweite), { docs: [drucksache(nr)] }), new RegExp(`Drucksache 21/${Number(nr)} \\(TOP ${punkt}\\)$`, "u"));
+  assert.equal(await text(arbeit(docs[0], zweite)), null, "Die erste Mitteilung fehlt");
+});
+
+test("Ein ausdrücklich geänderter Beginn gilt für alle Punkte, belegt durch die Mitteilung", async () => {
+  const docs = [fassung({ punkte: GRUND }), mitteilung({ zeit: "14:30", hinweis: NEUE_ZEIT })];
+  const t = (await karte(arbeit(...docs))).naechsterTermin;
+  assert.deepEqual([t.text, t.beginn, t.url, t.beginnUrl], [ERWARTET.replace("9:30", "14:30"), "2027-01-13T13:30:00.000Z", blob(9048, "TO-48-0"), blob(9101, "TO-48-Erg-1")]);
+  assert.equal((await karte(arbeit(...docs), neu1300)).naechsterTermin.beginnUrl, undefined, "Die Mitteilung belegt Punkt und Beginn selbst");
+  const kontext = await P.leseKontext(profile, { now: () => +now, leseParlamentsStaende: async () => arbeit(...docs) });
+  assert.deepEqual(kontext.belege.flatMap(b => b.sitzungen.map(s => [s.stand, s.beginn])), [["geplant", t.beginn]], "Das Radar liest dieselbe Zeit");
+  const am = { zeit: new Date("2027-01-13T09:00:00Z") }, heute = [stand(ARBEIT, docs, "2027-01-13T01:00:00.000Z")];
+  assert.equal(await text(heute, am), ERWARTET.replace("9:30", "14:30"), "Nach der alten, vor der neuen Zeit");
+  for (const mehr of [{ hinweis: NEUE_ZEIT }, { zeit: "15:00", hinweis: NEUE_ZEIT }, { zeit: "14:30", hinweis: " Achtung: Die Sitzung beginnt später.\n" }])
+    assert.equal(await text(arbeit(docs[0], mitteilung(mehr))), null, JSON.stringify(mehr));
+});
+
+test("Jede nicht eindeutig belegte Änderung lässt den Termin weiter entfallen", async () => {
+  const faelle = { "abgesetzt am Ende": { ende: " Tagesordnungspunkt 3 wird abgesetzt.\n" }, "abgesetzt als Block": { punkte: "\n Tagesordnungspunkt 3\n wird abgesetzt\n" + block(10, "21/1300") },
+    "abgesetzt ohne Nummer": { punkte: block(10, "21/1300", " Der Antrag wird von der Tagesordnung abgesetzt.\n") }, "Kurzform": { ende: " TOP 3 wird mit TOP 10 beraten.\n" },
+    "Absage im Kopf": { kopf: " Die Sitzung wird abgesagt.\n" }, "Absage im Text": { ende: " Die Sitzung findet nicht statt.\n" }, "Hinweis vor den Punkten": { hinweis: " Die Reihenfolge ist offen.\n" },
+    "fremde Umnummerierung": { ende: " Der bisherige Tagesordnungspunkt 3 – Beispielrente – wird Tagesordnungspunkt 11.\n" }, "unpassende Umnummerierung": { ende: " Der bisherige Tagesordnungspunkt 9 – Verschiedenes – wird Tagesordnungspunkt 11.\n" },
+    "lückenhafte Nummern": { punkte: block(10, "21/1300") + block(12, "21/1301") }, "ohne neuen Punkt": { punkte: "" }, "leerer Punkt": { punkte: "\n Tagesordnungspunkt 10\n" + block(11, "21/1300") },
+    "andere Einleitung": { einleitung: "wird wie folgt geändert:" }, "andere Nummer im Kopf": { titel: "2. Änderungs-/Ergänzungsmitteilung" }, "späterer Beginn im Text": { ende: " Beginn ist um 10 Uhr.\n" } };
+  for (const [name, mehr] of Object.entries(faelle)) for (const mit of [{}, neu1300])
+    assert.equal(await text(arbeit(fassung({ punkte: GRUND }), mitteilung(mehr)), mit), null, name);
+  assert.equal(await text(arbeit(fassung({ punkte: GRUND, nachListe: " – abgesagt" }), mitteilung())), null, "Absage in der Liste");
+  assert.equal(await text(arbeit(fassung({ punkte: GRUND }), mitteilung({ tag: "Donnerstag, dem 14. Januar 2027" }))), null, "anderer Tag");
+});
+
+test("Eine neu belegte TOP-Nummer verdrängt die frühere Drucksache", async () => {
+  const docs = [fassung({ punkte: GRUND }), mitteilung({ punkte: block(3, "21/1300") })];
+  assert.equal(await text(arbeit(...docs)), null);
+  assert.match(await text(arbeit(...docs), neu1300), /21\/1300 \(TOP 3\)$/u);
+});
+
 test("Der amtliche Termin hält einen alten Vorgang dringend, ohne ihn zum Arbeitsauftrag zu machen", async () => {
   const mit = await erzeuge(arbeit(fassung())), ohne = await erzeuge([]);
   assert.deepEqual([mit.items[0].decision, mit.items[0].finalScore], ["Sofort reagieren", 70]);

@@ -6390,9 +6390,11 @@ function hstandQuelleHref(item) {
 // Nächster amtlicher Termin des Vorgangs: nur Tatsachen und Link. Ist die Sitzung begonnen oder der Stand älter als ein Tag, entfällt er.
 function renderNaechsterTermin(item) {
   const t = item?.naechsterTermin, alter = Date.now() - Date.parse(t?.gelesenAm), text = hstandText(t?.text), beleg = hstandText(t?.beleg);
+  const amtlich = url => /^https:\/\/www\.bundestag\.de\/resource\/blob\/\d+\/[^/?#]+\.pdf$/.test(url || "");
   if (!text || !beleg || !(Date.parse(t.beginn) > Date.now()) || !(alter >= 0 && alter <= 86400000)
-    || !/^https:\/\/www\.bundestag\.de\/resource\/blob\/\d+\/[^/?#]+\.pdf$/.test(t.url || "")) return "";
-  return `<p class="hstand-stand-meta" data-naechster-termin><strong>Nächster Termin:</strong> ${escapeHtml(text)}, ${escapeHtml(beleg)} <a href="${escapeAttribute(t.url)}" target="_blank" rel="noopener noreferrer">Amtliche Tagesordnung öffnen ↗</a></p>`;
+    || !amtlich(t.url) || (t.beginnUrl && !amtlich(t.beginnUrl))) return "";
+  const neuerBeginn = t.beginnUrl ? ` · <a href="${escapeAttribute(t.beginnUrl)}" target="_blank" rel="noopener noreferrer">Mitteilung zum neuen Beginn ↗</a>` : "";
+  return `<p class="hstand-stand-meta" data-naechster-termin><strong>Nächster Termin:</strong> ${escapeHtml(text)}, ${escapeHtml(beleg)} <a href="${escapeAttribute(t.url)}" target="_blank" rel="noopener noreferrer">Amtliche Tagesordnung öffnen ↗</a>${neuerBeginn}</p>`;
 }
 
 // Unter dem Hauptvorgang stehen Quellenhinweis und Beratungsstand schon am Originallink (`ohneQuellenhinweise`).
