@@ -74,7 +74,7 @@ const stumm = async fn => {
     const abruf = r.von("/vorgangsposition")[0].p;
     A.equal(abruf.get("f.zuordnung"), "BT"); A.equal(abruf.get("f.wahlperiode"), "21");
     const row = zeile(r.docs[0]);
-    A.match(row.summary, /Ausschussüberweisung laut DIP: Haushaltsausschuss \(federführend\); /);
+    A.match(row.summary, /Ausschussüberweisung laut DIP am 2026-\d{2}-\d{2}: Haushaltsausschuss \(federführend\); /);
     A(row.summary.includes("Finanzausschuss"), "Mandatsneutral: alle Ausschüsse, nicht nur der eigene");
     A(Q.lese(row), "Der gebundene Metadatenbeleg bleibt gültig");
     A.equal(sichtbar(row, haushalt), true);
@@ -209,11 +209,55 @@ const stumm = async fn => {
     A.deepEqual(DIP.queueAusschussstand(r.docs), [{ ausschuss: "arbeit-soziales", geliefert: 5, ueberwiesen: 5 }], "Nur eigene Ausschüsse");
   });
   await test("Die Höchstzahl je Mandat bleibt; was darüber liegt, ist nicht belegt", async () => {
-    const neun = vorlagen(7510, 9);
-    const { wert: r } = await stumm(() => lies([fach], { "/drucksache": () => neun.map(n => drucksache(n, "Vorlage " + n)),
-      "/vorgangsposition": () => neun.map(n => position(n, "2026-09-10", AUS)) }));
-    A.deepEqual(r.nummern, [...neun].reverse().slice(0, 6), "Jüngste zuerst, höchstens sechs");
-    A.equal(stand(r).get("arbeit-soziales"), "6 von 9"); A.deepEqual(belegt(r), []);
+    const viele = vorlagen(7510, 30);
+    const { wert: r } = await stumm(() => lies([fach], { "/drucksache": () => viele.map(n => drucksache(n, "Vorlage " + n)),
+      "/vorgangsposition": () => viele.map(n => position(n, "2026-09-10", AUS)) }));
+    A.deepEqual(r.nummern, [...viele].reverse().slice(0, 24), "Jüngste zuerst, höchstens 24");
+    A.equal(stand(r).get("arbeit-soziales"), "24 von 30"); A.deepEqual(belegt(r), []);
+  });
+  await test("Ältere Vorlage zählt ab dem Überweisungstag: geladen, ausgewertet und in der Lage lesbar", async () => {
+    const alt = doc => ({ ...doc, datum: "2026-07-01", fundstelle: { ...doc.fundstelle, datum: "2026-07-01" } });
+    const akten = [...vorlagen(7601, 12).map(n => alt(drucksache(n, "Alte Vorlage " + n))), ...vorlagen(7701, 4).map(n => drucksache(n, "Neue Vorlage " + n))];
+    // Wie DIP: Der Datumsfilter gilt dem Datum der Drucksache.
+    const { wert: r } = await stumm(() => lies([fach], {
+      "/drucksache": p => akten.filter(d => (!p.has("f.datum.start") || d.datum >= p.get("f.datum.start"))
+        && (!p.has("f.dokumentnummer") || p.getAll("f.dokumentnummer").includes(d.dokumentnummer))),
+      "/vorgangsposition": () => akten.map(d => position(d.dokumentnummer, "2026-09-10", AUS)) }));
+    A.equal(stand(r).get("arbeit-soziales"), "16 von 16", "Zuvor kamen hier nur 4 von 16 an");
+    A(belegt(r).includes("arbeit-soziales"));
+    const row = zeile(r.docs.find(d => d.date.startsWith("2026-07-01"))), R = require("../lib/helmut/artikel-tagesrelevanz");
+    const am = tag => ({ jetztMs: Date.parse(tag + "T06:00:00Z"), tage: R.TAGE_AMTLICH });
+    A.equal(R.pruefe(row, am("2026-09-12")).geeignet, true);
+    A.equal(R.istBestaetigtAbgelaufen(row, am("2026-09-12")), false);
+    A.equal(R.pruefe(row, am("2026-10-01")).geeignet, false, "Auch die Überweisung veraltet");
+    A.equal(R.istBestaetigtAbgelaufen(row, am("2026-10-01")), true);
+    const ohne = { ...row, summary: row.summary.replace(" am 2026-09-10", "") };
+    A.equal(R.pruefe(ohne, am("2026-09-12")).geeignet, false, "Ohne belegten Tag gilt nur das Dokumentdatum");
+    A.equal(sichtbar(ohne, fach), true, "Bestand ohne Tag bleibt dem Mandat zugeordnet");
+    const angaben = Q.quellenangaben(row);
+    A.equal(angaben.dokumentdatum, "2026-07-01", "Das Datum der Vorlage wird nicht umgedeutet");
+    A.equal(angaben.ueberweisungLautDIP.datum, "2026-09-10");
+    A.deepEqual(angaben.ueberweisungLautDIP.ausschuesse, [AUS + " (federführend)"]);
+    // Der Leser der Lage filtert sonst nach dem Datum der Drucksache.
+    const S2 = require("../lib/helmut/storage"), pfade = [];
+    const gelesen = async dok => S2.listAktuelleLageQuellen(["ko-1"], new Date("2026-09-12T06:00:00Z"), { ready: () => true, request: async pfad => {
+      pfade.push(decodeURIComponent(pfad));
+      return pfad.includes("source_id=eq.dip") && pfad.includes("offset=0") ? [{ knowledge_object_id: "ko-1", raw_documents: dok }] : []; } });
+    const roh = { ...row, source_id: "dip", dip_quellfelder: row.raw.helmutDipQuellfelder };
+    A.equal((await gelesen(roh)).length, 1);
+    A(pfade.some(p => p.includes("summary=like.*Ausschussüberweisung laut DIP am *") && p.includes("published_at=lt.")));
+    A.equal((await gelesen({ ...roh, summary: roh.summary.replace("2026-09-10", "2026-07-20") })).length, 0, "Alte Überweisung bleibt draußen");
+    const belege = require("../lib/helmut/lage-quellenbeleg").baueEingabe([{ id: "ko-1", vorgang_id: "vg-1" }], { "vg-1": [roh] }, new Date("2026-09-12T06:00:00Z"));
+    A.equal(belege[0].quellenbelege[0].veroeffentlichtAm, "2026-07-01");
+    A.equal(belege[0].quellenbelege[0].dokumentangaben.ueberweisungLautDIP.datum, "2026-09-10");
+  });
+  await test("Der Personenbezug behält das Datumsfenster, am selben Tag geht federführend vor", async () => {
+    const B = require("../lib/helmut/dip-bezug");
+    const { wert: r } = await stumm(() => lies([verkehr], { "/person": () => [person("55", "Erika", "von der", "Beispielfrau")],
+      "/aktivitaet": () => [aktivitaet("55", "21/7001")], "/drucksache": () => [] }, { personen: new Map([["mandat-b", "Erika von der Beispielfrau"]]) }));
+    A(r.von("/drucksache").at(-1).p.has("f.datum.start"));
+    const ziel = feder => [{ ausschuss: AUS, federfuehrung: feder, datum: "2026-09-10" }];
+    A.deepEqual(B.nummernFuerProfil(new Map([["21/9", ziel(false)], ["21/8", ziel(true)]]), fach), ["21/8", "21/9"]);
   });
   await test("Belegt ist ein Ausschuss nur mit allen überwiesenen Drucksachen, auch bei Sammelvorlagen", async () => {
     const lauf = async (geliefert, positionen) => (await stumm(() => lies([zwei], {
