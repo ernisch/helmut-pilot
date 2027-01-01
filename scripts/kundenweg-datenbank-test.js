@@ -265,6 +265,37 @@ async function kundenweg({ db, post, basis, adminPasswort }) {
   pruefe("Eigene Rückmeldungen enthalten, Name des Büros nicht", r.data?.feedback?.length === 2 && !/Rita Referat|buero@example/.test(JSON.stringify(r.data.feedback)));
   pruefe("Keine fremden Daten und keine Geheimnisse", !marken(r.text, "B") && !/passwordHash|passwordSalt|tokenHash/.test(r.text));
 
+  // Die Löschsperre kommt in Production erst noch dazu. Alle Stellungen von Migration und Schalter, auch die späte Anwendung.
+  schritt = "Löschung vor und nach der Migration";
+  const migration = name => db.psql(readFileSync(path.join(__dirname, "../supabase/migrations", name), "utf8"));
+  const ladeSchema = () => { db.psql("notify pgrst, 'reload schema'"); return warte(1500); };
+  const c = neu("C"), spurC = "clara-clausen|clara@example|Clara Clausen";
+  await admin.post("/api/admin/users", { email: "clara@example.com", name: "Clara Clausen", role: "abgeordneter", party: "SPD", state: "Berlin" });
+  await c.post("/api/auth/set-password", { token: post.token("clara@example.com"), password: geheim() });
+  await c.post("/api/notes", { text: "Notiz Clara Clausen" });
+  db.psql(`insert into helmut_jobs(job_type,tenant_id,payload,idempotency_key,freshness_window)
+      values('mandate_projection','clara-clausen','{"mandatsId":"clara-clausen"}','kundenweg-c','2027-01-01');
+    insert into raw_documents(id,title,url,source_id,source_type) values('rd-c','Clara Clausen','https://example.com/c','clara-clausen-news','person');
+    insert into office_outputs(id,user_id,channel,content) values('oo-c','clara-clausen','presse','Entwurf Clara Clausen')`);
+  migration("rollback_20261212144000_mandatsjobs_loeschvollzug.sql");
+  await ladeSchema();
+  const cVorher = fundorte(db, spurC);
+  process.env.HELMUT_MANDATSLOESCHUNG_V1 = "true";
+  r = await c.post("/api/privacy/delete", { confirm: "DELETE" });
+  pruefe("Schalter ohne Migration: nichts gelöscht, Antwort sagt es", r.status === 200 && r.data?.ok === false
+    && r.data.loeschstatus === "mandatsloeschung-nicht-freigegeben" && cVorher.every(o => fundorte(db, spurC).includes(o)), r.text.slice(0, 200));
+  process.env.HELMUT_MANDATSLOESCHUNG_V1 = "";
+  r = await c.post("/api/privacy/delete", { confirm: "DELETE" });
+  const cReste = fundorte(db, spurC);
+  pruefe("Ohne beides: Konto und Inhalte weg, Reste im Quellenmotor werden nicht als Erfolg gemeldet", r.data?.ok === false
+    && r.data.loeschstatus === "reste-im-quellenmotor" && cReste.join() === "helmut_jobs:1,raw_documents:1", `${r.text.slice(0, 200)} ${cReste}`);
+  migration("20261212144000_mandatsjobs_loeschvollzug.sql");
+  await ladeSchema();
+  process.env.HELMUT_MANDATSLOESCHUNG_V1 = "true";
+  r = await admin.post("/api/privacy/delete?politicianId=clara-clausen", { confirm: "DELETE" });
+  pruefe("Nach Migration und Schalter: Wiederholung entfernt auch die Reste", r.data?.ok === true && r.data.loeschstatus === "vollzogen"
+    && !fundorte(db, spurC).length, `${r.text.slice(0, 200)} ${fundorte(db, spurC)}`);
+
   schritt = "Mandat löschen";
   const cookie = A.g.cookie;
   process.env.HELMUT_MANDATSLOESCHUNG_V1 = "";
