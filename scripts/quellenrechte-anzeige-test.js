@@ -387,6 +387,61 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
     A.deepEqual(briefing.items.map(i => i.vorgangId), ["vg-frei"]); A(!enthaelt({ ...briefing, paketStatus: null }, "KOTEXT-gemischt"));
     A.deepEqual(abfragen, [[2, { nurQuellenrechte: true }]], "Eine Abfrage für das ganze Paket");
   });
+  // ── Ähnlichkeitssuche: Störung vom 01.01.2027. 17 von 500 besten Treffern waren zulässig, gebraucht wurden 20. ─────────
+  // Datenbank im Speicher: Die Suche ordnet nach Ähnlichkeit und liefert höchstens 1.000 Zeilen je Antwort, wie PostgREST.
+  // `index`: So viele Zeilen liefert die Suche höchstens, auch wenn mehr da sind (Näherungsindex).
+  const suchstore = ({ gesperrt, frei, index = Infinity, zeilenJeSeite = 1000 }) => {
+    const eintraege = [...Array.from({ length: gesperrt }, (_, i) => vorgang("s" + i, [{ ...d.nein, id: "s" + i }])),
+      ...Array.from({ length: frei }, (_, i) => vorgang("f" + i, [{ ...d.frei, id: "f" + i }]))];
+    const treffer = eintraege.map(({ ko }, i) => ({ id: ko.id, vorgang_id: ko.vorgang_id, similarity: 1 - i / 20000 }));
+    const anfragen = [];
+    return { eintraege, anfragen, deps: { storeReady: () => true, request: async (pfad, opts) => {
+      const url = new URL(pfad, "https://fixture.invalid"), ab = Number(url.searchParams.get("offset") || 0);
+      const limit = Math.min(Number(url.searchParams.get("limit") || Infinity), zeilenJeSeite);
+      if (url.pathname.endsWith("/knowledge_objects")) { anfragen.push("bestand"); return treffer.slice(ab, ab + limit).map(({ id }) => ({ id })); }
+      A(url.pathname.endsWith("/rpc/match_knowledge_objects")); anfragen.push("suche");
+      return treffer.slice(0, Math.min(JSON.parse(opts.body).match_count, index)).slice(ab, ab + limit);
+    } } };
+  };
+  const sperrliste = JSON.stringify({ version: 1, holds: [{ publicationUrl: "https://publisher.example/zurueckgestellt.html",
+    reason: "unresolved-event-relation", review: { id: "synthetisch", receiptSHA256: hex("a"), koSHA256: hex("b"), sourceSHA256: hex("c") } }] });
+  const suche = async (bestandteile, anzahl, { policy = sperrliste, zurueckgestellt = null } = {}) => {
+    const store = suchstore(bestandteile), vorher = process.env[P.ENV], leser = S.getPublicationSourceIdentities;
+    daten = store.eintraege; lesungen.length = 0;
+    if (policy) process.env[P.ENV] = policy; else delete process.env[P.ENV];
+    S.getPublicationSourceIdentities = async kos => Object.fromEntries(kos.map(k => [k.id, k.id === zurueckgestellt
+      ? [{ url: "https://publisher.example/zurueckgestellt.html" }] : daten.find(e => e.ko.id === k.id).docs]));
+    try { return { ...await S.matchKnowledgeObjectsByEmbedding({ embedding: [0.5], matchCount: anzahl }, store.deps), anfragen: store.anfragen }; }
+    finally { daten = bestand(); S.getPublicationSourceIdentities = leser; if (vorher === undefined) delete process.env[P.ENV]; else process.env[P.ENV] = vorher; }
+  };
+  const namen = (von, bis) => Array.from({ length: bis - von }, (_, i) => "ko-vg-f" + (von + i));
+  await test("Die Suche findet die besten zulässigen Vorgänge auch hinter mehr als 500 gesperrten", async () => {
+    for (const policy of [sperrliste, null]) {
+      const out = await suche({ gesperrt: 1300, frei: 30 }, 20, { policy });
+      A.deepEqual(out.results.map(r => r.id), namen(0, 20), "Reihenfolge nach Ähnlichkeit, kein gesperrter Vorgang");
+      A.deepEqual(out.anfragen, ["suche", "suche", "suche"]);
+    }
+    // Ein Server mit kleineren Seiten verkürzt das Ergebnis nicht.
+    A.deepEqual((await suche({ gesperrt: 700, frei: 30, zeilenJeSeite: 200 }, 20)).results.map(r => r.id), namen(0, 20));
+  });
+  await test("Die Betreibersperre gilt in der Suche weiter neben der Rechteliste", async () => {
+    const out = await suche({ gesperrt: 600, frei: 30 }, 20, { zurueckgestellt: "ko-vg-f3" });
+    A.deepEqual(out.results.map(r => r.id), namen(0, 21).filter(id => id !== "ko-vg-f3"));
+  });
+  await test("Ein vollständig durchgesehener kleiner Bestand ist ein Erfolg, auch ohne zulässigen Vorgang", async () => {
+    const klein = await suche({ gesperrt: 30, frei: 3 }, 20);
+    A.deepEqual(klein.results.map(r => r.id), namen(0, 3)); A.deepEqual(klein.anfragen, ["suche", "suche", "bestand"]);
+    for (const bestandteile of [{ gesperrt: 600, frei: 0 }, { gesperrt: 0, frei: 0 }]) {
+      const leer = await suche(bestandteile, 20);
+      A.deepEqual(leer.results, []); A(!leer.skipped);
+    }
+  });
+  await test("Eine nicht vollständige Suche ist ein benannter Fehler und kein kleines Ergebnis", async () => {
+    const benannt = grund => e => e.code === "PUBLICATION_ELIGIBILITY_UNAVAILABLE" && e.message === "publication-eligibility-" + grund;
+    await A.rejects(suche({ gesperrt: P.SUCHGRENZE, frei: 30 }, 20), benannt("matching-scan-limit"));
+    A(lesungen.filter(x => x.startsWith("ids:")).length <= P.SUCHGRENZE / P.SUCHSEITE, "Höchstens eine Rechtelesung je Seite");
+    await A.rejects(suche({ gesperrt: 300, frei: 30, index: 108 }, 20), benannt("matching-scan-incomplete"));
+  });
   A.equal(verboten, 0, "Kein Netz, kein Schreiben");
   Object.assign(S, echt);
   console.log(`${n} bestanden, ${fehler} fehlgeschlagen`);
