@@ -42,7 +42,7 @@ const antwort = (body, finalUrl = G.URL_XML) => async (url) => {
   const start = client.indexOf("function sourceNoticeHref");
   const ende = client.indexOf("function bundespulsPublicationUnknown", start);
   assert.ok(start >= 0 && ende > start);
-  const { boundSourceNotice } = vm.runInNewContext(`${client.slice(start, ende)}\n({ boundSourceNotice });`, { URL });
+  const { boundSourceNotice, regierungGovdataNoticeUrl } = vm.runInNewContext(`${client.slice(start, ende)}\n({ boundSourceNotice, regierungGovdataNoticeUrl });`, { URL });
   const quelleAnzeige = { sourceId: G.ID, publishedAt: roh.published_at, sourceNotice: notice };
   assert.equal(boundSourceNotice(quelleAnzeige, roh.canonical_url), notice);
   assert.equal(boundSourceNotice(quelleAnzeige, "https://example.invalid/artikel"), null);
@@ -81,7 +81,14 @@ const antwort = (body, finalUrl = G.URL_XML) => async (url) => {
   const nameRoh = D.toRawDocumentRow(mitNamen), nameHinweis = H.quellenhinweisFelder(nameRoh, nameRoh.canonical_url).sourceNotice;
   assert.equal(nameRoh.url, kodiert); assert.equal(nameRoh.summary, text);
   assert.equal(boundSourceNotice({ sourceId: G.ID, publishedAt: nameRoh.published_at, sourceNotice: nameHinweis }, nameRoh.canonical_url), nameHinweis);
-  for (const falsch of ["%2F", "%2e%2e", "%25", "%3F", "%00", "%C3", "é"]) assert.equal(G.originalAdresse(adresse.replace("beschluss", `x${falsch}y`)), false, falsch);
+  for (const falsch of ["%2F", "%2e%2e", "%25", "%3F", "%00", "%C3", "é", "%C0%AF", "%C1%9C"]) assert.equal(G.originalAdresse(adresse.replace("beschluss", `x${falsch}y`)), false, falsch);
+
+  // %C0 und %C1 sind nie gültiges UTF-8. Die App folgt derselben Regel wie der Server.
+  for (const falsch of ["%C0%AF", "%C1%9C"]) {
+    const url = adresse.replace("beschluss", `x${falsch}y`);
+    assert.equal(regierungGovdataNoticeUrl(url), "", falsch);
+  }
+  assert.equal(regierungGovdataNoticeUrl(kodiert), kodiert);
 
   const [metadata] = await C.crawlSource(G.QUELLE, { fetchUrl: antwort(`<items>${listenEintrag(adresse, `Copyright vorbehalten. ${text}`)}</items>`) });
   const gesperrt = D.toRawDocumentRow(metadata);

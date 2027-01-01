@@ -72,6 +72,7 @@ const server = http.createServer((req, res) => {
   });
 });
 const leere = () => { db.roh.clear(); db.archiv.clear(); db.jobs = []; db.patches = 0; db.verliere = null; };
+const leereJobs = () => { db.jobs = []; };
 const speichere = (...items) => S.persistiereRohdokumenteWarteschlange(items, { tagesauswahl: true });
 const jobZeile = (job, mehr = {}) => ({ id: randomUUID(), job_type: job.jobType, tenant_id: null, idempotency_key: job.idempotencyKey, payload: job.payload,
   status: "wartend", last_error: null, attempts: 0, max_attempts: job.maxAttempts ?? 3, priority: job.priority ?? 80, finished_at: null, due_at: iso(JETZT),
@@ -143,6 +144,42 @@ test("Eine spätere Korrektur in der Datei wird gelesen, auch mit neuer Übersch
   A.equal(text.art, "rohfassungen"); A.notEqual(text.analyse[0].stand, erste.stand);
   const titel = (await dateiLauf(TEXT + " Ergänzt wurde der Zeitplan.", JETZT - STUNDE, TITEL + " und ergänzt")).abrufErgebnis;
   A.equal(titel.art, "rohfassungen"); A.deepEqual([fehler().length, zeile().title], [0, TITEL + " und ergänzt"]);
+});
+
+test("Gezeigter und ausgewerteter Stand sind derselbe, auch wenn die Datei nur Text oder Datum korrigiert", async () => {
+  const betrag = zahl => `Die Förderung der Beispielregionen steigt im kommenden Jahr auf ${zahl} Millionen Euro.`;
+  const lies = (zahl, abruf, ms) => lauf(DATEN, xmlDatei([NR, TITEL, ms, betrag(zahl)]), abruf);
+  for (const [name, zahl, ms] of [["Text", 40, ERSCHIENEN], ["Datum später", 10, ERSCHIENEN + STUNDE], ["Datum früher", 10, ERSCHIENEN - STUNDE], ["beides", 40, ERSCHIENEN + STUNDE]]) {
+    leere(); const erste = (await lies(10, JETZT - 3 * STUNDE, ERSCHIENEN)).abrufErgebnis.analyse[0];
+    const { art, analyse } = (await lies(zahl, JETZT - 2 * STUNDE, ms)).abrufErgebnis, id = zeile().id;
+    A.deepEqual([art, fehler().length, db.jobs.length], ["rohfassungen", 0, 2], name);
+    const [gelesen] = await S.ladeRohdokumentStaende([id], { [id]: analyse[0].stand });
+    for (const doc of [zeile(), gelesen]) { // Zeile = Anzeige in Lage, Briefing und Vorgang
+      A.deepEqual([doc.summary, Date.parse(doc.published_at)], [betrag(zahl), Math.floor(ms / 1000) * 1000], name);
+      A.equal(H.quellenhinweis(doc).scope, "licensed_rss_excerpt", name);
+    }
+    // Der überholte Auftrag wird nicht mehr ausgewertet.
+    await A.rejects(S.ladeRohdokumentStaende([id], { [id]: erste.stand }), /quellenstand-metadatenabweichung/, name);
+    const patches = db.patches; await lies(zahl, JETZT - STUNDE, ms);
+    A.deepEqual([db.jobs.length, db.patches], [2, patches], name + ": unverändert gelesen kostet nichts");
+  }
+});
+
+test("Ein jüngerer RSS-Stand mit anderer Überschrift weicht der nachhängenden Datei nicht", async () => {
+  for (const kurztext of [null, "Ein früher gespeicherter Anreißer aus dem Feed nennt die Beispielregionen, den Beschluss und den Zeitplan."]) {
+    leere(); const rss = (await rssLauf("Neuer Zuschnitt der Beispielregionen", JETZT - 4 * STUNDE, ERSCHIENEN + STUNDE)).abrufErgebnis.analyse[0];
+    if (kurztext) { db.roh.set(zeile().id, { ...zeile(), summary: kurztext }); leereJobs(); }
+    const datei = (await dateiLauf()).abrufErgebnis;
+    A.deepEqual([zeile().source_id, zeile().title, zeile().summary, fehler().length], ["bundesregierung", "Neuer Zuschnitt der Beispielregionen", kurztext, 0]);
+    A.equal(datei.art, "rohfassungen"); A.equal(datei.eingangsfehler, undefined); A.equal(db.jobs.length, 1, "kein Auftrag für den überholten Text");
+    if (!kurztext) A.deepEqual(datei.analyse.map(a => a.jobId), [rss.jobId]);
+    // Zieht die Datei nach, gilt ihr Text.
+    await lauf(DATEN, xmlDatei([NR, "Neuer Zuschnitt der Beispielregionen", ERSCHIENEN + STUNDE]), JETZT - STUNDE);
+    A.deepEqual([zeile().source_id, zeile().summary, fehler().length], [G.ID, TEXT, 0]);
+  }
+  // Gleiche Überschrift ist dieselbe Mitteilung, auch wenn der Feed ein späteres Datum nennt.
+  leere(); await rssLauf(TITEL, JETZT - 4 * STUNDE, ERSCHIENEN + STUNDE); await dateiLauf();
+  A.deepEqual([zeile().source_id, zeile().summary, fehler().length], [G.ID, TEXT, 0]);
 });
 
 test("Gegenprobe: Ohne gültigen Lizenzbeleg, von fremder Quelle oder als ältere Lesung löst nichts ab", async () => {

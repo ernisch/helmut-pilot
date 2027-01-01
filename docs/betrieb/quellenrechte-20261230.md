@@ -214,6 +214,9 @@ Code: `lib/helmut/quellen-bundesregierung-govdata.js`. In Production gibt es den
 - **Verhältnis zum RSS-Feed (`titel`):** Die Datei ergänzt ihn und ersetzt ihn nicht. Am 01.01.2027 um 13:23 UTC nannte der Feed 20 Artikel vom selben Tag, keiner
   davon stand in der Datei. Die Datei enthält nur Pressemitteilungen, der Feed auch Kabinettsthemen und Erklärseiten. Kommt dieselbe Adresse aus
   beiden, gilt die Textfassung. Es entsteht ein Auftrag mit Text und kein Eingangsfehler (`quellen-breg-text-nach-titel-test.js`).
+  Ausnahme: Nennt der Feed später eine andere Überschrift, ist der Text der Datei überholt. Dann bleibt die neuere Überschrift stehen, bis die Datei nachzieht.
+- **Korrekturen:** Ändert die Datei Text, Überschrift oder Datum einer Mitteilung, ersetzt die neue Fassung die gespeicherte. Auszug, Auswertung und
+  Lizenzbeleg gehören damit immer zusammen.
 - **Pflichtbereich „Mitteilungen der Bundesregierung“ bleibt offen:** Er hängt am RSS-Feed, und dessen Artikel gelten ohne Text als nicht gelesen.
   Trüge die Datei diesen Bereich, gälte er schon mit einer ausgewerteten Pressemitteilung als versorgt, auch wenn alle Kabinettsthemen ungelesen sind.
   Von den 45 neuesten Mitteilungen stammen viele vom Kulturstaatsminister oder betreffen Gespräche des Kanzlers. Deshalb bleibt die Klasse `amtliche_daten`.
