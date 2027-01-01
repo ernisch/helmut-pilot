@@ -12,8 +12,8 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 
 | Nr. | Arbeit | Wo | Hängt ab von | Stand 01.01. |
 | --- | --- | --- | --- | --- |
-| 1 | Pflichtbereiche nur aus erlaubten Quellen ([Abbau F](betrieb/quellenabbau-plan-20261231.md)), rote Morgenvarianten | lokal | – | gebaut, PR #1954, Abnahme offen |
-| 2 | Werkzeug zum Leeren von Textauszügen ohne dokumentierte Textfreigabe | lokal | – | im Bau |
+| 1 | Pflichtbereiche nur aus erlaubten Quellen ([Abbau F](betrieb/quellenabbau-plan-20261231.md)), rote Morgenvarianten | lokal | – | im Bau |
+| 2 | Werkzeug zum Leeren von Textauszügen ohne dokumentierte Textfreigabe | lokal | – | gebaut, PR #1954, Abnahme offen |
 | 3 | Sieben Betriebstage lokal (`live-woche`): Schalter wie live, Störungen, echte Datenmenge | lokal, CI | – | im Bau |
 | 4 | Kundenweg: Einladung bis Löschung, zwei getrennte Mandate | lokal | – | im Bau |
 | 5 | Entwürfe für Vertrag und Datenschutz | lokal | – | im Bau |
