@@ -78,7 +78,8 @@ function welt() {
         return w.fehlgeschlagen.filter(j => orFilterLiest(j, url)).slice(0, 20);
       }
       assert.match(url, url.includes("job_type=in.") ? /limit=101/ : /limit=1/);
-      return url.includes("job_type=in.") ? w.faellig : w.offen.filter(j => orFilterLiest(j, url)).slice(0, 1);
+      const bis = /due_at\.lte\.([^),]+)/.exec(decodeURIComponent(url))?.[1];
+      return url.includes("job_type=in.") ? w.faellig.filter(j => !j.due_at || Date.parse(j.due_at) <= Date.parse(bis)) : w.offen.filter(j => orFilterLiest(j, url)).slice(0, 1);
     }
   };
   w.pruefe = (env = ENV, ganztags = false, reparatur = null) => pruefe({ env, now: w.now, deps: w.deps, ganztags, reparatur });
@@ -120,7 +121,8 @@ async function main() {
       if (url.pathname === "/rest/v1/helmut_jobs") {
         assert.equal(opts.method, "GET");
         assert.equal(url.searchParams.get("limit"), "1");
-        return w.faellig;
+        const bis = /due_at\.lte\.([^),]+)/.exec(url.searchParams.get("or"))[1];
+        return w.faellig.filter(j => !j.due_at || Date.parse(j.due_at) <= Date.parse(bis));
       }
       assert.equal(url.pathname, "/rest/v1/helmut_store");
       const methode = opts.method || "GET";
@@ -131,14 +133,14 @@ async function main() {
         assert.match(url.searchParams.get("id"), /^eq\./);
         assert.equal(url.searchParams.get("data->>beobachtetAm"), "lt." + body.data.beobachtetAm);
         const ersatz = url.searchParams.get("or");
-        const positiv = body.data.entscheidung === "automatik-erledigt";
+        const ruhe = ["automatik-erledigt", "automatik-wartet"], positiv = ruhe.includes(body.data.entscheidung);
         const nachNeustart = positiv ? ",data->>beobachtetAm.lt." + new Date(prozessStartMs).toISOString() : "";
         assert.equal(url.searchParams.get("select"), "id,data");
         assert.equal(ersatz, "(data->>slot.lt." + body.data.slot
-          + ",and(data->>slot.eq." + body.data.slot + ",data->>entscheidung.eq.automatik-erledigt" + nachNeustart + ")"
+          + ",and(data->>slot.eq." + body.data.slot + ",data->>entscheidung.in.(" + ruhe.join(",") + ")" + nachNeustart + ")"
           + ",data->>beobachtetAm.eq." + body.data.beobachtetAm + ")");
         if (!istwert || istwert.data.beobachtetAm >= body.data.beobachtetAm) return [];
-        const gleicherSlot = istwert.data.slot === body.data.slot && istwert.data.entscheidung === "automatik-erledigt"
+        const gleicherSlot = istwert.data.slot === body.data.slot && ruhe.includes(istwert.data.entscheidung)
           && (!positiv || Date.parse(istwert.data.beobachtetAm) < prozessStartMs);
         if (istwert.data.slot >= body.data.slot && !gleicherSlot) return [];
         istwert = { ...istwert, data: body.data, updated_at: body.data.beobachtetAm };
@@ -168,7 +170,7 @@ async function main() {
     const kritisch = ["auftraege-terminal-offen", "warteschlange-kritisch"];
     const veraltet = ["auftraege-terminal-offen", "quellenlauf-veraltet", "warteschlange-kritisch"];
     const beobachte = async ({ zeit = datum("22:42:00"), release = commit, crawl = alt,
-      lese = request, pruefe = () => w.pruefe(env, true), konfig = env,
+      lese = request, pruefe = ({ now }) => { if (now) w.setze(now()); return w.pruefe(env, true); }, konfig = env,
       leseWorker = () => ({ version: 1, commit: release, instanz, gestartetMs: Date.parse(datum("20:55:00")),
         beobachtetMs: Date.parse(datum("22:40:00")) }) } = {}) => {
       w.setze(zeit);
@@ -205,6 +207,35 @@ async function main() {
       veraltet, "Ein erst nach dem Bedarfsentscheid fälliger Auftrag erhält die Warnung");
     w.offen = w.faellig = [];
     assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Neuer Slot ohne passenden Beleg");
+
+    // 01.01.2027, lokaler Wochenlauf: Tagsüber warten geplante Aufträge auf ihre Uhrzeit. Das ist Ruhe, kein Stillstand.
+    const erledigtBeleg = istwert, wartend = { id: "spaeter", job_type: "source_fetch", status: "wartend", attempts: 0, max_attempts: 3,
+      due_at: datum("23:30:00") };
+    istwert = undefined;
+    w.offen = [wartend];
+    w.setze(datum("22:30:06"));
+    const tickSignal = new AbortController();
+    await betreibe({ signal: tickSignal.signal, jetzt: w.now, pause: async () => tickSignal.abort(),
+      lauf: () => w.gate(() => assert.fail("Kein Abruf vor der geplanten Zeit"), null, true),
+      log: () => {}, retention: async () => assert.fail("Keine Retention"),
+      speichereQuellenstatus: args => leerlauf.schreibe({ ...args, env, request, instanz, prozessStartMs }) });
+    assert.equal(istwert.data.entscheidung, "automatik-wartet");
+    assert.deepEqual(await beobachte(), kritisch, "Geplante Ruhe bis zum nächsten Termin ist kein veralteter Quellenlauf");
+    // Gegenproben: Ein echter Stillstand meldet sich weiter.
+    assert.deepEqual(await beobachte({ leseWorker: () => null }), veraltet, "Der Worker läuft nicht mehr");
+    assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Der Worker hat den nächsten Termin ausgelassen");
+    assert.deepEqual(await beobachte({ crawl: { ...alt, status: "failed" } }), veraltet, "Der letzte Lauf ist gescheitert");
+    assert.deepEqual(await beobachte({ pruefe: async () => ({ erlaubt: false, grund: "automatik-startfehler" }) }), veraltet,
+      "Die Automatik hat nach einem Fehler angehalten");
+    w.offen = w.faellig = [{ ...wartend, due_at: datum("22:35:00") }];
+    assert.deepEqual(await beobachte(), kritisch, "Erst nach dem Slot fällig: Der nächste Slot um 22:45 holt den Auftrag");
+    assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Der nächste Slot hat ihn nicht geholt");
+    w.offen = w.faellig = [{ ...wartend, due_at: datum("22:30:00") }];
+    assert.deepEqual(await beobachte(), veraltet, "Ein beim Slot schon fälliger Auftrag bleibt liegen");
+    assert.deepEqual(await beobachte({ pruefe: async () => ({ erlaubt: false, grund: "automatik-wartet" }) }), veraltet,
+      "Ein erst nach dem Bedarfsentscheid fälliger Auftrag erhält die Warnung");
+    w.offen = w.faellig = [];
+    istwert = erledigtBeleg;
 
     const alterProzess = prozessStartMs;
     const neustart = Date.parse(datum("22:30:08"));
@@ -272,7 +303,7 @@ async function main() {
       if (url.pathname === "/rest/v1/helmut_jobs") {
         assert.equal(opts.method, "GET");
         assert.match(url.searchParams.get("or") || "", /status\.eq\.wartend/);
-        assert.ok(url.searchParams.get("or").includes("due_at.lte." + iso(w.now())));
+        assert.ok(url.searchParams.get("or").includes("due_at.lte." + istwert.data.beobachtetAm), "Maßgeblich ist der Zeitpunkt der Workerprüfung");
         return w.faellig;
       }
       assert.equal(url.pathname, "/rest/v1/helmut_store");

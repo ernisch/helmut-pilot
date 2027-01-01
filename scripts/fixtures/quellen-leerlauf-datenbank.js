@@ -27,6 +27,7 @@ const sha = "a".repeat(40);
 const instanz = "1".repeat(12);
 const env = { HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_CRAWL_EXECUTOR: "hetzner",
   HELMUT_COMMIT_SHA: sha, HELMUT_SUPABASE_STORE_ID: store, HELMUT_QUELLEN_ARBEITSFENSTER: "on" };
+const wartet = { uebersprungen: true, verarbeitet: false, grund: "automatik-wartet" };
 const erledigt = { uebersprungen: true, verarbeitet: false, grund: "automatik-erledigt" };
 const iso = ms => new Date(ms).toISOString();
 
@@ -170,11 +171,11 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
 
   // Zwei konkurrierende PATCHes: Eine ältere Startzeit darf den jüngeren Slot
   // auch bei vertauschter HTTP-Reihenfolge nicht überschreiben.
-  assert.deepEqual(await Promise.all([write(beobachtet), write(start + 1)]), [true, true]);
+  assert.deepEqual(await Promise.all([write(beobachtet, wartet), write(start + 1)]), [true, true]);
   assert.equal(anfragen.splice(0).filter(methode => methode === "POST").length, 1);
   const aktuell = await row();
   assert.equal(aktuell.data.beobachtetAm, iso(beobachtet));
-  assert.equal(aktuell.data.entscheidung, "automatik-erledigt");
+  assert.equal(aktuell.data.entscheidung, "automatik-wartet", "Geplante Ruhe ist ein eigener positiver Beleg");
   assert.ok(Date.parse(aktuell.updated_at) > Date.parse(erster.updated_at));
 
   console.log("Quellen-Leerlaufstatus Phase: Watch-Entscheid und Queue");

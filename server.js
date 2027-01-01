@@ -5446,6 +5446,10 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
         ? { ...frischeKontext.lauf, status: briefingLauf.STATUS_INCOMPLETE } : frischeKontext.lauf,
       datenstandIso: frischeKontext.datenstand,
       quellen: frischeKontext.lauf ? frischeKontext.lauf.quellen : null,
+      // Ein ruhiger Tag ist kein alter Datenstand. Es zählt nur das quittierte, vollständige Paket von heute ohne offene Quelle.
+      quellenBestaetigt: briefing.paketStatus?.vollstaendig === true && briefing.paketStatus.quittungGebunden === true
+        && briefing.paketStatus.tag === frischeKontext.berlinTag
+        && require("./lib/helmut/morgen-abdeckung").vollversorgungBestaetigt(state?.versorgung),
       // Weitere Prioritäten liegen getrennt vom Hauptvorgang. Beide gehören
       // zur sichtbaren Meldungsmenge; sonst wird eine Einzelmeldung zur Ruhe.
       items: state?.emptyState?.kind === "information"

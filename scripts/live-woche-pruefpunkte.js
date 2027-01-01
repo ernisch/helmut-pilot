@@ -283,7 +283,9 @@ const BEFUNDE = [
   }],
   ["Befund: Erledigter Quellenausfall bleibt als Störung stehen", b => {
     const spaeter = W.tage.slice(W.tage.indexOf(S.ausfall.tag) + 1), noch = spaeter.filter(tag => b.tage[tag].abgleich.fehler.some(f => f.weg === AUSFALLWEG));
-    if (!noch.length && spaeter.every(tag => !meldungen(b, tag, "auftraege-terminal-offen").length)) return "behoben";
+    // Am Folgetag ist der Ausfall bis zum erneuten Abruf echt offen. Danach darf ihn keine Prüfung mehr melden.
+    const zuletzt = meldungen(b, spaeter[0], "auftraege-terminal-offen").at(-1), geholt = Math.min(...b.tage[spaeter[0]].abrufauftraege.filter(j => j.quelle === S.ausfall.id).map(j => Date.parse(j.fertig)));
+    if (!noch.length && !(Date.parse(zuletzt) > geholt) && spaeter.slice(1).every(tag => !meldungen(b, tag, "auftraege-terminal-offen").length)) return "behoben";
     assert.deepEqual(noch, spaeter, "Die alte Störung verschwindet nur an einzelnen Tagen");
     return `offen: HTTP ${S.ausfall.status} vom ${S.ausfall.tag} steht noch am ${DI}`;
   }],
@@ -293,7 +295,9 @@ const BEFUNDE = [
     return `offen: ${ohneLage(b, LAGE.tag)[0]} hat am ${LAGE.tag} keinen Lagetext`;
   }],
   ["Befund: Geplante Ruhe gilt als veralteter Quellenlauf", b => {
-    const tage = W.tage.filter(tag => meldungen(b, tag, "quellenlauf-veraltet").length);
+    // Am Ausfalltag hält die Automatik nach dem Fehler wirklich an. Dort muss die Meldung kommen.
+    assert(meldungen(b, S.ausfall.tag, "quellenlauf-veraltet").length, "Der echte Stillstand am Ausfalltag fehlt");
+    const tage = W.tage.filter(tag => tag !== S.ausfall.tag && meldungen(b, tag, "quellenlauf-veraltet").length);
     if (!tage.length) return "behoben";
     assert(b.ruhe["automatik-wartet"] > 0, "Die Meldung hat eine andere Ursache als wartende Tagesaufträge");
     return `offen: an ${tage.length} von ${W.tage.length} Tagen`;
