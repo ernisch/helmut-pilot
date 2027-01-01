@@ -9,7 +9,7 @@ const TEXTRESTE = [
   [/[:;]\s*(?:[IVX]{1,4}|\d{1,2}|\p{L})[.)]?$/u, "endet an einer Gliederungsnummer"],
   [/\bB\s?u\s?n\s?d\s?e\s?s\s?(?:r\s?a\s?t|t\s?a\s?g)(?<!Bundesrat|Bundestag)\b/u, "zerrissenes Wort"],
   [/\p{L}{2,}- \p{Ll}{3,}(?<!- (?:und|oder|bzw|sowie|bis|als|wie|noch|statt|beziehungsweise))\b/u, "PDF-Trennstrich"],
-  [/Drucksache \d+\/\d+ \d{2}\.\d{2}\.\d{2}\b/u, "Dokumentkopf"]
+  [/Drucksache \d+\/\d+ (?:\d{2}\.\d{2}\.\d{2}\b|\d{2}\. ?Wahlperiode)/u, "Dokumentkopf"]
 ];
 const norm = text => String(text || "").toLocaleLowerCase("de").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 

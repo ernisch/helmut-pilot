@@ -40,7 +40,11 @@ const frage3 = stand => bewerte({ stand, profil: {}, tag: "2027-01-12" })[3];
 test("Eine Drucksache zeigt Sätze aus ihrem Text statt der Beschlussformel", () => {
   const b = S.original([antrag], ko("a"), now);
   assert.equal(b.text, "Im Antrag heißt es: In den Beispielheimen fehlen nach Angaben der Träger 300 Fachkräfte. "
-    + "Viele Häuser schließen deshalb Versorgungsangebote am Wochenende.");
+    + "Erste Forderung an die Bundesregierung: ein Programm für die Ausbildung in Beispielheimen vorzulegen.");
+  const ohneForderung = { ...antrag, summary: antrag.summary.replace(/ II\. Der Bundestag fordert.*$/u, "") };
+  assert.match(S.original([ohneForderung], ko("a"), now).text, /300 Fachkräfte\. Viele Häuser schließen deshalb Versorgungsangebote am Wochenende\.$/);
+  const ohneFelder = { ...antrag, dip_quellfelder: undefined, summary: antrag.summary.replace("wolle beschließen: I. ", "") };
+  assert.equal(textrest(S.original([ohneFelder], ko("a"), now).text), null, "ohne bekannten Aufbau kein Dokumentkopf");
   assert.equal(b.verfahrenshinweis, "Antrag");
   assert.deepEqual(frage3(ausgabe([{ ko: ko("a"), docs: [antrag], score: 50 }])), []);
 });
