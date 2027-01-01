@@ -175,6 +175,14 @@ async function raeumeAuf(log) {
     } catch (error) {
       log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-ohne-textrecht-nicht-bestaetigt", fehlerklasse: error?.name || "unbekannt" }));
     }
+    // Eingangsfehler schließen, deren Fassung das Archiv nachweislich trägt. Alle anderen bleiben offen und alarmieren.
+    try {
+      const eingang = await require("./lib/helmut/artikel-warteschlange").schliesseBelegteEingangsfehler();
+      if (eingang.belegt || eingang.konflikte)
+        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-eingangsfehler-belegt", ...eingang }));
+    } catch (error) {
+      log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-eingangsfehler-nicht-pruefbar", fehlerklasse: error?.name || "unbekannt" }));
+    }
     // Rechte- und Textlücken aus dem aktiven Bestand lösen, bevor die
     // bestehende Relevanz- und Kapazitätsgrenze greift.
     try {
