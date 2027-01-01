@@ -16,6 +16,9 @@ const frei = "https://irights.info/artikel/beispiel";
     A.equal(L.urteil({ url: frei }), "freigegeben");
     A.equal(L.urteil({ url: null, canonical_url: null }), "ohneAdresse", "ohne Beleg wird nichts geleert");
     A.equal(L.urteil({ url: null, canonical_url: null, originalUrl: gesperrt }), "leeren");
+    for (const url of ["https://medien.example/a", "https://example/b"]) A.equal(L.urteil({ url }), "freigegeben", "eigene Beispielmeldung " + url);
+    for (const url of ["https://medien.example.de/a", "https://www.spd.de/?q=medien.example/", "https://spd.de/medien.example", "https://x.example@spd.de/a"])
+      A.equal(L.urteil({ url }), "leeren", url);
     // Was die Anzeige mit seinem Text zeigt, wird nie geleert.
     for (const q of v1Sources) for (const url of [q.url, q.rssUrl].filter(Boolean))
       if (beitragsrecht({ url, source_id: q.id }) === "frei") A.notEqual(L.urteil({ url, source_id: q.id }), "leeren", q.id);
