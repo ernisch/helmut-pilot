@@ -720,6 +720,27 @@ async function main(){
       A.deepEqual(radar.currentRadarState.anzeige.environment.committees.map(item => item.sourceUrl),
         [spaeter.url, bestaetigt.sourceUrl]);
     });
+    // Production 01.01.2027: Tagesordnung vom 16.12., Sitzung am 12.01. Die Karte fiel nach sieben Tagen weg, der Radar war leer.
+    await test("Eine geplante Sitzung bleibt bis zu ihrem Beginn im Radar, auch wenn die Tagesordnung Wochen alt ist", async () => {
+      const M = require("../lib/helmut/radar-veroeffentlichungen");
+      const inhalt = text.replace("11. November", "2. Dezember").split("\nVoten angefordert")[0];
+      const dokument = E.tagesordnung(q, { url: pd().url, listedDay: "2026-11-06", listedMeeting: "59", revision: 0, visibility: "oeffentlich" },
+        Buffer.from(inhalt), [inhalt]);
+      const karten = async (jetzt, mandat) => {
+        const zeit = new Date(jetzt);
+        stored = [row(E.baueStand(q, [dokument], zeit.toISOString(), "a".repeat(64)))];
+        const kontext = await T.leseKontext(mandat, { ...deps(), now: () => +zeit });
+        const radar = M.ergaenze({ currentRadarState: { status: "stale", lastUpdated: null }, lageBriefing: { parlamentsKontext: kontext } },
+          [], zeit, mandat).currentRadarState;
+        return radar.anzeige?.environment.committees || [];
+      };
+      const fremd = { ...profile, id: "mandat-fremd", committees: ["Gesundheit"], deputyCommittees: [] };
+      const [karte, ...weitere] = await karten("2026-11-28T08:00:00Z", profile);
+      A.equal(karte?.sourceUrl, dokument.url); A.equal(weitere.length, 0);
+      A.match(karte.evidence, /02\.12\.26, 10:30 Uhr als geplanten Sitzungsbeginn/);
+      A.deepEqual(await karten("2026-11-28T08:00:00Z", fremd), []);
+      A.deepEqual(await karten("2026-12-02T12:00:00Z", profile), []);
+    });
     await test("Falscher Namespace, geaenderter Hash, Zukunft und Zeitkonflikt werden unbekannt",async()=>{
       for(const change of [r=>r.id="fremd",r=>r.data.documents[0].meetings[0].day="2026-11-12",r=>{
         const s=E.baueStand(q,[pd()],"2026-11-18T12:00:00.000Z","a".repeat(64));Object.assign(r,row(s));}]){
