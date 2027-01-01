@@ -31,6 +31,7 @@ on:
         default: zwei-tage
         options:
           - zwei-tage
+          - live-plan
           - sauberer-morgen
           - wiederanlauf
 
@@ -198,7 +199,12 @@ jobs:
               test ! -w /var/run/docker.sock
               echo "Isolation bestätigt: nur Loopback, keine externe Route, kein Dockerzugriff"
               node scripts/lokal.js scripts/artikel-warteschlange-datenbank-test.js
-              exec node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js "$1" "$2" "$3"
+              node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js "$1" "$2" "$3"
+              # Zum Pflichtlauf gehört auch der heutige Abrufplan mit unveränderter Rechteliste.
+              if [[ "$3" = pilot-paketerholung ]]; then
+                HELMUT_QUELLEN_PRUEFBERICHT="$HELMUT_QUELLEN_PRUEFBERICHT-live-plan" \
+                  node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js produktionsnah ohne live-plan
+              fi
             ' offline "$PRUEFQUELLE" "$PRUEFMANDAT" "$PRUEFVARIANTE"
       - name: Abschlussbeleg für die verpflichtende Datenbankprobe prüfen
         id: pflichtbericht
@@ -208,20 +214,27 @@ jobs:
           node -e '
             const a = require("node:assert/strict");
             const f = require("node:fs");
-            const r = JSON.parse(f.readFileSync(process.argv[1], "utf8"));
-            a.equal(r.commit, process.env.HELMUT_QUELLEN_PRUEFKOPF);
-            a.equal(r.szenario, "pilot-paketerholung");
-            a.equal(r.lauf, process.env.GITHUB_RUN_ID);
-            a.equal(r.versuch, process.env.GITHUB_RUN_ATTEMPT);
-            a.equal(r.konfiguration.node, "v22.24.0");
-            a.equal(r.konfiguration.arbeitsbaumSauber, true);
-            a.equal(r.ergebnis, "bestanden");
-            a.ok(r.tage.length >= 2 && new Set(r.tage.map(t => t.tag)).size === r.tage.length);
-            a.ok(r.pruefungen.some(p => p.name === "Tagesabnahme abgeschlossen" && p.status === "geprueft"));
-            a.ok(r.pruefungen.every(p => p.status === "geprueft"));
+            const lies = (datei, szenario, abschluss) => {
+              const r = JSON.parse(f.readFileSync(datei, "utf8"));
+              a.equal(r.commit, process.env.HELMUT_QUELLEN_PRUEFKOPF);
+              a.equal(r.szenario, szenario);
+              a.equal(r.lauf, process.env.GITHUB_RUN_ID);
+              a.equal(r.versuch, process.env.GITHUB_RUN_ATTEMPT);
+              a.equal(r.konfiguration.node, "v22.24.0");
+              a.equal(r.konfiguration.arbeitsbaumSauber, true);
+              a.equal(r.ergebnis, "bestanden");
+              a.ok(r.tage.length >= 2 && new Set(r.tage.map(t => t.tag)).size === r.tage.length);
+              a.ok(r.pruefungen.some(p => p.name === abschluss && p.status === "geprueft"));
+              a.ok(r.pruefungen.every(p => p.status === "geprueft"));
+              return r;
+            };
+            const r = lies(process.argv[1], "pilot-paketerholung", "Tagesabnahme abgeschlossen");
+            const heute = lies(process.argv[2], "live-plan", "Morgenabnahme abgeschlossen");
+            for (const name of require("./scripts/live-plan-abnahme").NAMEN)
+              a.equal(heute.pruefungen.filter(p => p.name === name).length, 1, "Prüfpunkt fehlt: " + name);
             for (const { tag } of r.tage) for (const name of ["ueberwieseneVorlageInDerLage", "ueberweisungssatzInDerLage"])
               a.ok(r.pruefungen.some(p => p.name === tag + " " + name), "Prüfpunkt fehlt: " + tag + " " + name);
-          ' "$RUNNER_TEMP/quellenpruefstand/bericht.json"
+          ' "$RUNNER_TEMP/quellenpruefstand/bericht.json" "$RUNNER_TEMP/quellenpruefstand/bericht-live-plan.json"
           printf 'commit=%s\n' "$HELMUT_QUELLEN_PRUEFKOPF" >> "$GITHUB_OUTPUT"
       - name: Prüfbericht sichern
         if: ${{ always() && inputs.quelle == 'produktionsnah' }}
@@ -231,6 +244,8 @@ jobs:
           path: |
             ${{ runner.temp }}/quellenpruefstand/bericht.json
             ${{ runner.temp }}/quellenpruefstand/bericht.md
+            ${{ runner.temp }}/quellenpruefstand/bericht-live-plan.json
+            ${{ runner.temp }}/quellenpruefstand/bericht-live-plan.md
           if-no-files-found: error
           retention-days: 30
       - name: Ausführungsstatus dokumentieren
@@ -244,7 +259,7 @@ jobs:
           if [[ "$PRUEFQUELLE" = produktionsnah ]]; then
             printf '\n' >> "$GITHUB_STEP_SUMMARY"
             if [[ -f "$RUNNER_TEMP/quellenpruefstand/bericht.md" ]]; then
-              cat "$RUNNER_TEMP/quellenpruefstand/bericht.md" >> "$GITHUB_STEP_SUMMARY"
+              cat "$RUNNER_TEMP"/quellenpruefstand/bericht*.md >> "$GITHUB_STEP_SUMMARY"
             else
               echo 'Prüfbericht fehlt. Die Abnahme ist offen.' >> "$GITHUB_STEP_SUMMARY"
             fi

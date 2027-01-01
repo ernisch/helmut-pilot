@@ -29,6 +29,7 @@ const BERICHTE = path.join(w.BASIS, "berichte");
 const SPERRE = path.join(__dirname, "lokal-umgebung/netzsperre.sb");
 const VARIANTEN = Object.freeze({
   "zwei-tage": "Kapazitaetsprobe: zwei Arbeitstage, 754 Altauftraege, Poolengpass (laengster Lauf)",
+  "live-plan": "Der heutige Abrufplan aus Production: zwei Morgen, echte Rechteliste, echte Datenmigrationen",
   "sauberer-morgen": "Ein sauberer Morgen: Quellenfenster, PDF/DIP/ICS, Queue, Lage, Radar, Morgenbriefing",
   "pilot-morgen": "Regulärer Pilotmorgen mit allen amtlichen Pflichtwegen und simulierten Antworten",
   "pilot-betriebstag": "Betriebsnachlauf am 11.12. bis zum belegten Stichtag mit synthetischen Testdaten",
@@ -92,7 +93,8 @@ function pruefeDatenbank(port) {
 
 async function start() {
   const t = w.status();
-  if (!t.vollstaendig) throw new Error("Werkzeuge fehlen. Zuerst: node scripts/helmut-lokal.js werkzeuge");
+  if (!t.vollstaendig) throw new Error(Object.values(t.vorhanden).every(Boolean) ? t.hinweise[0]
+    : "Werkzeuge fehlen. Zuerst: node scripts/helmut-lokal.js werkzeuge");
   const z = zustand();
   if (z.laeuft) {
     if (psql(z.port, "show data_directory") !== PG_DIR) throw new Error("Lokale Datenbankbindung stimmt nicht");
@@ -103,8 +105,10 @@ async function start() {
   if (!fs.existsSync(path.join(PG_DIR, "PG_VERSION"))) {
     log("Initialisiere Datenbankcluster …");
     fs.writeFileSync(PG_PASS, randomBytes(32).toString("hex") + "\n", { mode: 0o600 });
-    execFileSync(w.pfade.initdb, ["-D", PG_DIR, "-U", "postgres", "-A", "scram-sha-256", "--pwfile=" + PG_PASS,
-      "-E", "UTF8", "--locale=C"], { env: pgEnv(), stdio: "ignore" });
+    const init = spawnSync(w.pfade.initdb, ["-D", PG_DIR, "-U", "postgres", "-A", "scram-sha-256", "--pwfile=" + PG_PASS,
+      "-E", "UTF8", "--locale=C"], { env: pgEnv(), encoding: "utf8" });
+    if (init.status !== 0) throw new Error("Datenbankcluster nicht angelegt: " + (init.stderr || init.error?.message || "").trim().slice(-600)
+      + (/shmget/.test(init.stderr) ? "\nmacOS vergibt keinen System-V-Speicher mehr. Beheben: node scripts/helmut-lokal.js werkzeuge" : ""));
   }
   schreibeUhr("2026-01-01 00:00:00");
   const port = await freierPort();
