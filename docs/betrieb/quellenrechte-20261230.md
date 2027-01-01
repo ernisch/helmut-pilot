@@ -47,7 +47,8 @@ Zentrale Entscheidung im Code: `lib/helmut/quellenrechte.js`. Abrufe und Weiterl
   wiederholbar und bricht ab, wenn unter derselben Kennung oder Domain schon etwas anderes steht. Der Rückweg löscht nur die eigenen
   Zeilen mit genau den eigenen Werten.
 - **Offen:** Zustimmung für Meldungen und Texte von bundestag.de; Bedingungen der offenen Daten des Landtags Brandenburg
-  (Seite am 30.12. nicht erreichbar); Rechtsprüfung zur Anzeige fremder Überschriften.
+  (Seite am 30.12. nicht erreichbar).
+- **Anzeige fremder Überschriften:** vom Betreiber am 01.01.2027 freigegeben. Gezeigt werden nur Überschrift, Medium, Datum und Link.
 
 ## Nachtrag 31.12.2026: freie Quellen, Originale gelesen am 31.12.2026
 
@@ -164,6 +165,9 @@ genutzten Seiten nicht. Das Programm ruft dort trotzdem nur eine Seite nach der 
   [Presseseite](https://www.statistik-berlin-brandenburg.de/presse/) und einzelne Pressemitteilungen. Berichte, Datenbanken und Downloads
   bleiben gesperrt. Ein Feed wurde nicht gefunden. Die Presseseite nennt Datum, Art und Überschrift der sechs neuesten Einträge;
   die Sitemap wurde nicht abgerufen.
+- **Artikelseiten nicht täglich neu laden (EU-Vertretung und Statistik, 01.01.2027):** Eine Meldung wird täglich gelesen, solange sie höchstens drei Tage alt ist,
+  und noch einmal am siebten Tag. Dazwischen und danach gilt der gespeicherte Auszug mit seiner geprüften Herkunft. Ändern sich Überschrift oder
+  Datum in der Liste, wird die Seite sofort neu geladen. Eine reine Textkorrektur nach dem siebten Tag fällt nicht mehr auf.
 - **Zuordnung der Statistik:** Der Weg hängt nur an `regional-berlin` und `regional-brandenburg`. Abgerufen wird er, wenn eines dieser Pakete
   aktiv ist und ein passendes Mandat besteht. Danach liegt die Meldung wie jede andere im gemeinsamen Bestand. Ein Mandat aus einem anderen
   Land kann sie über ein gemeinsames Fachthema sehen; diesen Teil der Auswahl ändert der Stand nicht.

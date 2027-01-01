@@ -59,7 +59,7 @@ async function test(name, f) { await f(); passed++; console.log("PASS " + name);
     A.equal(B.pruefeInhalt(ausgaben.briefing, ausgaben.lage).strukturellVollstaendig, false);
   });
   const context = vm.createContext({ URL, escapeHtml, briefing: null });
-  vm.runInContext([fn("renderProsaEinordnung"), fn("renderLageView"), fn("renderLageViewInhalt"),
+  vm.runInContext([fn("kiMerkmal"), fn("renderProsaEinordnung"), fn("renderLageView"), fn("renderLageViewInhalt"),
     fn("renderParlamentsKontext"), fn("renderParlamentsOriginale"), fn("renderHelmutView"),
     'function lageData() { return briefing.lageBriefing; }'].join("\n"), context);
   const html = {};
@@ -71,6 +71,7 @@ async function test(name, f) { await f(); passed++; console.log("PASS " + name);
     for (const h of Object.values(html)) {
       A(!h.includes("Ungepruefter Altalias"));
       A.equal(h.split('aria-label="KI Einordnung"').length - 1, 2);
+      A.equal(h.split('data-ki-erzeugt="true"').length - 1, 2, "nur die KI Einordnung traegt das Merkmal, nicht die Quellenangaben");
       A.equal(h.split("Zusätzlich geprüft, kann Fehler enthalten.").length - 1, 2);
       A(h.includes(F.faelle[0].tatsache)); A(h.includes("Quelle öffnen"));
     }
