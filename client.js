@@ -2888,8 +2888,6 @@ function admQuellenState() {
   if (sc.broken > 0) { actions.push({ tone: "bad", text: `${admNum(sc.broken)} Abrufwege defekt — reparieren oder ersetzen` }); raise("bad"); }
   if (sc.degraded > 0) { actions.push({ tone: "warn", text: `${admNum(sc.degraded)} Abrufwege beeinträchtigt` }); raise("warn"); }
   if (sc.needs_review > 0) { actions.push({ tone: "warn", text: `${admNum(sc.needs_review)} Abrufwege brauchen einen menschlichen Blick` }); raise("warn"); }
-  const g = src.googleNews;
-  if (g && admIsNum(g.anteilOkProzent) && g.anteilOkProzent > 50) { actions.push({ tone: "warn", text: `Google-News-Anteil ${g.anteilOkProzent} % — Klumpenrisiko` }); raise("warn"); }
   const wd = src.watchdog && src.watchdog.briefingWatchdog;
   if (wd && wd.verfuegbar && wd.aktiv === false) { actions.push({ tone: "warn", text: "Briefing-Wächter hat keinen aktiven Zeitplan" }); raise("warn"); }
   return {
@@ -2927,10 +2925,8 @@ function renderAdmQuellen() {
     admTile("Paketzuordnungen", admNum(z.paketPfade))
   ].join(""));
 
-  const g = src && src.googleNews;
   const fehlerquote = admIsNum(rep.failedSources) && admIsNum(rep.checkedSources) ? admPct(rep.failedSources, rep.checkedSources) : ADM_DASH;
   const riskTiles = admTiles([
-    admTile("Google-News-Anteil", g && admIsNum(g.anteilOkProzent) ? `${g.anteilOkProzent} %` : ADM_DASH, g ? `Aus ${admNum(g.laeufe)} Crawl-Läufen (erfolgreiche Abrufe)` : "Keine Provider-Daten in den letzten Läufen"),
     admTile("Dokumente (30 T)", admNum(crawl.recentRawItemCount), "Gesamtzufluss"),
     admTile("Fehlerquote letzter Lauf", fehlerquote, admIsNum(rep.failedSources) ? `${admNum(rep.failedSources)} von ${admNum(rep.checkedSources)} Quellen` : undefined),
     admTile("Letzter Shadow-Messlauf", src && src.letzterShadowLauf ? admDateTime(src.letzterShadowLauf.savedAt) : ADM_DASH, src && src.letzterShadowLauf && admIsNum(src.letzterShadowLauf.abdeckungDokumenteProzent) ? `Abdeckung ${src.letzterShadowLauf.abdeckungDokumenteProzent} %` : undefined)
@@ -3126,11 +3122,11 @@ function renderAdmQuellen() {
     ${stoerungCards}
     ${admCard("Abrufwege nach Status", "Konfigurierter Status aus den relationalen Quellen-Tabellen (retrieval_paths.status) — nicht das beobachtete Laufverhalten", statusTiles)}
     ${admCard("Quellen-Architektur", undefined, archTiles)}
-    ${admCard("Klumpenrisiko & Messläufe", "Google-News-Anteil aus crawlRuns.providerBreakdown", riskTiles)}
+    ${admCard("Zufluss & Messläufe", undefined, riskTiles)}
     ${admCard("Watchdog", "Externe Wächter (GitHub Actions) — Zustand aus den Workflow-Dateien gelesen", watchdogRows)}
     ${admCard("Problematische Abrufwege", "Defekte zuerst — mit konkreter Handlungsempfehlung",
       problemRows
-        ? `${admTableShell("qw-problems", ["Abrufweg", "Methode", "Status", "Fehlerserie", "Letzter Erfolg", "Letzter Fehler", "Empfehlung"], problemRows)}<p class="adm-note">Status stammt aus der <strong>Quellen-Architektur</strong> (retrieval_paths). Wege mit <strong>Fehlerserie 0 und ohne letzten Erfolg/Fehler</strong> sind so konfiguriert, nicht beobachtet ausgefallen — der aktive Crawl kann davon abweichen (siehe Fehlerquote in „Klumpenrisiko & Messläufe").</p>`
+        ? `${admTableShell("qw-problems", ["Abrufweg", "Methode", "Status", "Fehlerserie", "Letzter Erfolg", "Letzter Fehler", "Empfehlung"], problemRows)}<p class="adm-note">Status stammt aus der <strong>Quellen-Architektur</strong> (retrieval_paths). Wege mit <strong>Fehlerserie 0 und ohne letzten Erfolg/Fehler</strong> sind so konfiguriert, nicht beobachtet ausgefallen — der aktive Crawl kann davon abweichen (siehe Fehlerquote in „Zufluss & Messläufe").</p>`
         : admEmpty("Aktuell keine problematischen Abrufwege — alle Wege gesund oder archiviert."))}
     ${admCard("Quellendetail", "Herausgeber → Abrufwege", publisherRows || admEmpty("Keine Herausgeber hinterlegt."))}
     `}

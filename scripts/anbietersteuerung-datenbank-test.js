@@ -114,7 +114,13 @@ async function main() {
                   where table_name like 'helmut_anbieter%'
                     and column_name in ('payload','inhalt','text','prompt','url','mandat')`)) === 0);
 
+  // Das Minutenfenster folgt der Datenbankuhr. Springt die Minute mitten in einem Abschnitt um, ist die vierte Reservierung
+  // zu Recht erlaubt und der Test waere zufaellig rot (CI, 01.01.2027, 23:08:00 UTC). Kurz vor dem Wechsel wird gewartet.
+  const ruhigeMinute = () => psql(`select pg_sleep(case when s > 45 then 60.2 - s else 0 end)
+    from (select extract(second from clock_timestamp())::float8 as s) uhr`);
+
   abschnitt("3 · Minutengrenze");
+  ruhigeMinute();
   const res = (schluessel, minute = 0, tag = 0, menge = 1) =>
     psql(`select erlaubt, grund, frueheste_ms from public.helmut_anbieter_reserviere(
       '${schluessel}', ${menge}, ${minute}, ${tag})`).split("|");
@@ -130,6 +136,7 @@ async function main() {
                   where schluessel='t-minute' and fensterart='minute'`)) === 3);
 
   abschnitt("4 · Tagesgrenze");
+  ruhigeMinute();
   for (let i = 0; i < 2; i += 1) res("t-tag", 0, 2);
   const tagUeber = res("t-tag", 0, 2);
   check("4.1 Die dritte Reservierung wird abgelehnt", tagUeber[1] === "tagesgrenze", tagUeber.join("/"));
@@ -137,6 +144,7 @@ async function main() {
     Number(tagUeber[2]) > 60000 && Number(tagUeber[2]) <= 24 * 3600 * 1000, tagUeber[2]);
 
   abschnitt("5 · Beide Fenster gemeinsam: keine halben Buchungen");
+  ruhigeMinute();
   res("t-beide", 5, 1);                       // 1. Reservierung: beide Fenster auf 1
   const beide = res("t-beide", 5, 1);         // 2.: Tag ist voll -> Ablehnung
   check("5.1 Die Ablehnung nennt die Tagesgrenze", beide[1] === "tagesgrenze", beide.join("/"));
@@ -156,6 +164,7 @@ async function main() {
     [ersteBuchung, ablehnung, tagesverbrauch].join("/"));
 
   abschnitt("6 · ECHTE Nebenlaeufigkeit: 12 gleichzeitig, Grenze 5");
+  ruhigeMinute();
   const laeufe = await Promise.all(Array.from({ length: 12 }, () =>
     psqlAsync(`select erlaubt from public.helmut_anbieter_reserviere('t-parallel', 1, 5, 0)`)));
   const erlaubt = laeufe.filter((z) => /^t/.test(z.trim())).length;
