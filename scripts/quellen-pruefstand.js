@@ -14,11 +14,16 @@ const { Worker } = require("node:worker_threads");
 const schutz = require("./lokaler-netzschutz");
 // Der Prüfstand prüft Abruf, Warteschlange und Ausgabe mit erfundenen Antworten, nicht die Nutzungsrechte.
 // Vor dem ersten Katalogzugriff, sonst wären die gesperrten Wege schon pausiert.
-// Nur `live-plan` bildet den heutigen Abrufplan ab und lässt die Rechteliste unverändert aktiv.
-const livePlan = process.argv[2] === "live-plan" && require("./fixtures/live-plan");
+// Nur `live-plan` und `live-woche` bilden den heutigen Abrufplan ab und lassen die Rechteliste unverändert aktiv.
+const livePlan = ["live-plan", "live-woche"].includes(process.argv[2]) && require("./fixtures/" + process.argv[2]);
 if (!livePlan) require("./fixtures/quellenrechte-offen")({ simuliertesNetz: true });
 // GDELT behält geladene Dateien im Temp-Ordner. Ein eigener Ordner je Lauf verhindert, dass ein früherer Lauf antwortet.
-else process.env.TMPDIR = mkdtempSync(join(tmpdir(), "helmut-live-plan-"));
+const eigenesTemp = livePlan ? mkdtempSync(join(tmpdir(), `helmut-${process.argv[2]}-`)) : null;
+if (eigenesTemp) {
+  process.env.TMPDIR = eigenesTemp;
+  // Gelöscht wird nur der selbst angelegte Ordner, nie der Ordner, auf den TMPDIR gerade zeigt. Das gilt auch nach einem frühen Abbruch.
+  process.once("exit", () => rmSync(eigenesTemp, { recursive: true, force: true }));
+}
 const stoerungen = require("./lokal-umgebung/stoerungen");
 const { erstelleBericht, formatiereBericht, formatiereSiebentage } = require("./quellen-pruefstand-bericht");
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
@@ -809,7 +814,7 @@ async function main(schreibeZwischenstand) {
     assert.equal((await app.cron(ausgaben[0].path, false)).status, 403);
 
     if (livePlan) {
-      await require("./live-plan-abnahme")({ db, app, uhr, transport, quellenlauf, ausgaben, profil, note, pruefungen, schreibeZwischenstand,
+      await require(`./${process.argv[2]}-abnahme`)({ db, app, uhr, transport, quellenlauf, ausgaben, profil, note, pruefungen, schreibeZwischenstand,
         tage, workerTermine, tagesbeginn, tagesende, leseKundenausgabe, leseKundenstart, abnahmeAbgeschlossen });
       return;
     }
@@ -1380,7 +1385,6 @@ async function main(schreibeZwischenstand) {
     await db?.stoppe();
     if (produktpipeline) produktpipeline.arbeite = originalArbeite;
     uhr.stoppe();
-    if (livePlan) rmSync(process.env.TMPDIR, { recursive: true, force: true });
   }
 }
 
@@ -1427,7 +1431,7 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    livePlan ? "## HELMUT zwei Betriebstage mit dem heutigen Abrufplan"
+    livePlan ? `## HELMUT ${livePlan.TITEL}`
       : siebentage ? "## HELMUT lokaler Siebentagesnachweis" : paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
       : zweiMandateTeilmorgen ? "## HELMUT Zwei-Mandats-Morgennachweis mit Teilversorgung"
       : zweiMandate ? "## HELMUT Zwei-Mandats-Morgennachweis"

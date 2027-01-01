@@ -4,7 +4,7 @@ const { fork } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 const path = require("node:path");
 
-module.exports = async function probe({ root, uhr, storage }) {
+module.exports = async function probe({ root, uhr, storage, woche = false }) {
   const schutz = require(path.join(root, "scripts/lokaler-netzschutz"));
   const rest = process.env.SUPABASE_URL;
   assert.match(rest, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -17,11 +17,12 @@ module.exports = async function probe({ root, uhr, storage }) {
   env.HELMUT_SOURCE_MODE = "off";
   env.HELMUT_TEST_ROOT = root;
   let push = 0, pushKontrollen = 0;
+  const abrufe = [], modellarbeit = [], injiziert = [];
   const zeilen = async filter => storage.supabaseRequest("/rest/v1/helmut_jobs?" + new URLSearchParams({
     ...filter, select: "id,job_type,status,attempts,lease_owner,lease_expires_at,first_due_at,payload", limit: "20" }));
   const nachId = async id => { const r = await zeilen({ id: `eq.${id}` }); assert.equal(r.length, 1); return r[0]; };
   const start = (unterbrechen, erwartet) => new Promise((resolve, reject) => {
-    const config = Buffer.from(JSON.stringify({ rest, env: fixtureEnv, zeit: uhr.now(), unterbrechen })).toString("base64");
+    const config = Buffer.from(JSON.stringify({ rest, env: fixtureEnv, zeit: uhr.now(), unterbrechen, woche })).toString("base64");
     const child = fork(path.join(root, "worker.js"), [], { cwd: root, env: { ...env, HELMUT_TEST_WORKER_CONFIG: config },
       execArgv: ["--import", pathToFileURL(path.join(root, "scripts/lokal-umgebung/worker-prozess-fixture.mjs")).href],
       stdio: ["ignore", "pipe", "pipe", "ipc"] });
@@ -36,6 +37,7 @@ module.exports = async function probe({ root, uhr, storage }) {
     });
     child.stderr.on("data", chunk => { ausgabe += chunk; });
     child.on("message", msg => {
+      abrufe.push(...(msg.abrufe || [])); modellarbeit.push(...(msg.modellarbeit || [])); injiziert.push(...(msg.injiziert || []));
       if (msg.art === "fake-push") { if (msg.kontrolle) pushKontrollen++; else push++; }
       if (msg.art === "fixture-ende") ende = msg;
       if (msg.art === "worker-wartet") { wartet = true; stop(); }
@@ -91,5 +93,5 @@ module.exports = async function probe({ root, uhr, storage }) {
     { id: claim.id, tenantId: null, firstDueAt: claim.first_due_at, payload: claim.payload }));
   assert.equal(push, 0, "Fake-Push darf nicht aufgerufen werden");
   assert.equal(pushKontrollen, 3, "Fake-Push-Zähler in jedem Worker positiv prüfen");
-  return { id: claim.id, versuche: danach.attempts, push };
+  return { id: claim.id, versuche: danach.attempts, push, abrufe, modellarbeit, injiziert };
 };

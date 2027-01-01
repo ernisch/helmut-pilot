@@ -204,6 +204,9 @@ jobs:
               if [[ "$3" = pilot-paketerholung ]]; then
                 HELMUT_QUELLEN_PRUEFBERICHT="$HELMUT_QUELLEN_PRUEFBERICHT-live-plan" \
                   node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js produktionsnah ohne live-plan
+                # Sieben Betriebstage mit Störungen, im selben Bestand und mit dem Node des Servers.
+                HELMUT_QUELLEN_PRUEFBERICHT="$HELMUT_QUELLEN_PRUEFBERICHT-live-woche" \
+                  node scripts/lokal.js -- node scripts/quellen-entwicklungspruefung.js produktionsnah ohne live-woche
               fi
             ' offline "$PRUEFQUELLE" "$PRUEFMANDAT" "$PRUEFVARIANTE"
       - name: Abschlussbeleg für die verpflichtende Datenbankprobe prüfen
@@ -232,9 +235,13 @@ jobs:
             const heute = lies(process.argv[2], "live-plan", "Morgenabnahme abgeschlossen");
             for (const name of require("./scripts/live-plan-abnahme").NAMEN)
               a.equal(heute.pruefungen.filter(p => p.name === name).length, 1, "Prüfpunkt fehlt: " + name);
+            const woche = lies(process.argv[3], "live-woche", "Morgenabnahme abgeschlossen");
+            a.equal(woche.tage.length, 7);
+            for (const name of require("./scripts/live-woche-pruefpunkte").NAMEN)
+              a.equal(woche.pruefungen.filter(p => p.name === name).length, 1, "Prüfpunkt fehlt: " + name);
             for (const { tag } of r.tage) for (const name of ["ueberwieseneVorlageInDerLage", "ueberweisungssatzInDerLage"])
               a.ok(r.pruefungen.some(p => p.name === tag + " " + name), "Prüfpunkt fehlt: " + tag + " " + name);
-          ' "$RUNNER_TEMP/quellenpruefstand/bericht.json" "$RUNNER_TEMP/quellenpruefstand/bericht-live-plan.json"
+          ' "$RUNNER_TEMP/quellenpruefstand/bericht.json" "$RUNNER_TEMP/quellenpruefstand/bericht-live-plan.json" "$RUNNER_TEMP/quellenpruefstand/bericht-live-woche.json"
           printf 'commit=%s\n' "$HELMUT_QUELLEN_PRUEFKOPF" >> "$GITHUB_OUTPUT"
       - name: Prüfbericht sichern
         if: ${{ always() && inputs.quelle == 'produktionsnah' }}
@@ -246,6 +253,8 @@ jobs:
             ${{ runner.temp }}/quellenpruefstand/bericht.md
             ${{ runner.temp }}/quellenpruefstand/bericht-live-plan.json
             ${{ runner.temp }}/quellenpruefstand/bericht-live-plan.md
+            ${{ runner.temp }}/quellenpruefstand/bericht-live-woche.json
+            ${{ runner.temp }}/quellenpruefstand/bericht-live-woche.md
           if-no-files-found: error
           retention-days: 30
       - name: Ausführungsstatus dokumentieren

@@ -24,7 +24,7 @@ node scripts/lokal.js -- node scripts/helmut-lokal-test.js  # Offline-Vertragste
 - Bei `werkzeuge.vollstaendig: false` zeigt `werkzeuge.vorhanden`, welche Werkzeuge fehlen. Den oben dokumentierten `werkzeuge`-Schritt am dafür freigegebenen isolierten Mac-Prüfplatz nutzen.
 - Bei `netzsperre.ok: false` die Vollprüfung in diesem Prüfkontext anhalten. `netzsperre.grund` kann etwa `sandbox-exec: sandbox_apply: Operation not permitted` melden. Erst am vorgesehenen Mac-Prüfplatz mit `netzsperre.ok: true` fortfahren. Ein erfolgreicher lokaler HTTP-Start ersetzt diesen Nachweis nicht.
 
-Läufe: `lauf [live-plan|sauberer-morgen|pilot-morgen|pilot-dreitage|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
+Läufe: `lauf [live-plan|live-woche|sauberer-morgen|pilot-morgen|pilot-dreitage|pilottag|wiederanlauf|zwei-tage] [--ref origin/main | --nur-commit] [--ki …] [--ki-fehler …]
 [--ki-tageslimit USD] [--stoerung …] [--speicher MB]`. Standard ist **HEAD plus lokale Änderungen an Git-bekannten Dateien (einschließlich neuer, bereits gestagter Dateien)** (Kreislauf „Fehler beheben, neu prüfen“). `--ref origin/main` prüft den exakten GitHub-Stand.
 Berichte: `.helmut-lokal/berichte/<zeit>-<variante>/` (`ergebnis.md` verständlicher Befund, `bericht.json/md`
 Prüfstandbericht, `konsole.log`, `diagnose.json`, `stand.json` mit Commit und überlagerten Dateien).
@@ -44,6 +44,7 @@ Diese Variante ist dem Betrieb am nächsten. Sie läuft auch in der Pflicht-CI (
   des Mandats. Es gibt keine zweite Quellenliste. Nicht angewendete Migrationen stehen in `NICHT_ANGEWENDET`
   (`scripts/fixtures/live-plan.js`). **Nach jeder Freigabe dort streichen und `WEGE_IN_PRODUCTION` anpassen.** Eine neue
   Datenmigration ab der Sperre, die einen Weg ändert, macht den Lauf rot, bis das entschieden ist.
+  **Jede neue Datenmigration ab der Sperre verlangt deshalb im selben PR die Pflege von `scripts/fixtures/live-plan.js`.**
 - **Rechteliste:** unverändert aktiv. Die älteren Varianten öffnen gesperrte Anbieter künstlich, diese nicht.
 - **Umgebung:** Der Inhaltsweg steht wie auf dem Quellenworker (`HELMUT_ARTIKELKONTEXT=on`, 18 Hosts).
 - **Ablauf:** 12. und 13.01.2027 ganz, gelesen jeweils um 07:30 Uhr Berliner Zeit. Am zweiten Tag antwortet Destatis mit 503.
@@ -52,6 +53,49 @@ Diese Variante ist dem Betrieb am nächsten. Sie läuft auch in der Pflicht-CI (
 - **Grenzen:** Mandat, Meldungen und Modellantworten sind erfunden. Der Lauf belegt nicht, dass ein Anbieter heute antwortet
   oder sein Format behält, und nicht die Sprachqualität des echten Modells. `HELMUT_ARTIKELKONTEXT` und die Zahl der Hosts
   sind in Production gelesen, die Hostnamen stammen aus der Freigabe vom 09.11.2026.
+
+### Sieben Betriebstage (`live-woche`, 01.01.2027)
+
+```bash
+node scripts/helmut-lokal.js lauf live-woche                    # rund anderthalb Minuten, auch in der Pflicht-CI
+node scripts/helmut-lokal.js lauf live-woche --neue-quellen     # mit den vorbereiteten, noch nicht angewendeten Quellenmigrationen
+node scripts/helmut-lokal.js lauf live-woche --menge            # vorher 50.000 erfundene Dokumente, 14.000 Vorgänge, 48.000 Aufträge
+node scripts/helmut-lokal.js lauf live-woche --schalter <Ordner>  # Schalterwerte vom Server statt der eingetragenen
+node scripts/helmut-lokal.js lauf live-woche --echt             # aufgezeichnete echte Antworten
+node scripts/helmut-lokal.js schalter worker <Datei>            # Schalter des Servers mit dem lokalen Lauf vergleichen
+```
+
+- **Woche:** Mittwoch, 27.01., bis Dienstag, 02.02.2027, im selben Bestand, mit zwei erfundenen Mandaten. Die Uhrzeiten
+  liest der Lauf aus den Timern in `infra/hetzner`. Plan und Rechteliste kommen aus `live-plan`.
+- **Störungen:** Donnerstag fällt Destatis aus (503), und der Worker wird mitten im DIP-Abruf beendet. Freitag antworten
+  zwei Quellen einmal mit 429 und 500, und eine Modellantwort ist unlesbar. Montag wird jeder Lauf doppelt zugestellt.
+  Dienstag ist eine Lageantwort leer. Die Mitteilung vom Montag erscheint kurz nach Mitternacht am Monatswechsel.
+- **Prüfpunkte:** feste Liste in `scripts/live-woche-pruefpunkte.js`. Die erwarteten Lücken kommen aus dem Code. Eine neue
+  Lücke, ein fehlender Prüfpunkt oder eine unerklärte Meldung der Health Watch macht den Lauf rot. Punkte mit „Befund:“
+  halten bekannte Produktfehler fest und melden „offen“ oder „behoben“.
+- **Schalterlisten** liegen nur unter `.helmut-lokal/` und werden nie eingecheckt. Ein Name, der nach einem Zugang klingt,
+  bricht den Abgleich ab.
+
+**Echte Antworten aufzeichnen.** Der Lauf selbst hat kein Netz. Fehlt ihm eine Adresse, steht sie in `bericht.fehlend.json`,
+und der Lauf ist rot. Dieser Befehl holt sie dann einmal, mit der Kennung von Helmut, nach robots.txt und mit Abstand:
+
+```bash
+node scripts/helmut-lokal.js aufzeichnen    # Adressen, die dem letzten Lauf mit --echt fehlten
+```
+
+Beides im Wechsel wiederholen, bis nichts mehr fehlt (am 01.01. sechs Runden, 116 Adressen einschließlich robots.txt). Die Antworten liegen nur unter
+`.helmut-lokal/aufzeichnung/` neben dem Hauptrepo und gehören nie ins Repo. Für GDELT steht eine aufgezeichnete Stunde für
+alle Stunden. DIP braucht einen Schlüssel und bleibt simuliert.
+
+**Was gleich ist wie in Production und was nicht:**
+
+| Gleich | Nachgebildet | Lokal nicht prüfbar |
+| --- | --- | --- |
+| Code, Migrationen, Rechteliste, Abrufplan | Kalender, Mandate, Meldungen (außer mit `--echt`) | Supabase-Plattform: Netzlaufzeit, Auth-Dienst, Verbindungspool |
+| PostgreSQL 17.6 und PostgREST | Modellantworten und DIP, immer | Sprachqualität und Ausfälle des echten Modells |
+| Uhrzeiten der Timer, Worker- und Ausgabelauf | Altbestand in ähnlicher Zahl, kleiner in MB | Ob ein Anbieter morgen antwortet oder sein Format behält |
+| Schalter laut Abgleich, mit `--schalter` auch offene Werte | systemd, Container und Systemdatei des Workers | Zustellung von Mail und Push |
+| Node des Servers nur in der CI, der Mac hat eine neuere Fassung | | |
 
 ### Dreitagesabnahme
 
