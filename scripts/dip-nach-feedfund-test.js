@@ -238,12 +238,32 @@ test("Der nachgelieferte DIP-Text steht in der Dokumentzeile und belegt Erwähnu
     { mentions: [{ id: "m", vorgangId: "vg-probe" }] }, { "vg-probe": [zeile] }, new Date(), [], { ...profil, name: fullName, fullName }).mentions.map(m => m.documentId);
   A.deepEqual(ueberDich(vorher, "Mara Beispiel"), []);
   A.deepEqual(ueberDich(nachher, "Mara Beispiel"), [id]); A.deepEqual(ueberDich(nachher, "Jon Muster"), []);
-  // Nur Text und Abrufzeit ändern sich. Kein zweites Dokument, beide Fassungen im Archiv.
-  const rest = ({ summary, retrieved_at, ...z }) => z;
-  A.deepEqual(rest(nachher), rest(vorher)); A.ok(Date.parse(nachher.retrieved_at) > Date.parse(vorher.retrieved_at));
+  // Nur der Text ändert sich. Kein zweites Dokument, beide Fassungen im Archiv.
+  const rest = ({ summary, ...z }) => z;
+  A.deepEqual(rest(nachher), rest(vorher));
   A.equal(db.roh.size, 1); A.equal(archivVon(id).length, 2); A.equal(db.patches, 1);
   A.deepEqual(fehlerJobs(), []); A.equal(lauf.abrufErgebnis.analyse.length, 1);
   A.equal(lauf.abrufErgebnis.analyse[0].stand, R.standHash(nachher), "der Auftrag liest die angezeigte Fassung");
+});
+
+test("Nachgelieferter Text macht ein Dokument nicht ein zweites Mal neu, eine neue Ausschussüberweisung schon", async () => {
+  const DIP = require("../lib/helmut/dip-quellfelder"), id = idVon(9896), neu = von => DIP.neuErfasst(db.roh.get(id), von, Date.now(), profil);
+  const UEBERWEISUNG = `Ausschussüberweisung laut DIP am ${tag(1)}: Ausschuss für Tourismus (federführend).`;
+  // Die Überschrift kam vor zwei Tagen an und stand im Briefing von gestern als neu. Heute folgt der Text.
+  const ueberschriftVorZweiTagen = async () => {
+    leere(); await dipLauf([ohneText(9896, 4)]);
+    db.roh.set(id, alsZeile({ ...db.roh.get(id), retrieved_at: iso(JETZT - 2 * TAG) }));
+    A.ok(neu(JETZT - 3 * TAG), "Gegenprobe: im ersten Briefing neu"); A.equal(neu(JETZT - TAG), null);
+  };
+  await ueberschriftVorZweiTagen();
+  const lauf = await dipLauf([mitText(9896, PERSON_TEXT, 4)]), zeile = db.roh.get(id);
+  A.ok(zeile.summary.includes(PERSON_TEXT)); A.equal(neu(JETZT - TAG), null, "nicht noch einmal neu");
+  A.equal(Date.parse(zeile.retrieved_at), JETZT - 2 * TAG); A.equal(lauf.abrufErgebnis.analyse[0].stand, R.standHash(zeile)); A.deepEqual(fehlerJobs(), []);
+  await dipLauf([mitText(9896, PERSON_TEXT, 4)]); A.deepEqual(db.roh.get(id), zeile, "auch spätere Läufe ändern die Abrufzeit nicht");
+  // Kommt mit dem Text eine bisher unbekannte Überweisung an, ist das eine echte Neuigkeit.
+  await ueberschriftVorZweiTagen();
+  await dipLauf([{ ...mitText(9896, PERSON_TEXT, 4), ueberweisung: UEBERWEISUNG }]);
+  A.ok(db.roh.get(id).summary.includes(PERSON_TEXT)); A.equal(neu(JETZT - TAG)?.ueberwiesen?.datum, tag(1));
 });
 
 test("Der Nachtrag löst genau den einen Auftrag zur Textfassung aus, danach keinen weiteren", async () => {

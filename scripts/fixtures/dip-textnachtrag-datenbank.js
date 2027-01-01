@@ -25,8 +25,8 @@ async function pruefe({ psql, base }) {
     const erste = await speichere(item(9896)), [id] = erste.neuIds, vorher = zeile(id);
     assert.equal(vorher.summary, "Fraktion Beispiel");
     const zweite = await speichere(item(9896, TEXT)), nachher = zeile(id);
-    assert.ok(nachher.summary.includes(TEXT)); assert.ok(Date.parse(nachher.retrieved_at) > Date.parse(vorher.retrieved_at));
-    assert.deepEqual({ ...nachher, summary: 0, retrieved_at: 0 }, { ...vorher, summary: 0, retrieved_at: 0 });
+    assert.ok(nachher.summary.includes(TEXT));
+    assert.deepEqual({ ...nachher, summary: 0 }, { ...vorher, summary: 0 });
     assert.equal(zweite.artikelFehler.length, 0); assert.equal(zweite.quellenstaende[id], R.standHash(nachher));
     assert.equal(psql(`select count(*) from public.raw_documents where url='${vorher.url}'`), "1"); assert.equal(archiv(id), 2);
     assert.ok((await S.ladeRohdokumentStaende([id], zweite.quellenstaende))[0].summary.includes(TEXT));
