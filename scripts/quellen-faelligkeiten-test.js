@@ -383,7 +383,10 @@ async function main() {
     const alt = require("./fixtures/altes-personenarchiv")(eigen.id, eigen.fullName);
     for (const [art, weg] of [["person-aktuell", alt.rssUrls[0]], ["person-archiv", alt.rssUrls[1]]]) {
       const altauftrag = { ...job, payload: { art, quelle: { ...alt, rssUrl: weg, rssUrls: [weg] } } };
-      A.equal((await P.fuehreAuftragAus({ auftrag: altauftrag, deps })).grund, "personensuche-nicht-mehr-bestaetigt");
+      const r = await P.fuehreAuftragAus({ auftrag: altauftrag, deps: { ...deps,
+        leseQuellenprofil: async () => A.fail("Profil gelesen"), persistRohdokumente: async () => A.fail("Dokument gespeichert") } });
+      // Er endet, statt täglich neu zu warten: Seine Adresse ist gesperrt, kein Profilstand kann ihn wieder öffnen.
+      A.equal(r.ausgang, "erledigt"); A.equal(r.bilanz.zurueckgestellt, 0);
     }
     A.equal(bestandGelesen, 1);
     A.deepEqual(abrufe, [], "kein Netzabruf, weder Google noch Artikelseite");
