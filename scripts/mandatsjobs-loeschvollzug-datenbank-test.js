@@ -55,7 +55,7 @@ function rpc(name, args) {
   const response = sql("select to_jsonb(public." + name + "(" + serialized + "))");
   return [JSON.parse(response)];
 }
-function barrier() {
+function barrier(halten = "select pg_advisory_xact_lock(hashtextextended(" + quote(testMandat) + ",16351212));") {
   const child = spawn(binary("psql"), psqlArgs, { cwd: repo, env, stdio: ["pipe", "pipe", "pipe"] });
   const result = new Promise((resolve, reject) => {
     child.once("error", reject);
@@ -70,7 +70,7 @@ function barrier() {
       if (String(data).includes("LOCK_READY")) { clearTimeout(timer); resolve(); }
     });
   });
-  child.stdin.write("begin; select pg_advisory_xact_lock(hashtextextended(" + quote(testMandat) + ",16351212));\n\\echo LOCK_READY\n");
+  child.stdin.write("begin; " + halten + "\n\\echo LOCK_READY\n");
   return { bereit, result, schliessen: () => child.stdin.end("commit;\n") };
 }
 
@@ -164,6 +164,22 @@ async function main() {
       assert.equal(sql("select uebernommen from public.helmut_claim_tagesauftrag(" + quote(nachbarJob) + ",'fremd',300000)"), "t");
     });
   } finally { zweite.schliessen(); await zweite.result; }
+
+  // Auch zwei gewöhnliche Schreibvorgänge ohne jede Löschung schließen sich je Mandat aus. Genau diese Kennung wiederholt
+  // `storage-transport.js`; ändert sich hier Code oder Text, greift die Wiederholung nicht mehr.
+  const konflikt = "synthetisch-konflikt";
+  sql("insert into public.profiles(id,name) values (" + quote(konflikt) + ",'Synthetische Person')");
+  const offen = barrier("insert into public.briefings(id,user_id,slot,generated_at,payload) values ('bf-konflikt-a'," + quote(konflikt) + ",'lage',now(),'{}');");
+  const schreibe = () => native("psql", [...psqlArgs, "-v", "VERBOSITY=verbose", "-c", "insert into public.briefings(id,user_id,slot,generated_at,payload) values ('bf-konflikt-b'," + quote(konflikt) + ",'lage',now(),'{}')"]);
+  try {
+    await offen.bereit;
+    pruefe("Gewöhnlicher paralleler Schreibvorgang desselben Mandats erhält 55P03 und speichert nichts", () => {
+      assert.throws(() => schreibe(), /55P03: mandatsloeschung-sperrkonflikt/);
+      assert.equal(sql("select count(*) from public.briefings where id='bf-konflikt-b'"), "0");
+    });
+  } finally { offen.schliessen(); await offen.result; }
+  pruefe("Nach dem Ende des ersten gelingt derselbe Schreibvorgang", schreibe);
+  sql("delete from public.briefings where user_id=" + quote(konflikt) + "; delete from public.profiles where id=" + quote(konflikt));
 
   const arbeitZeitgrenze = Promise.race([arbeit, Promise.resolve("Zeitgrenze")]);
   assert.equal(await arbeitZeitgrenze, "Zeitgrenze");

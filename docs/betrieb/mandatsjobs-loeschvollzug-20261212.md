@@ -91,6 +91,10 @@ Reihenfolge beim Freischalten, jeder Schritt mit eigener Freigabe:
 4. Erst danach den Schalter für App und alle Worker setzen und beide starten. Nie vor der Migration.
 5. Mit einem erfundenen Mandat löschen, `vollzogen` und leere Gegenlesung prüfen, dann den nächsten Morgen lesen.
 
+Nach der Migration lässt die Datenbank je Mandat nur einen Schreibvorgang gleichzeitig zu und weist jeden weiteren sofort
+mit `55P03` (`mandatsloeschung-sperrkonflikt`) ab, auch ohne laufende Löschung. `storage-transport.js` wiederholt genau
+diese Abweisung kurz. Ohne diese Fassung kann ein Morgenpaket daran scheitern, deshalb muss sie vor Schritt 3 laufen.
+
 Wurde ein Mandat vorher auf dem alten Weg gelöscht, entfernt dieselbe Löschung durch die Verwaltung danach auch die Reste.
 
 ## Lokale Abnahme
