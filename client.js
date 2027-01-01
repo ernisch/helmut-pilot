@@ -6265,7 +6265,7 @@ function renderBriefingHerkunft(state) {
   const quelle = hstandText(item.zeitLabel) || hstandWhen(item.meldungAt);
   const erstellt = hstandWhen(state.frischeVertrag?.lauf?.erzeugtAm);
   const zeilen = [
-    [quelle ? `Quellenstand: ${quelle}` : "", erstellt ? `Briefing erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
+    [quelle ? (quelle.startsWith("Überwiesen: ") ? quelle : `Quellenstand: ${quelle}`) : "", erstellt ? `Briefing erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
     orientierung ? "" : `${hstandText(state.recommendation) ? "KI-Empfehlung und Begründung" : "KI-Einordnung"}: Originalauszüge zu einzelnen Aussagen werden hier nicht mitgeliefert.`
   ].filter(Boolean).map(t => `<p class="ui-briefing-herkunft">${escapeHtml(t)}</p>`);
   const ohneEntwurf = hstandText(state.recommendation) && !orientierung && !briefingOfficeAvailable();

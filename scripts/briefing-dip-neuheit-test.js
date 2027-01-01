@@ -11,20 +11,20 @@ const profil = { id: "mandat-synthetisch", parliamentType: "Bundestag", committe
 const TEXT = "Der Bundestag soll die Tarifbindung stärken. Die Bundesregierung wird aufgefordert, öffentliche Aufträge an Tariftreue zu knüpfen.";
 
 // Zeile wie nach DIP-Abruf und Rohablage. `datum` = Dokumentdatum, `erfasst` = Abrufzeit.
-function dokument({ nummer = "21/7601", datum = "2026-09-10", erfasst = "2026-09-11T00:00:20+00:00", ueberwiesen = null, ausschuss = AUS } = {}) {
+function dokument({ nummer = "21/7601", datum = "2026-09-10", erfasst = "2026-09-11T00:00:20+00:00", ueberwiesen = null, ausschuss = AUS, ziele = null, text = TEXT } = {}) {
   const url = `https://dserver.bundestag.de/btd/21/0${nummer.slice(3, 5)}/210${nummer.slice(3)}.pdf`;
   const doc = { ...DIP.normalizeDrucksache({ id: "70" + nummer.slice(3), typ: "Dokument", titel: "Tarifbindung stärken und Tariftreue sichern", datum,
     drucksachetyp: "Antrag", dokumentart: "Drucksache", dokumentnummer: nummer, herausgeber: "BT", wahlperiode: 21, urheber: [{ titel: "Fraktion Beispiel", bezeichnung: "BSP" }],
     vorgangsbezug: [], vorgangsbezug_anzahl: 0, fundstelle: { id: "1", dokumentart: "Drucksache", herausgeber: "BT", datum, dokumentnummer: nummer, pdf_url: url } }),
-    volltext: { auszug: TEXT, zeichen: TEXT.length, hash: "abcdabcdabcdabcd" },
-    ...(ueberwiesen ? { ueberweisung: B.ueberweisungstext([{ ausschuss, federfuehrung: true, datum: ueberwiesen }]) } : {}) };
+    ...(text ? { volltext: { auszug: text, zeichen: text.length, hash: "abcdabcdabcdabcd" } } : {}),
+    ...(ueberwiesen || ziele ? { ueberweisung: B.ueberweisungstext(ziele || [{ ausschuss, federfuehrung: true, datum: ueberwiesen }]) } : {}) };
   const row = D.toRawDocumentRow(S.dipDocToRawItem(doc));
   return { ...row, source_id: "dip", published_at: datum + "T00:00:00+00:00", retrieved_at: erfasst, dip_quellfelder: row.raw.helmutDipQuellfelder };
 }
 const morgen = tag => new Date(tag + "T06:10:00Z");
 const fenster = tag => F.frischeFenster({ jetzt: morgen(tag), letzterErfolgAt: F.berlinTagVerschieben(tag, -1) + "T05:45:00Z" });
-const neu = (doc, tag) => {
-  const a = V.tagesAnlass([doc], morgen(tag), fenster(tag));
+const neu = (doc, tag, profile = profil) => {
+  const a = V.tagesAnlass([doc], morgen(tag), fenster(tag), {}, profile);
   return a?.art === "neue-quelle" ? [/Quellenstand: (\d{4}-\d{2}-\d{2})/.exec(a.text)[1]] : [];
 };
 
@@ -60,9 +60,9 @@ test("Sommer- und Winterzeit verschieben keinen Tag", () => {
 const ko = { id: "ko-vg-1", vorgang_id: "vg-1", ko_version: 1, status: "neu", understanding_status: "complete", source_document_count: 1, confidence_score: 90,
   headline: "Tarifbindung stärken", display_title: "Tarifbindung stärken", display_summary: TEXT, was_ist_passiert: TEXT, warum_wichtig: "", recommendation: "",
   created_at: "2026-09-11T02:00:00Z", updated_at: "2026-09-11T02:00:00Z" };
-const briefing = (doc, tag) => C.toBriefingContractV3({ profile: profil, now: morgen(tag), frischeFenster: fenster(tag), originalbelege: true,
-  decisions: [{ knowledge_object_id: ko.id, vorgang_id: ko.vorgang_id, score: 70, decision: "Beobachten", matched_features: [{ type: "ausschuss", value: AUS }] }],
-  kosById: { [ko.id]: ko }, knowledgeObjects: [ko], sourcesByVorgang: { "vg-1": [doc] } });
+const briefing = (doc, tag, { profile = profil, decision = "Beobachten", versorgung, vorgang = {} } = {}) => C.toBriefingContractV3({ profile, versorgung, now: morgen(tag), frischeFenster: fenster(tag), originalbelege: true,
+  decisions: [{ knowledge_object_id: ko.id, vorgang_id: ko.vorgang_id, score: 70, decision, matched_features: decision === "Ignorieren" ? [] : [{ type: "ausschuss", value: AUS }] }],
+  kosById: { [ko.id]: { ...ko, ...vorgang } }, knowledgeObjects: [{ ...ko, ...vorgang }], sourcesByVorgang: { "vg-1": [doc] } });
 
 test("Das Briefing zeigt die überwiesene ältere Vorlage als neue Information, mit ihrem echten Datum", () => {
   const doc = dokument({ datum: "2026-07-01", ueberwiesen: "2026-09-10" }), b = briefing(doc, "2026-09-11"), karte = b.items[0];
@@ -90,12 +90,65 @@ test("Meldungsklasse folgt Erfassung oder Überweisung, die Zeitangabe nennt den
   A.equal(ueberwiesen.frischeKlasse, F.KLASSE_WEITERHIN); A.equal(ueberwiesen.zeitLabel, "Überwiesen: 10.09.2026"); A.equal(ueberwiesen.meldungAt, "2026-07-01");
   A.equal(ordne({ ...alt, ueberwiesenAm: "2026-08-01" }).frischeKlasse, F.KLASSE_HINTERGRUND, "Auch eine Überweisung veraltet");
   A.equal(ordne({ meldungAt: "2026-09-18", ueberwiesenAm: "2026-09-10" }).zeitLabel, F.berlinZeitLabel("2026-09-18", morgen("2026-09-20")));
+  A.equal(ordne({ ...alt, ueberwiesenAm: "2026-09-25" }).frischeKlasse, F.KLASSE_HINTERGRUND, "Ein künftiger Tag macht nichts neu");
   A.equal(ordne({ ...alt, informationsErfasstAm: "2026-09-20T00:00:20Z" }).frischeKlasse, F.KLASSE_NEU);
 });
 test("Eine frisch überwiesene Vorlage kommt auch mit altem Vorgang in die Auswahl", () => {
   const d = { knowledge_object_id: ko.id, vorgang_id: "vg-1" }, alt = { ...ko, created_at: "2026-07-02T00:00:00Z" };
-  const waehle = doc => K.begrenzeErgaenzungen({ vorher: [], vorlaeufig: [d], kosById: { [ko.id]: alt }, sourcesByVorgang: { "vg-1": [doc] }, now: morgen("2026-09-11") });
+  const waehle = doc => K.begrenzeErgaenzungen({ vorher: [], vorlaeufig: [d], kosById: { [ko.id]: alt }, sourcesByVorgang: { "vg-1": [doc] }, now: morgen("2026-09-11"), fenster: fenster("2026-09-11"), profile: profil });
   A.equal(waehle(dokument({ datum: "2026-07-01", ueberwiesen: "2026-09-10" })).length, 1);
   A.equal(waehle(dokument({ datum: "2026-07-01" })).length, 0);
+  A.equal(waehle(dokument({ datum: "2026-07-01", ueberwiesen: "2026-09-09", erfasst: "2026-09-10T09:00:00+00:00" })).length, 1, "Das echte Fenster seit dem letzten Briefing zählt, nicht der Vorabend");
+});
+
+const GES = "Ausschuss für Gesundheit";
+test("Jeder Ausschuss behält seinen eigenen Überweisungstag", () => {
+  const ziele = [{ ausschuss: AUS, federfuehrung: true, datum: "2026-09-03" }, { ausschuss: GES, federfuehrung: false, datum: "2026-09-10" }];
+  A.equal(B.ueberweisungstext(ziele), `Ausschussüberweisung laut DIP am 2026-09-10: ${AUS} (federführend) am 2026-09-03; ${GES}.`);
+  const doc = dokument({ datum: "2026-07-01", ziele, erfasst: "2026-09-11T00:00:20+00:00" });
+  A.deepEqual(neu(doc, "2026-09-11"), [], "Ein später hinzugekommener Ausschuss macht die eigene Überweisung nicht neu");
+  A(!briefing(doc, "2026-09-11").items.some(i => i.aktuellerInformationsbeleg || /10\.09\.2026 an den Ausschuss für Arbeit/.test(i.whyItMatters || "")));
+  const gesundheit = { ...profil, committee: GES, committees: [GES] };
+  A.deepEqual(neu(doc, "2026-09-11", gesundheit), ["2026-09-10"]);
+  A.equal(Q.eigeneUeberweisung(doc, gesundheit).satz, "Laut Bundestag wurde die Vorlage am 10.09.2026 an den Ausschuss für Gesundheit überwiesen.");
+  A.equal(Q.eigeneUeberweisung(doc, profil).datum, "2026-09-03");
+  const ohneTag = B.ueberweisungstext([{ ausschuss: AUS, federfuehrung: true, datum: "" }, ziele[1]]);
+  A(ohneTag.includes(AUS + " (federführend) ohne Tagesangabe; ")); A.equal(B.eigeneUeberweisung(ohneTag, profil), null, "Kein fremder Tag für eine undatierte Überweisung");
+  A.equal(B.ueberweisungstext([ziele[0], { ...ziele[0], datum: "2026-09-08" }]), `Ausschussüberweisung laut DIP am 2026-09-08: ${AUS} (federführend).`);
+});
+test("Nur Ausschüsse eines Bundestagsmandats zählen, Stellvertretung ist kein ordentlicher Sitz", () => {
+  const text = B.ueberweisungstext([{ ausschuss: AUS, federfuehrung: true, datum: "2026-09-10" }]);
+  A.equal(B.eigeneUeberweisung(text, { ...profil, parliamentType: "Landtag", state: "Brandenburg" }), null, "Gleichnamiger Landtagsausschuss");
+  A.equal(B.eigeneUeberweisung(text, profil).ordentlich, true);
+  A.equal(B.eigeneUeberweisung(text, { parliamentType: "Bundestag", deputyCommittees: [AUS] }).ordentlich, false);
+});
+
+const geprueft = { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] };
+const FREMD = "Der Bundestag berät die Änderung des Gesetzes über die Statistik der Binnenfischerei. Die Erhebung soll künftig alle fünf Jahre erfolgen.";
+const fremd = { headline: "Statistik der Binnenfischerei", display_title: "Statistik der Binnenfischerei", display_summary: FREMD, was_ist_passiert: FREMD };
+test("Ein neues Dokument ohne Bezug zum Mandat lässt die Ruhelage stehen", () => {
+  const stand = (doc, opts) => briefing(doc, "2026-09-11", { versorgung: geprueft, vorgang: fremd, ...opts }).currentHelmutState.emptyState;
+  for (const decision of ["Ignorieren", "Beobachten"]) {
+    A.equal(stand(dokument({ text: FREMD }), { decision }).kind, "quiet", decision);
+    A.equal(stand(dokument({ text: FREMD, ueberwiesen: "2026-09-10", ausschuss: GES }), { decision }).kind, "quiet", decision + ", fremder Ausschuss");
+  }
+  const andereQuelle = { ...dokument({ text: FREMD }), source_id: "andere", dip_quellfelder: null, raw: null, published_at: "2026-09-10T18:00:00+00:00" };
+  A.equal(stand(andereQuelle, { decision: "Ignorieren" }).headline, "Fachliche Einordnung noch offen", "Für andere Quellen bleibt die Regel gleich");
+});
+test("Die Überweisung an den eigenen Ausschuss ist auch ohne Themenwort eine Information", () => {
+  for (const decision of ["Beobachten", "Ignorieren"]) {
+    const b = briefing(dokument({ text: FREMD, datum: "2026-07-01", ueberwiesen: "2026-09-10" }), "2026-09-11", { versorgung: geprueft, vorgang: fremd, decision });
+    A.equal(b.currentHelmutState.emptyState.kind, "information", decision);
+    A.equal(b.items[0].aktuellerInformationsbeleg, true, decision);
+    A(b.items[0].whyItMatters.endsWith("am 10.09.2026 an den Ausschuss für Arbeit und Soziales überwiesen."), b.items[0].whyItMatters);
+    A.equal(b.items[0].recommendedAction, ""); A.equal(P.istInformationsbriefing(b), true);
+  }
+});
+test("Ohne lesbaren Text bleibt neue Ausschussarbeit offen statt still zu verschwinden", () => {
+  const ohneText = { display_summary: "", was_ist_passiert: "" };
+  for (const decision of ["Beobachten", "Ignorieren"]) {
+    const b = briefing(dokument({ text: null, datum: "2026-07-01", ueberwiesen: "2026-09-10" }), "2026-09-11", { versorgung: geprueft, vorgang: ohneText, decision });
+    A.notEqual(b.currentHelmutState.emptyState?.kind, "quiet", decision);
+  }
 });
 console.log(`${anzahl}/${anzahl} Gruppen bestanden; kein Abruf, kein Modell.`);
