@@ -14,7 +14,7 @@ function altquelle(id) {
   const w = altwege.find((x) => x.id === id);
   if (!w) throw new Error("Kein Google-Altweg: " + id);
   return { id: w.id, name: w.name, type: w.type, url: w.url, rssUrl: w.url, rssUrls: [w.url],
-    crawlMethod: "rss", priority: w.priority, active: false, maxItems: 16, lastCrawledAt: null };
+    crawlMethod: "rss", priority: w.priority, active: false, maxItems: w.max || 16, lastCrawledAt: null };
 }
 
 // Dieselben Wege als Datenbankzeilen. Vorgabe: ausgeschaltet wie in der Datenbank.
@@ -24,8 +24,8 @@ function altzeilen({ status = "paused", activation_mode = "manual" } = {}) {
     retrievalPaths: altwege.map((w) => ({
       id: "rp-" + w.id, legacy_source_id: w.id, publisher_id: w.herausgeber, name: w.name,
       method: "googlenews_search", url: w.url, query: null, parser: "googlenews-batchexecute",
-      priority: w.priority, status, activation_mode, is_critical: w.critical === true, max_items: 16,
-      represents_type: null, expected_frequency: null
+      priority: w.priority, status, activation_mode, is_critical: w.critical === true, max_items: w.max || 16,
+      represents_type: w.vertritt || null, expected_frequency: null
     })),
     packagePaths: altwege.flatMap((w) => w.pakete.map((key) => ({ package_id: "pkg-" + key, retrieval_path_id: "rp-" + w.id })))
   };
