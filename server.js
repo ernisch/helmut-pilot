@@ -4399,7 +4399,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   const candidateDecisions = require("./lib/helmut/briefing-kandidatenzeit").begrenzeErgaenzungen({
     vorher: [...decisions, ...provisionalCandidateDecisions.filter(d => orientierungsIds.has(d.knowledge_object_id)
       && !decisions.some(b => b.knowledge_object_id === d.knowledge_object_id))], vorlaeufig: provisionalCandidateDecisions,
-    kosById, sourcesByVorgang, now
+    kosById, sourcesByVorgang, now, fenster: frischeFenster, profile
   });
   // Source Safety Guard (regelbasiert, 0 KI): kritische, unbestaetigte Claims aus
   // unbekannten/schwachen Quellen NICHT ins Helmut-Briefing. Quarantaene wird verworfen.

@@ -6265,7 +6265,7 @@ function renderBriefingHerkunft(state) {
   const quelle = hstandText(item.zeitLabel) || hstandWhen(item.meldungAt);
   const erstellt = hstandWhen(state.frischeVertrag?.lauf?.erzeugtAm);
   const zeilen = [
-    [quelle ? `Quellenstand: ${quelle}` : "", erstellt ? `Briefing erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
+    [quelle ? (quelle.startsWith("Überwiesen: ") ? quelle : `Quellenstand: ${quelle}`) : "", erstellt ? `Briefing erstellt: ${erstellt}` : ""].filter(Boolean).join(" · "),
     orientierung ? "" : `${hstandText(state.recommendation) ? "KI-Empfehlung und Begründung" : "KI-Einordnung"}: Originalauszüge zu einzelnen Aussagen werden hier nicht mitgeliefert.`
   ].filter(Boolean).map(t => `<p class="ui-briefing-herkunft">${escapeHtml(t)}</p>`);
   const ohneEntwurf = hstandText(state.recommendation) && !orientierung && !briefingOfficeAvailable();
@@ -6374,6 +6374,7 @@ function renderHstandPrimary(state) {
   const chips = hstandContextChips(p.contextChips, 3);
   const count = Number(p.sourceCount);
   const when = hstandText(p.zeitLabel) || hstandWhen(p.meldungAt);
+  const ueberwiesen = when.startsWith("Überwiesen: ");
   const quelle = hstandQuelleHref(p);
   return `
     <section class="hstand-card hstand-primary" aria-label="Aktueller Vorgang">
@@ -6383,7 +6384,7 @@ function renderHstandPrimary(state) {
       ${(urgency || chips) ? `<div class="hstand-chiprow">${urgency}${chips}</div>` : ""}
       <dl class="hstand-metrics">
         <div class="hstand-metric"><dt>Quellen</dt><dd>${Number.isFinite(count) && count > 0 ? count : "—"}</dd></div>
-        ${when ? `<div class="hstand-metric"><dt><span class="hstand-mk-full">Quellenstand</span><span class="hstand-mk-short">Quelle</span></dt><dd>${escapeHtml(when)}</dd></div>` : ""}
+        ${when ? `<div class="hstand-metric"><dt>${ueberwiesen ? "Überwiesen" : `<span class="hstand-mk-full">Quellenstand</span><span class="hstand-mk-short">Quelle</span>`}</dt><dd>${escapeHtml(ueberwiesen ? when.slice("Überwiesen: ".length) : when)}</dd></div>` : ""}
       </dl>
       ${quelle ? `<a class="hstand-quelle-link" href="${escapeAttribute(quelle)}" target="_blank" rel="noopener noreferrer">Quelle öffnen${p.sourceName ? ` · ${escapeHtml(p.sourceName)}` : ""}</a>` : ""}
       ${quelle ? renderSourceNotice(p, quelle) : ""}
