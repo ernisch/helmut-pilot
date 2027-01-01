@@ -395,7 +395,12 @@ async function main() {
       await new Promise(resolve => { chrome.once("exit", resolve); chrome.kill("SIGTERM"); });
     }
     await new Promise(resolve => server.close(resolve));
-    fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 3 });
+    // Kindprozesse von Chromium schreiben nach dessen Ende noch kurz ins Profil. Node 22 liest
+    // den Ordner bei maxRetries nicht neu ein, deshalb wird der ganze Vorgang wiederholt.
+    for (let versuch = 1; ; versuch++) {
+      try { fs.rmSync(profileDir, { recursive: true, force: true }); break; }
+      catch (error) { if (versuch >= 40) throw error; await new Promise(resolve => setTimeout(resolve, 250)); }
+    }
     fixture.dispose();
   }
   console.log(`\n${checks}/${checks} gezielte Verwaltungspruefungen bestanden.`);
