@@ -18,12 +18,15 @@ function check(name, cond, detail = "") {
 // Bewusste Ausnahmen: Textstelle der Ausgabe und Begruendung. Jede muss noch vorkommen.
 const AUSNAHMEN = [
   ["server.js", '"[blocker2-nurlese]"', "fehlerDiagnose baut feste Felder ohne Text"],
+  ["server.js", 'console[ladeStoerung ? "error" : "warn"]', "waehlt nur error oder warn, Grund ist einer der festen aus tenant-context"],
   ["server.js", "[debug/system-errors]", "Anzahl je fester Bereichskennung"],
   ["worker.js", 'ereignis: "nicht-bereit"', "Gruende gegen feste Zeichenform geprueft"],
   ["worker.js", 'ereignis: "start-fehler"', "Grund gegen feste Zeichenform geprueft"],
   ["worker.js", '"eingeschraenkt" : "bereit"', "feste Kennung der Startpruefung"],
   ["scripts/hetzner-app-direkt.js", "JSON.stringify(result)", "ausgabeAntwort liefert nur Status und Ja/Nein"],
   ["scripts/hetzner-app-direkt.js", "console.error(error.message)", "Startpruefung vor jeder Kundenanfrage, eigene feste Texte"],
+  ["scripts/health-watch-check.js", "const { warn, error } = console", "merkt sich die Ausgaben, um sie danach wiederherzustellen"],
+  ["scripts/health-watch-check.js", "Object.assign(console, { warn, error })", "stellt die gemerkten Ausgaben wieder her"],
   ["scripts/health-watch-check.js", "console.warn", "schaltet Rohausgaben der Datenbankleser ab"],
   ["scripts/health-watch-check.js", "befunde.join", "feste Befundcodes"],
   ["scripts/health-watch-check.js", "zustellung.neu.join", "feste Befundcodes"],
@@ -103,33 +106,42 @@ const VERBOTEN = [
   [/(?<!\w)(?:tenantId|politicianId|userId|user_id|mandatId|mandat|mandatsId|naechstesMandat|storeKey|jobName|vorgangId|vorgang_id)\b(?!:|\.length)/, "Kennung ohne protokollKennung"],
   [/\.(?:id|url|href|title|titel|summary|email|text|name|content|vollname)\b(?<!error\??\.name)/, "Kennung, Adresse oder Inhalt"],
   [/(?<![\w.])(?:url|title|titel|email|name|text)\b(?!:)/, "Adresse, Name oder Inhalt"],
+  [/(?<!\w)(?:String|inspect|format)\(/, "Umwandlung eines beliebigen Werts in Text"],
   [/\.join\(/, "Aufzaehlung statt Anzahl oder protokollKennungen"],
   [/JSON\.stringify\((?!\{|0\))/, "ganzes Objekt"],
   [/\.\.\.(?!0)/, "ausgebreitetes Objekt"]
 ];
 
+// Jede Nennung von console und process.stdout/stderr. Ein Aufruf wird geprueft, alles andere
+// (Alias, Auswahl ueber [...], weitergereichte Funktion) ist ein Befund.
+const AUSGABE = String.raw`console(?!\w)(?:\s*(?:\?\.|\.)\s*(?:log|warn|error|info|debug|trace|dir|table)(?!\w))?`
+  + String.raw`|process\s*(?:\?\.|\.)\s*std(?:out|err)(?!\w)(?:\s*(?:\?\.|\.)\s*write(?!\w))?|process\s*(?:\?\.)?\[`;
+
 function pruefe(datei, text) {
   const befunde = [];
   const eigenerLog = /\blog = (?:deps\.log \|\| )?console\.\w+/.test(text) || datei.endsWith("ko-enrichment.js");
-  const muster = new RegExp(`(?<![\\w.])(?:console\\.(?:log|warn|error|info|debug|trace|dir|table)|process\\.std(?:out|err)\\.write${eigenerLog ? "|log" : ""})(?![\\w.])`, "g");
+  const muster = new RegExp(`(?<![\\w.$"'\`-])(?:${AUSGABE}${eigenerLog ? "|log(?![\\w.])" : ""})`, "g");
   let anzahl = 0;
   for (let m; (m = muster.exec(text));) {
     const zeilenstart = text.lastIndexOf("\n", m.index) + 1;
     const davor = text.slice(zeilenstart, m.index);
     if (/^\s*\/\/|^\s*\*/.test(davor) || /\/\/[^"'`]*$/.test(davor)) continue;
-    if (text[m.index + m[0].length] !== "(") {
+    const zeile = text.slice(0, m.index).split("\n").length;
+    const nach = m.index + m[0].length;
+    const aufruf = /^\s*(?:\?\.\s*)?\(/.exec(text.slice(nach, nach + 20));
+    if (!aufruf || !/(?:log|warn|error|info|debug|trace|dir|table|write)$/.test(m[0])) {
       // Weitergereichte Ausgabe: erlaubt ist nur der Standardwert `log = console.log`.
-      if (m[0] !== "log" && !/log = (?:deps\.log \|\| )?$/.test(davor)) {
-        befunde.push({ datei, zeile: text.slice(0, m.index).split("\n").length, art: "Ausgabe als Funktion weitergereicht", roh: text.slice(zeilenstart, m.index + 60) });
+      if (m[0] !== "log" && !(/^console\.\w+$/.test(m[0]) && /log = (?:deps\.log \|\| )?$/.test(davor))) {
+        befunde.push({ datei, zeile, art: "Ausgabe nicht direkt aufgerufen", roh: text.slice(zeilenstart, m.index + 60) });
       }
       continue;
     }
     anzahl += 1;
-    const { code, ende } = leseAufruf(text, m.index + m[0].length);
+    const { code, ende } = leseAufruf(text, nach + aufruf[0].length - 1);
     // Was nur eine Bedingung ist (`x ? …`, `x === …`), wird nicht ausgegeben.
     const rest = ohneSichereAufrufe(code).replace(/(?<![\w.])[\w.]+(?= (?:\? |[!=]==))/g, "0");
     const treffer = VERBOTEN.filter(([regel]) => regel.test(rest)).map(([, art]) => art);
-    if (treffer.length) befunde.push({ datei, zeile: text.slice(0, m.index).split("\n").length, art: treffer.join(" + "), roh: text.slice(m.index, ende) });
+    if (treffer.length) befunde.push({ datei, zeile, art: treffer.join(" + "), roh: text.slice(m.index, ende) });
   }
   return { befunde, anzahl };
 }
@@ -161,7 +173,19 @@ for (const [name, zeile] of [
   ["Grund aus Variable", "console.error(`x grund=${grund}`)"],
   ["ganzes Ergebnis", "console.log(`x ${JSON.stringify({ processed, ...result })}`)"],
   ["Titel", 'console.warn("x", dokument.title)'],
-  ["Fehlerrueckruf", "lauf().catch(console.error)"]
+  ["Fehlerrueckruf", "lauf().catch(console.error)"],
+  ["Alias", "const c = console; c.log(tenantId)"],
+  ["zerlegter Alias", "const { log } = console; log(tenantId)"],
+  ["Auswahl ueber Klammer", 'console[art]("x", tenantId)'],
+  ["fester Name in Klammer", 'console["error"]("x", tenantId)'],
+  ["optionaler Zugriff", 'console?.error("x", tenantId)'],
+  ["optionaler Aufruf", 'console.error?.("x", tenantId)'],
+  ["String(x)", 'console.log("x", String(wert))'],
+  ["util.inspect", 'console.log("x", util.inspect(wert))'],
+  ["process.stdout.write", "process.stdout.write(`mandat=${tenantId}`)"],
+  ["process.stderr.write", "process.stderr.write(String(wert))"],
+  ["Alias auf stdout", "const aus = process.stdout; aus.write(tenantId)"],
+  ["stdout ueber Klammer", 'process["stdout"].write(tenantId)']
 ]) check(`Gegenprobe erkannt: ${name}`, pruefe("probe.js", zeile).befunde.length === 1);
 check("Gegenprobe erlaubt: verdichtete Ausgabe", pruefe("probe.js",
   "console.error(`x mandat=${protokollKennung(tenantId)} grund=${protokollGrund(error && error.message, tenantId)} n=${liste.length}`, protokollFehler(error))").befunde.length === 0);
@@ -175,8 +199,8 @@ const sauber = (text) => SPUREN.every((spur) => !String(text).toLowerCase().incl
 
 function helfer() {
   const fehler = Object.assign(new Error(`Supabase storage failed (503): ${GIFTIG}`), { code: "ECONNRESET" });
-  check("Fehler wird zu Klasse, Status und Code", R.protokollFehler(fehler) === "db/http-503/ECONNRESET", R.protokollFehler(fehler));
-  check("Unbekannter Fehler behaelt nur seine Art", R.protokollFehler(new TypeError(GIFTIG)) === "unknown/TypeError", R.protokollFehler(new TypeError(GIFTIG)));
+  check("Fehler wird zu Klasse, Status und Code", /^db\/http-503\/ECONNRESET\/protokoll-ohne-kundenbezug-test\.js:\d+$/.test(R.protokollFehler(fehler)), R.protokollFehler(fehler));
+  check("Unbekannter Fehler behaelt nur seine Art", /^unknown\/TypeError\/protokoll-ohne-kundenbezug-test\.js:\d+$/.test(R.protokollFehler(new TypeError(GIFTIG))), R.protokollFehler(new TypeError(GIFTIG)));
   check("Code mit Inhalt wird nicht uebernommen", sauber(R.protokollFehler(Object.assign(new Error("x"), { code: MANDAT, name: MAIL }))));
   check("Ohne Fehler keine Ausnahme", R.protokollFehler(null) === "unknown" && R.protokollFehler(undefined) === "unknown");
   const ohneZugriff = new Proxy({}, { get() { throw new Error(GIFTIG); } });
@@ -203,6 +227,83 @@ function helfer() {
     && bilanz.gruende["nicht-vollstaendig"] === 2 && sauber(JSON.stringify(bilanz)), JSON.stringify(bilanz));
 }
 
+function codestellen() {
+  const mitStapel = (stack, message = GIFTIG) => R.protokollFehler({ message, stack });
+  const fremd = `Error: x\n    at lies (/opt/fremd/${MANDAT}.js:3:4)\n    at Module._compile (node:internal/modules/cjs/loader:1:2)\n`
+    + `    at get (${ROOT}/node_modules/paket/index.js:5:6)\n`;
+  const server = path.join(ROOT, "server.js");
+  require("../server");
+  check("Erste eigene Codestelle, fremde Stellen und Pfade fehlen", mitStapel(`${fremd}    at async bau (${server}:42:7)\n    at ${ROOT}/worker.js:9:9`) === "unknown/server.js:42",
+    mitStapel(`${fremd}    at async bau (${server}:42:7)`));
+  check("Nur fremde Stellen: keine Codestelle", mitStapel(fremd) === "unknown", mitStapel(fremd));
+  check("Erfundene Datei im Meldungstext wird nicht uebernommen", sauber(mitStapel(`Error: a\n    at x (${ROOT}/${MANDAT}.js:1:1)`)));
+  const db = (koerper) => R.protokollFehler(`Supabase storage failed (400): ${koerper}`);
+  for (const code of ["42703", "23505", "57014", "P0001", "PGRST204"]) {
+    const ist = db(JSON.stringify({ code, details: GIFTIG, hint: null, message: GIFTIG }));
+    check(`Datenbankcode ${code} aus dem Antworttext`, ist === `db/http-400/${code}`, ist);
+  }
+  check("Datenbankcode auch nach anderen Feldern", db(`{"message":"x","code":"42703"}`) === "db/http-400/42703");
+  check("Fremde Codes im Antworttext entfallen", [db(`{"code":"${MANDAT}"}`), db(`{"code":"ERIKA"}`),
+    db(JSON.stringify({ message: '{"code":"10115"}' }))].every((z) => z === "db/http-400"));
+  check("Ursache nur als symbolischer Code", R.protokollFehler({ message: "fetch failed", cause: { code: "ECONNREFUSED", message: GIFTIG } }) === "unknown/ECONNREFUSED"
+    && R.protokollFehler({ message: "fetch failed", cause: { code: MANDAT } }) === "unknown");
+}
+
+// Eine Protokollzeile darf den Lauf, den sie beschreibt, nie abbrechen.
+function keinWurf() {
+  const wirft = () => { throw new Error(GIFTIG); };
+  const widerrufen = Proxy.revocable([], {}); widerrufen.revoke();
+  const faelle = { "werfender Proxy": new Proxy({}, { get: wirft, ownKeys: wirft }), "widerrufener Proxy": widerrufen.proxy,
+    "Objekt ohne Prototyp": Object.assign(Object.create(null), { x: Object.create(null), grund: Object.create(null), gruende: Object.create(null) }),
+    "werfendes toString": { toString: wirft, grund: { toString: wirft }, gruende: { a: { valueOf: wirft } } },
+    "werfender Zugriff": { get message() { return wirft(); }, get grund() { return wirft(); } },
+    Symbol: Symbol(MANDAT), "Nicht-Array": { length: 2 }, Text: GIFTIG, Zahl: 7, Funktion: wirft, "Array mit Symbol": [Symbol(MANDAT), Object.create(null)] };
+  for (const [name, wert] of Object.entries(faelle)) {
+    for (const f of ["protokollFehler", "protokollGrund", "protokollBilanz", "protokollKennung", "protokollKennungen"]) {
+      let ist, fehler = null;
+      try { ist = R[f](wert); ist = typeof ist === "string" ? ist : JSON.stringify(ist); } catch (e) { fehler = e; }
+      check(`${f} wirft nicht und bleibt sauber: ${name}`, !fehler && typeof ist === "string" && sauber(ist), fehler ? "geworfen" : ist);
+    }
+  }
+  let zweites = null;
+  try { zweites = R.protokollGrund("zeitbudget", faelle["werfendes toString"]); } catch (_) { /* unten bewertet */ }
+  check("protokollGrund: unlesbares Mandat wirft nicht", zweites === "unknown", String(zweites));
+}
+
+// Alle festen Gruende aus dem Quelltext: Zeichenketten hinter grund/reason/fehler/abgebrochen,
+// in Error(...) und in Grundzaehlern.
+function festeGruende() {
+  const form = "[a-z][a-z0-9]*(?:[-_:|][a-z0-9]+)*", gruende = new Map();
+  const stelle = /\b\w*(?:[gG]rund|GRUND|[rR]eason|abgebrochen|[fF]ehler)\w*["']?\]?\s*(?:[:=](?!=))\s*([^,;}\n]*)|(?:\bError|\bzaehle|\bgruende)[([]\s*([^,;\n]*)/g;
+  for (const datei of dateien()) {
+    const text = fs.readFileSync(path.join(ROOT, datei), "utf8").replace(/^\s*(?:\/\/|\*).*$/gm, "");
+    for (const m of text.matchAll(stelle)) {
+      const wert = (m[1] ?? m[2]).replace(/[!=]==? "[^"]*"/g, "");
+      for (const w of wert.matchAll(new RegExp(`(?<!\\[)"(${form}):?(?=["\\s])|\`(${form})[-:]?(?=[\`$])`, "g"))) gruende.set(w[1] || w[2], datei);
+    }
+  }
+  return gruende;
+}
+
+function gruende() {
+  // Treffer der Suche, die kein Grund sind (Auswahlwerte wie Aufwand, Quelle, Stufe).
+  const keinGrund = new Set(["eigen", "einzig", "gruppe", "stufe", "vom", "rbb", "low", "medium", "other", "demo"]);
+  const alle = festeGruende();
+  const verloren = [...alle].filter(([g]) => !keinGrund.has(g) && R.protokollGrund(g) !== g);
+  check(`Alle ${alle.size} festen Gruende im Code bleiben lesbar`, alle.size > 1000 && verloren.length === 0,
+    `in GRUNDWOERTER ergaenzen: ${verloren.slice(0, 20).map((v) => v.join(" in ")).join("; ")}`);
+  const namen = [MANDAT, "erika", "max-mustermann", "anna-von-der-aue", "karl-gross", "maria-kurz", "helmut-alt", "paul-berlin",
+    "ute-brandenburg", "jan-aus-der-au", "lena-zu-hohenfels", "petra-stand-voll", "mdb_12345", "abgeordnete-nord-2"];
+  const durch = namen.filter((n) => R.protokollGrund(n).includes(n));
+  check("Mandatskennung ohne zweites Argument wird verdichtet", durch.length === 0, durch.join(", "));
+  const zusammen = namen.flatMap((n) => [`${n}:gesperrt`, `vertrag-nicht-pruefbar:${n}`, `zeitbudget|${n}`, `${n}: nicht lesbar`]);
+  check("Mandatskennung neben festem Grund wird verdichtet", zusammen.every((g) => !namen.some((n) => R.protokollGrund(g).split(/[:|/]/).includes(n))));
+  check("Fester Teil bleibt neben der Kennung", R.protokollGrund(`vertrag-nicht-pruefbar:${MANDAT}`) === "vertrag-nicht-pruefbar:unknown"
+    && R.protokollGrund("anbietergrenze: http-503") === "anbietergrenze:http-503" && R.protokollGrund("mehrfachtreffer:2") === "mehrfachtreffer:2");
+  const bilanz = R.protokollBilanz({ erledigt: 1, [MANDAT]: 2, gruende: { [MANDAT]: 1, "nicht-vollstaendig": 2 } });
+  check("Bilanz: Kennung als Feldname oder Grund entfaellt", sauber(JSON.stringify(bilanz)) && bilanz.erledigt === 1 && bilanz.gruende["nicht-vollstaendig"] === 2);
+}
+
 // Zeichnet jede Ausgabe so auf, wie sie im Dienstprotokoll stuende.
 async function mitschnitt(fn) {
   const { format } = require("util");
@@ -225,6 +326,18 @@ async function stellen() {
   const antwort = { headersSent: false, setHeader() {}, writeHead(s) { status = s; this.headersSent = true; }, end(t) { koerper = String(t || ""); } };
   pruefeZeilen("HTTP-Fehler", await mitschnitt(() => requestHandler(anfrage, antwort)), /Unhandled request error unknown/);
   check("HTTP-Fehler: Antwort bleibt neutral", status === 500 && sauber(koerper), `${status} ${koerper}`);
+
+  // Programmfehler und Datenbankfehler hinter HTTP 500: Ursache und Codestelle sind erkennbar.
+  const ohneUrl = { method: "GET", url: "/", get headers() { return undefined; } };
+  const antwort2 = { headersSent: false, setHeader() {}, writeHead() { this.headersSent = true; }, end() {} };
+  pruefeZeilen("HTTP 500 Programmfehler", await mitschnitt(() => requestHandler(ohneUrl, antwort2)),
+    /Unhandled request error unknown\/TypeError\/(?!protokoll-ohne)[\w-]+\.js:\d+$/m);
+  const quelle = fs.readFileSync(path.join(ROOT, "server.js"), "utf8"), ab = quelle.indexOf("function respondError(");
+  const respondError = require("vm").runInNewContext(quelle.slice(ab, quelle.indexOf("\n}\n", ab) + 2) + "\nrespondError",
+    { ...R, console, accounts: {}, verfolgeSystemfehler() {}, sendJson() {}, jsonHeaders: () => ({}) });
+  const dbFehler = new Error(`Supabase storage failed (400): ${JSON.stringify({ code: "42703", message: GIFTIG })}`);
+  pruefeZeilen("HTTP 500 Datenbankfehler", await mitschnitt(() => respondError({ writeHead() {}, end() {}, setHeader() {} }, dbFehler)),
+    /Server error db\/http-400\/42703\/protokoll-ohne-kundenbezug-test\.js:\d+$/m);
 
   // Speicher: gescheiterter Nutzungs- und Laufbeleg.
   const storage = require("../lib/helmut/storage");
@@ -261,6 +374,9 @@ async function stellen() {
 
 (async () => {
   helfer();
+  codestellen();
+  keinWurf();
+  gruende();
   await stellen();
   console.log(`\n${passed} PASS, ${failed} FAIL`);
   process.exit(failed ? 1 : 0);

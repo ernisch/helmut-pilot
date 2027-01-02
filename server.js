@@ -3784,7 +3784,7 @@ async function serveOriginalAdministration(request, response, url) {
     if (!type || !pkg.assets.has(key)) return end(404, '{"error":"Nicht gefunden."}');
     return end(200, pkg.assets.get(key), type);
   } catch (error) {
-    console.error("[verwaltung] Paketladung fehlgeschlagen:", String(error?.code || "unbekannt").slice(0, 50));
+    console.error("[verwaltung] Paketladung fehlgeschlagen:", protokollFehler(error));
     return end(503, '{"error":"Verwaltung derzeit nicht verfuegbar."}');
   }
 }
