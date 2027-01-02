@@ -98,6 +98,13 @@ Storage-Dateien und Daten hinter Fremdtabellen brauchen eigene Nachweise.
 Das Feld `anderesDateisystem` prüft das Dateisystem und
 belegt allein keine getrennte physische Ausfallursache.
 
+Vorhandene Images (Stand 02.01.2027): Das Sicherungsimage liegt als
+`/Volumes/External/HELMUT OP 01 Backup 2026-12-27.asif` auf der externen SSD. Sein
+Volumenname enthält Leerzeichen; für den Arbeitsordner deshalb mit
+`-mountpoint /Volumes/OP01` einhängen. Das alte Image
+`/Volumes/Nohut SSD/HELMUT-OP01.sparseimage` gilt für den Arbeitsordner nicht mehr;
+das Werkzeug lehnt Ordner darin ab.
+
 Neue Quittungen enthalten Commit, Zeitpunkt des MVCC-Snapshots, Archivzeit, Löschdatum in Berliner Zeit,
 Schlüsselkennung, Umfang und SHA-256. Die bestehenden drei Monate und das
 Ausdünnen abgeschlossener Monate auf den letzten bestätigten Stand gelten
