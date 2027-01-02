@@ -1284,7 +1284,8 @@ async function handleRequest(request, response) {
           if (!aktuell) return anlassFehlt();
           if (aktuell.bueroVerfahrensstand) decision = { ...decision, bueroVerfahrensstand: aktuell.bueroVerfahrensstand };
           // Gespeicherter Text derselben Drucksache, gebunden an das eben gebaute Briefing dieses Mandats.
-          grundlage = await require("./lib/helmut/buero-grundlage").lade({ decision, items: frisch.items });
+          grundlage = await require("./lib/helmut/buero-grundlage").lade({ decision, items: frisch.items,
+            kanal: body.channel, profil: commProfile });
         }
       }
       const generate = () => generateCommunicationDraft({
