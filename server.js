@@ -4121,13 +4121,15 @@ function paketKandidateneingang(userId) {
 
   // Teile bestätigte Rohbelege, ohne die Lage an laufende Paketreads zu
   // koppeln. Die Lage behält ihren Einzelleser und ihre eigene Aufbereitung.
-  async function leseQuellen(mandat, kos, policy, vorgangsweise = false, teilstand = false) {
+  async function leseQuellen(mandat, kos, policy, vorgangsweise = false, teilstand = false, leseParlamentsStaende = undefined) {
     await leseKandidaten(mandat, policy);
     if (vorgangsweise) {
+      const vorhanden = kos.map(ko => rohbelege.get(version(ko))).filter(Boolean);
+      const dip = vorhanden.length ? storageModul.gemeinsameDipStaende?.(vorhanden) : undefined;
       const belege = await Promise.all(kos.map(async ko => {
         const docs = rohbelege.get(version(ko));
         if (!docs) return null;
-        return [ko.vorgang_id, await storageModul.bereiteVorgangsquellenAuf(docs)];
+        return [ko.vorgang_id, await storageModul.bereiteVorgangsquellenAuf(docs, leseParlamentsStaende, dip)];
       }));
       regel.assertSame(policy);
       return Object.fromEntries(belege.filter(Boolean));
