@@ -55,9 +55,9 @@ Kostenbelege nicht automatisch löschen. Dieser Schritt ist noch nicht ausgefüh
 
 ## Persönliche Radarbindung extern nachgelesen
 
-Die [verlinkte Bundestags-Mediathekseite](https://www.bundestag.de/mediathek/video?videoid=7657592)
-war direkt mit HTTP200 lesbar. Titel, sichtbare Hauptüberschrift und Navigation
-nennen Pilotmandat,25.09.2026,97. Sitzung,TOP37/ZP8. Die konkrete gespeicherte
+Die Bundestags-Mediathekseite (Adresse privat)
+war direkt mit HTTP200 lesbar. Titel und Überschrift
+nennen Person und Datum. Die konkrete gespeicherte
 Artikelbindung ist damit extern bestätigt; der frühere Web-Leserfehler war kein
 fehlender Inhalt. HTML-SHA256:
 `d7828c1d7a72157d0ad3e5482e6159fd64d58d5dedf21e5ba45c9ca183a89f83`,

@@ -87,9 +87,17 @@ Eine inhaltliche Teilversorgung mit gespeicherten Mandatsausgaben und bestätigt
 Laufquittung gibt die Sperre für den nächsten regulären Slot frei. Für die Lage
 kann die Quittung auch einen bestätigten fachlich leeren Ausgang belegen. Bei
 Zeitüberschreitung, fehlendem Abschlussbeleg oder nicht bestätigter Speicherung
-bleibt sie auch nach Neustart bestehen. Beide Timer deaktivieren, laufende Handler kontrolliert
-beenden lassen und Quittungen zurücklesen. Eine bestehende Sperre erst nach
-belegter Klärung entfernen, niemals blind wiederholen.
+bleibt sie auch nach Neustart bestehen.
+
+Seit 02.01.2027 klärt der nächste reguläre Termin eine solche Sperre selbst (`lib/helmut/ausgabe-klaerung.js`).
+Ist sie älter als sieben Minuten und arbeitet im privaten Ausgabedienst keine Ausgabe mehr, liest er den
+gespeicherten Stand aller aktiven Mandate nach, schließt den alten Vorgang mit einer Quittung ab
+(`ausgabe-nachgelesen-gespeichert` oder `ausgabe-nachgelesen-unvollstaendig`) und beginnt die neue Ausgabe.
+Ist der Stand nicht lesbar, bleibt die Sperre bis zum folgenden Termin. Eine übernommene Sperre enthält
+nummerierte leere Dateien, je Übernahme eine.
+
+Von Hand ist die Sperre nur nach belegter Klärung zu entfernen: beide Timer deaktivieren, laufende Handler
+kontrolliert beenden lassen und Quittungen zurücklesen, niemals blind wiederholen.
 
 Bei einem Fehler im Zielpfad die betroffenen Routen in Wartung setzen oder auf
 die letzte geprüfte Fassung derselben zulässigen Herkunft zurückgehen. Apache- und

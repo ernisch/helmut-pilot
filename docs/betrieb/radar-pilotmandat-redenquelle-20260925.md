@@ -2,10 +2,9 @@
 
 Ausgefuehrt und Datenbindung Production-verifiziert. Kein500er Nachweis.
 
-Die Originalseite https://www.bundestag.de/mediathek/video?videoid=7657592
-nennt in ihrer eigenen sichtbaren H1 „97. Sitzung vom25.09.2026,TOP37,ZP8:
-Rede vom Pilotmandat“. Der Link wurde aus der Rednerkarte des Originalartikels
-zur Arbeitsfoerderung gewonnen. Personenname, Video7657592 und Datum sind
+Die Originalseite (Bundestags-Mediathek, Adresse privat)
+nennt in ihrer eigenen sichtbaren H1 Person und Datum der Rede. Der Link wurde
+aus der Rednerkarte des Originalartikels gewonnen. Personenname, Video-Kennung und Datum sind
 an derselben Seite belegt; keine Nennung aus einer fremden Seitenleiste.
 HTTP200 am25.09.15:43:50.113UTC, Antwort-SHA256
 `372d3ea3ac4fd2a7f4f111ee51a1b7e01bc918805f9f85f2b2f613014df555a5`.
@@ -82,7 +81,7 @@ Manueller Leselauf [36160592624](https://github.com/ernisch/helmut-pilot/actions
 erfolgreich; echter HTTP200-Mitschnitt16:25:02.068UTC vom selben Commit.
 Antwort-SHA256:dc8eae6c82c7b5c3841b6758b4fe521f0849ae6de912c237d74c7f0126ba4a4c.
 Die Anzeige enthaelt exakt einen Personenhinweis mit Originaltitel,
-Video7657592 und oben gebundener Dokumentkennung. Zusammenfassung leer;
+die Video-Kennung und oben gebundener Dokumentkennung. Zusammenfassung leer;
 keine Redeinhalte erfunden. Profil inaktiv und unveraendert,0 Modelle.
 Private vollstaendige Aufnahme:/private/tmp/helmut-pilotmandat-productionaufnahme-20260925.json.
 

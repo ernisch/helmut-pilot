@@ -102,10 +102,9 @@ bis zum nächsten regulär autorisierten Lauf; der lesende App-Start erzeugt kei
 ## Belegte Vorher-/Nachherwirkung
 
 Die fachlichen Profilfelder des Pilotmandats wurden am 07.11., 15:59:45 UTC ausschließlich über
-`storage.getProfileFromDb('pilotmandat')` gelesen. Unter anderem ordentlich
-Arbeit/Soziales, stellvertretend Wirtschaft/Energie und Digitales/Staatsmodernisierung,
-Industriearbeitsplätze, Berichterstatterthemen Arbeit/Soziales und
-Salzgitter-Wolfenbüttel/Niedersachsen. Hash des vom Gate verwendeten Kontextes:
+`storage.getProfileFromDb('pilotmandat')` gelesen. Unter anderem
+ordentliche und stellvertretende Ausschüsse, Berichterstatterthemen, Wahlkreis und Land
+(Werte privat). Hash des vom Gate verwendeten Kontextes:
 `75812b5ae52b15406b413f3fffae908bbfd69648c0e9c2554b2be3b6d00d4b3b`.
 Kein Profil geändert oder aktiviert; Originalprojektion bleibt privat.
 
@@ -123,7 +122,7 @@ Modell-/Schreibgrenzen gesperrt. Kein Vergleich heutiger Production-Karten.
 
 Die sechs Pilotmandat-Sollfälle: Tariftreue/Tarifbindung, industrielle Arbeitsplätze,
 Energiepreise mit Industriewirkung, digitale Staatsmodernisierung, konkrete
-Bahnverbindung in Salzgitter und Betriebsratswahlen. Entfernt: bloße
+Bahnverbindung im Wahlkreis und Betriebsratswahlen. Entfernt: bloße
 Parteispitze, allgemeines Reformpaket, wissenschaftliche „Arbeit“, privater
 Öl-/Heizkostenbericht ohne weitere Zuständigkeit, Kunstausstellung und Sternwarte
 mit ausschließlich passender alter Wichtigkeits-/Empfehlungsprosa.

@@ -8,7 +8,10 @@ const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 async function test(name, fn) { if (only && !name.includes(only)) return; await fn(); n++; console.log("PASS " + name); }
 function store() {
   const rows = new Map();
-  return { rows, assertTenant: S.assertTenant,
+  return { rows, hatOffenenLageVerarbeitungsstart: (userId, tag, seitMs) => S.hatOffenenLageVerarbeitungsstart(userId, tag, seitMs, { request: async url => {
+      A.match(url, /user_id=eq\.synthetik-kern&slot=eq\.lage-verarbeitung/);
+      const ab = Date.parse(decodeURIComponent(/generated_at=gte\.([^&]+)/.exec(url)[1]));
+      return [...rows.values()].filter(r => Date.parse(r.generated_at) >= ab).map(({ id, user_id }) => ({ id, user_id })); } }), assertTenant: S.assertTenant,
     getLageVerarbeitungsbeleg: async (userId,id) => { const row = rows.get(id); A.ok(!row || row.user_id === userId); return clone(row || null); },
     insertLageVerarbeitungsbeleg: async row => { if (!rows.has(row.id)) rows.set(row.id,clone(row)); return { saved:true }; }
     ,loeseLageVerarbeitungsstart:async(userId,id,owner)=>{ const row=rows.get(id); if(row?.user_id===userId&&row.payload.owner===owner)rows.delete(id); }
@@ -30,6 +33,17 @@ async function main() {
     await first.onDraft(draft); await first.beforeReview(); await first.onReview(review);
     const next=await C.begin(args,s); A.deepEqual(next.entwurf,draft); A.deepEqual(next.pruefung,review);
     await next.onDraft(draft); await next.beforeReview(); await next.onReview(review); A.equal(s.rows.size,4);
+  });
+  await test("Nach offenem Ausgang bezahlt der naechste Morgenlauf auch bei geaenderter Eingabe nichts", async () => {
+    const seit = args.now.getTime(), anders = { ...args, eingabe: { profile: "v2" }, einStartSeit: seit };
+    const s=store(), erster=await C.begin(args,s);
+    await A.rejects(C.begin(anders,s),{ code:"LAGE_AUSGANG_UNKLAR" }); A.equal(s.rows.size,1);
+    await erster.onDraft({ paragraphs:[] }); await erster.beforeReview();
+    await A.rejects(C.begin(anders,s),{ code:"LAGE_AUSGANG_UNKLAR" });
+    await erster.onReview({ pruefungen:[] }); await C.begin(anders,s);
+    // Ein offener Start vor dem Morgenfenster oder vom Vortag nimmt niemandem die heutige Lage.
+    const frueh=store(); await C.begin(args,frueh); await C.begin({ ...anders, einStartSeit: seit+1 },frueh);
+    const gestern=store(); await C.begin({ ...args, tag:"2026-11-12" },gestern); await C.begin(anders,gestern);
   });
   await test("Konkurrierende Prozesse erhalten nur eine Startfreigabe", async () => {
     const s=store(), results=await Promise.allSettled([C.begin(args,s),C.begin(args,s)]);

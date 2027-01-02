@@ -2311,6 +2311,13 @@ async function handleRequest(request, response) {
     });
   }
 
+  // Liest nach, was von einer unbestätigt beendeten Ausgabe gespeichert ist. Nur der private Ausgabedienst lässt den Weg zu.
+  if (url.pathname === "/api/cron/ausgabe-klaerung") {
+    if (!authorizeCron(request, url, response)) return;
+    return handleAsync(response, () => require("./lib/helmut/ausgabe-klaerung").klaere(Number(url.searchParams.get("seit")),
+      { storage: storageModul, mandate: () => tenantContext.resolveCronTenants(), profil: activeProfile, ort: helmutExecLocation() }));
+  }
+
   // Vorwaerm-Lauf: erzeugt das Lage-Briefing pro Profil einmal (generate-if-missing),
   // damit die erste Oeffnung des Tages sofort aus dem Cache liest. CRON_SECRET-geschuetzt.
   if (url.pathname === "/api/cron/lage-briefing") {
