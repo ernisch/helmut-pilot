@@ -32,6 +32,10 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 | 18 | Berliner Parlamentsdaten (PARDOK): Schlüssel hinterlegt der Betreiber selbst | live | 8 | offen, Ja |
 | 19 | Betrieb auf Node 26 umstellen, spätestens 30.04.2027 | live | 7, 13 | App und Briefing seit 02.01. 12:22 UTC auf 26.15.1; Worker mit dem Release von #1958 |
 | 20 | Erster Kunde: Vertrag, Aufnahme, Preis | – | 5, 13, 14 | offen, Ja |
+| 21 | Rechtsgrundlagen und Datenschutz-Folgenabschätzung für politische Daten, Datenschutzbeauftragte Person, Nachweise je Anbieter (Hetzner belegt) (aus [#1211](https://github.com/ernisch/helmut-pilot/issues/1211)) | – | 5 | offen, Betreiber und Fachperson |
+| 22 | Vertragsunterlagen für den ersten Kunden: Vertragspartei, Rechnung, Datenschutzhinweis, Auftragsverarbeitung (aus [#1211](https://github.com/ernisch/helmut-pilot/issues/1211)) | – | 20, 21 | offen |
+| 23 | Testmandate anderer Parteien (SPD, Grüne, CDU/CSU) aus Berlin und Brandenburg samt Wechsel von Ausschuss, Fraktion oder Wahlkreis im laufenden Betrieb (aus [#1635](https://github.com/ernisch/helmut-pilot/issues/1635)) | lokal | 12 | offen; vorher mit `live-woche` abgleichen |
+| 24 | Kurze Anleitung für Kundenanlage und Erweiterung; Briefing bis 07:30 Uhr über mehrere Tage belegen (aus [#1635](https://github.com/ernisch/helmut-pilot/issues/1635)) | lokal, live | 4, 13 | offen |
 
 ## Aktueller Arbeitsstand / Übergabe
 
