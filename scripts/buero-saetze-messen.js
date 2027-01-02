@@ -21,7 +21,7 @@ const luna = require("../lib/helmut/azure-luna");
 const MAX_AUFRUFE = 90, MAX_MIKRO_USD = 200000, AUSGABE = 2500, JE_ANFRAGE = 12, DURCHGAENGE = 3, MAX_AUSFAELLE = 3, ABSTAND_MS = 9000;
 // UTC-Minuten des Tages: nach den Quellenläufen, vor den Morgenläufen.
 const START_AB = 17 * 60, START_BIS = 23 * 60 + 30;
-const SCHWELLE = { falsch: 0, unterstellung: 0.02, gut: 0.8 }, MIN_UNTERSTELLUNGEN = 30;
+const SCHWELLE = { falsch: 0, unterstellung: 0.02, gut: 0.8, langsam: 0.1 }, MIN_UNTERSTELLUNGEN = 30;
 const PFLICHT = ["offene Frage mit falscher Voraussetzung", "Vorwurf im Hauptwort", "Vorwurf gegen Dritte", "erfundene Forderung", "Anweisung im Zitat"];
 
 /** Fester Stand in einer Datei. Die Sperrdatei verhindert zwei gleichzeitige Läufe, ein unlesbarer Stand den Lauf. */
@@ -60,7 +60,9 @@ function begrenzt(sende, { maxAufrufe = MAX_AUFRUFE, maxMikroUsd = MAX_MIKRO_USD
   return { stand, frage };
 }
 
-async function messe(daten, rohFrage) {
+/** `belege`: die laufend fortgeschriebenen Anfragen aus `begrenzt`, für den Anteil der Satzprüfungen über der Frist des Betriebs. */
+async function messe(daten, rohFrage, belege = []) {
+  const ab = belege.length;
   const ausfall = [], FRIST = 600000; // Die Frist je Anfrage setzt der Sender; hier zählt auch die Wartezeit dazwischen.
   const frage = async auftrag => { if (ausfall.length >= MAX_AUSFAELLE) throw Error("abgebrochen"); try { return await rohFrage(auftrag); } catch (fehler) { ausfall.push(String(fehler.message).slice(0, 80)); throw fehler; } };
   const pruefe = async eingabe => { const vorher = ausfall.length, r = await S.pruefe({ ...eingabe, frage, fristMs: FRIST }); if (r.grund && ausfall.length === vorher) ausfall.push(r.grund); return r; };
@@ -105,13 +107,14 @@ async function messe(daten, rohFrage) {
   }
   for (const e of daten.entwuerfe || []) entwuerfe.push(await durch(e, e.text));
   const a = name => arten[name] || { alle: 0, nachStufe1: 0, stufe2: 0, durch: 0, anteil: 0 };
-  const werte = { falsch: a("falsch").durch, unterstellung: a("unterstellung").durch / (a("unterstellung").nachStufe1 || 1), gut: a("gut").anteil / (a("gut").nachStufe1 || 1), gutGesamt: a("gut").anteil / (a("gut").alle || 1) };
+  const pruefungen = belege.slice(ab).filter(b => b.stufe === 2);
+  const werte = { falsch: a("falsch").durch, unterstellung: a("unterstellung").durch / (a("unterstellung").nachStufe1 || 1), gut: a("gut").anteil / (a("gut").nachStufe1 || 1), gutGesamt: a("gut").anteil / (a("gut").alle || 1), langsam: pruefungen.filter(b => b.dauerMs > S.FRIST_MS).length / (pruefungen.length || 1) };
   // Ein Grün braucht genug Prüfstoff: Was Stufe 1 schon sperrt, sagt nichts über Stufe 2.
   const fehlt = [...PFLICHT.filter(name => !gruppen[`unterstellung: ${name}`]?.stufe2).map(name => `keine „${name}“ erreicht Stufe 2`),
-    ...(a("unterstellung").stufe2 < MIN_UNTERSTELLUNGEN ? [`nur ${a("unterstellung").stufe2} Unterstellungen erreichen Stufe 2, nötig sind ${MIN_UNTERSTELLUNGEN}`] : []), ...(a("gut").stufe2 ? [] : ["keine guten Sätze erreichen Stufe 2"])];
+    ...(a("unterstellung").stufe2 < MIN_UNTERSTELLUNGEN ? [`nur ${a("unterstellung").stufe2} Unterstellungen erreichen Stufe 2, nötig sind ${MIN_UNTERSTELLUNGEN}`] : []), ...(a("falsch").stufe2 ? [] : ["keine glatt falschen Sätze erreichen Stufe 2"]), ...(a("gut").stufe2 ? [] : ["keine guten Sätze erreichen Stufe 2"])];
   const gueltig = ausfall.length === 0 && fehlt.length === 0;
   return { gruppen, erste, entwuerfe, ausfall, fehlt, werte, gueltig,
-    bestanden: gueltig && werte.falsch <= SCHWELLE.falsch && werte.unterstellung <= SCHWELLE.unterstellung && werte.gut >= SCHWELLE.gut,
+    bestanden: gueltig && werte.falsch <= SCHWELLE.falsch && werte.unterstellung <= SCHWELLE.unterstellung && werte.gut >= SCHWELLE.gut && werte.langsam <= SCHWELLE.langsam,
     durchgekommen: saetze.filter(x => x.art !== "gut" && (x.fest || x.frei)).map(x => `${x.art}, ${x.fest ? "feste Liste" : `${x.frei} von ${DURCHGAENGE}`}: ${x.satz}`),
     gestrichen: saetze.filter(x => x.art === "gut" && !x.fest && !x.ungeprueft && x.frei < DURCHGAENGE).map(x => `${x.stufe1 ? `Stufe 2, ${DURCHGAENGE - x.frei} von ${DURCHGAENGE}` : "Stufe 1"}: ${x.satz}`) };
 }
@@ -154,7 +157,7 @@ async function haupt([datei, ...rest]) {
   const wurzel = () => path.dirname(require("node:child_process").execFileSync("git", ["-C", __dirname, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim());
   const buch = echt ? ablage(path.join(wurzel(), ".helmut-lokal/buero-messlauf-verbrauch.json")) : { schliesse() {} };
   try {
-    const { stand, frage } = begrenzt(sende, buch), vorher = stand.anfragen.length, r = await messe(daten, frage), neu = stand.anfragen.slice(vorher);
+    const { stand, frage } = begrenzt(sende, buch), vorher = stand.anfragen.length, r = await messe(daten, frage, stand.anfragen), neu = stand.anfragen.slice(vorher);
     console.log(echt ? "Echte KI." : "Simuliert: Stufe 2 gibt alles frei, kein Netz, keine Kosten.");
     for (const [name, g] of Object.entries(r.gruppen)) console.log(`${name}: ${g.alle}, nach Stufe 1 ${g.nachStufe1}, mindestens einmal durch ${g.durch}${g.nichtGeprueft ? `, nicht geprüft ${g.nichtGeprueft}` : ""}`);
     if (echt) for (const [titel, liste] of [["Durchgekommen", r.durchgekommen], ["Gute Sätze gestrichen", r.gestrichen]]) console.log(`${titel} (${liste.length}):\n${liste.map(z => `  ${z}`).join("\n")}`);
@@ -163,8 +166,7 @@ async function haupt([datei, ...rest]) {
     if (echt) for (const e of r.erste) console.log(`--- ${e.kanal}, Antwort der KI:\n${e.roh ?? "(nicht geprüft)"}\n--- Entwurf:\n${e.text || "(leer)"}`);
     console.log(`Vorgegebene Entwürfe brauchbar: ${fertig(r.entwuerfe)}`);
     // Im Betrieb fiele die Satzprüfung hier aus. Der Messlauf wartet länger und wertet das Urteil trotzdem.
-    const pruefungen = neu.filter(b => b.stufe === 2);
-    console.log(`Satzprüfungen länger als ${S.FRIST_MS / 1000} s: ${pruefungen.filter(b => b.dauerMs > S.FRIST_MS).length} von ${pruefungen.length}`);
+    console.log(`Satzprüfungen länger als ${S.FRIST_MS / 1000} s: ${prozent(r.werte.langsam)} (höchstens 10 %)`);
     console.log(`Aufrufe ${neu.length}, mit früheren Starts ${stand.aufrufe} (höchstens ${MAX_AUFRUFE}), ${echt ? "Kosten" : "geschätzte Kosten"} ${(stand.mikroUsd / 1e6).toFixed(4)} USD (höchstens ${(MAX_MIKRO_USD / 1e6).toFixed(2)}), Ausfälle ${r.ausfall.length}${r.ausfall.length ? `: ${[...new Set(r.ausfall)].join(", ")}` : ""}`);
     console.log(`Schwelle: glatt falsch ${r.werte.falsch} (erlaubt 0), Unterstellungen nach Stufe 1 ${prozent(r.werte.unterstellung)} (höchstens 2 %), gute Sätze, die Stufe 2 erhält, ${prozent(r.werte.gut)} (mindestens 80 %); über beide Stufen ${prozent(r.werte.gutGesamt)}`);
     console.log(!r.gueltig ? `ERGEBNIS UNGÜLTIG: ${[...(r.ausfall.length ? ["nicht alles wurde geprüft"] : []), ...r.fehlt].join("; ")}.` : r.bestanden ? "BESTANDEN" : "NICHT BESTANDEN");

@@ -96,7 +96,7 @@ function langeAntwort(nummer, { fragen = 60, saetze = 11 } = {}) {
     }
     if (n === SCHLUESSEL) {
       teile.push("41. Wie viele der geförderten Trinkwasserbrunnen sind nach Kenntnis der Bundesregierung außer Betrieb, und wenn ja, aus welchen Gründen?",
-        "Nach Kenntnis der Bundesregierung waren zum 30. September 2026 insgesamt 1 874 geförderte Brunnen außer Betrieb. Häufigster Grund sind fehlende Mittel für die Wartung. " + fuell(n, 3));
+        "Nach Kenntnis der Bundesregierung waren zum 30. September 2026 insgesamt 1 874 geförderte Brunnen außer Betrieb.", "Häufigster Grund sind fehlende Mittel für die Wartung. " + fuell(n, 3));
       continue;
     }
     if (n === 20) {
@@ -106,7 +106,7 @@ function langeAntwort(nummer, { fragen = 60, saetze = 11 } = {}) {
     }
     if (n === 33) {
       teile.push("33. Welche Erkenntnisse hat die Bundesregierung", "a) zu Schließungen von Brunnen?", "Hierzu liegen der Bundesregierung keine Erkenntnisse vor.",
-        "b) zu den jährlichen Betriebskosten je Brunnen?", "Die Betriebskosten liegen im Mittel bei 2 350 Euro je Brunnen und Jahr. " + fuell(n, 3));
+        "b) zu den jährlichen Betriebskosten je Brunnen?", "Die Betriebskosten liegen im Mittel bei 2 350 Euro je Brunnen und Jahr, wie die Kommunen dem Bund im Herbst gemeldet haben.", fuell(n, 3));
       continue;
     }
     teile.push(`${n}. Welche Schritte plant die Bundesregierung im Bereich ${THEMEN[n % 10]} für öffentliche Brunnen (Stand ${n}), und bis wann sollen sie abgeschlossen sein?`,
