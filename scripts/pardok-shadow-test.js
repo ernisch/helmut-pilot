@@ -19,7 +19,7 @@ const MAX_BYTES = Number(process.env.PARDOK_MAX_BYTES || 64 * 1024 * 1024);
 const TIMEOUT_MS = Number(process.env.PARDOK_TIMEOUT_MS || 25000);
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36";
 const CONTROL_URLS = ["https://example.com/", "https://www.google.com/"];
-const TARGETS = [{ id: "be-plenum", land: "berlin" }, { id: "bb-plenum", land: "brandenburg" }];
+const TARGETS = [{ id: "be-plenum", land: "berlin" }]; // bb-plenum: ohne Erlaubnis, nicht mehr abrufen
 
 function targets() {
   const seed = buildLandesmodulSeed();

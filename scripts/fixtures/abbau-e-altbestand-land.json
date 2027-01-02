@@ -223,5 +223,50 @@
    "type": "party",
    "entity_id": "party-linke-brandenburg"
   }
- }
+ },
+ "deutschland": [
+  {
+   "id": "sn-regierung-medienservice",
+   "name": "Medienservice Sachsen — Medieninformationen der Pressestellen",
+   "type": "government",
+   "evidenceRole": "official_primary",
+   "url": "https://www.medienservice.sachsen.de/medien/news/search.json?search%5Bfilter%5D%5B%5D=press_releases",
+   "crawlMethod": "structured_download",
+   "priority": 65,
+   "maxItems": 12,
+   "active": false,
+   "preparedOnly": true,
+   "lastCrawledAt": null,
+   "packageKeys": [
+    "sachsen-basis"
+   ],
+   "regionalPaket": "sachsen-basis",
+   "regionalKlasse": "landesregierung",
+   "covers": [
+    "landesregierung",
+    "ministerien"
+   ],
+   "landModule": "sachsen",
+   "geographyId": "geo-land-sachsen",
+   "dateSemantics": "local_date_without_timezone",
+   "limitations": "Öffentlicher JSON-/HTML-Metadatenweg: Überschrift, Originaladresse und Herausgeberorganisation; KEIN Volltext und keine vollständige Ressort-/Parlamentsabdeckung. Gemischte Pressestellen einschließlich nachgeordneter Behörden. Lokaler Publikationstag/Uhrzeit belegt, Zeitzone nicht belegt; published_at bleibt leer. Höchstens 2 Seiten/12 Treffer/15 Sekunden. Rechteprüfung und Aktivierung offen.",
+   "publicationCadence": {
+    "status": "unknown",
+    "note": "Keine Veröffentlichungsfrequenz aus der Stichprobe abgeleitet."
+   },
+   "sourceVerification": {
+    "status": "parsed_missing_timezone",
+    "checkedAt": "2026-11-06T11:47:35.315148+00:00",
+    "url": "https://www.medienservice.sachsen.de/medien/news/search.json?search%5Bfilter%5D%5B%5D=press_releases",
+    "bodySha256": "fba728a38d40d898543023edd79268461eddb5d091a5660889eae7a007d769bc",
+    "parser": "sachsen-medienservice-json-v1",
+    "sampleItems": 6,
+    "sampleDatedItems": 0,
+    "dateVerified": false,
+    "documentation": "https://www.medienservice.sachsen.de/medien/",
+    "rights": "needs_review",
+    "activationApproved": false
+   }
+  }
+ ]
 }

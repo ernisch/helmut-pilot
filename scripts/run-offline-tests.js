@@ -161,7 +161,6 @@ const DENYLIST = new Set([
   "gate-shadow-replay.js", // braucht echte DB-Snapshots
   "relational-shadow-compare.js", // Werkzeug gegen echte DB
   "shadow-ingest.js", // Werkzeug
-  "shadow-pilot-crawl.js", // echter Crawl
   "pardok-structure-probe.js", // echte Parlaments-Endpunkte
   "pardok-shadow-test.js", // Live XML Leser; eigener PARDOK Workflow, kein Offline Nachweis
   "sprint6-migration-dryrun.js", // Werkzeug gegen DB

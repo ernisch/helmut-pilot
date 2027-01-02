@@ -1,6 +1,7 @@
 "use strict";
 
 // Reale Tabellenform + zentraler Sollvertrag, rein offline ohne Speicher-I/O.
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const assert = require("node:assert/strict");
 const { buildBetriebsabdeckung: audit, summarizeBetriebsabdeckung } = require("../lib/helmut/quellenarchitektur/betriebsabdeckung");
 const { PACKAGE_DEFINITIONS } = require("../lib/helmut/quellenarchitektur/seeds/packages");

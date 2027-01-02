@@ -51,3 +51,13 @@ function landeswegeImKandidatenstand() {
 }
 
 module.exports.landeswegeImKandidatenstand = landeswegeImKandidatenstand;
+
+// Der sächsische Medienservice stand als Landesquelle im Länderkatalog. Der Leser gespeicherter Beiträge bleibt geprüft.
+function sachsenImLaenderkatalog() {
+  const { LANDESQUELLEN } = require("../../lib/helmut/quellenarchitektur/seeds/landesmodule-deutschland");
+  for (const quelle of klon(require("./abbau-e-altbestand-land.json").deutschland)) {
+    if (!LANDESQUELLEN.some(q => q.id === quelle.id)) LANDESQUELLEN.push(quelle);
+  }
+}
+
+module.exports.sachsenImLaenderkatalog = sachsenImLaenderkatalog;

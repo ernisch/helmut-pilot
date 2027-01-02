@@ -20,7 +20,7 @@ const SAMPLES = Number(process.env.PP_SAMPLES || 5);
 const INV_RECORDS = Number(process.env.PP_INV || 500);
 const SAMPLE_CHARS = Number(process.env.PP_SAMPLE_CHARS || 1800);
 const CONTROL_URLS = ["https://example.com/", "https://www.google.com/"];
-const TARGETS = ["be-plenum", "bb-plenum"];
+const TARGETS = ["be-plenum"]; // bb-plenum: ohne Erlaubnis, nicht mehr abrufen
 
 function targetsFromSeed() {
   const seed = buildLandesmodulSeed();

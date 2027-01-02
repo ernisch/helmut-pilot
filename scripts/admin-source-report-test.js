@@ -5,6 +5,7 @@
 // Prueft: die 6 Ansichten, ehrliche Leerzustaende (Tabellen nicht migriert / Metriken leer),
 // keine erfundenen Zahlen, kuratierter (entrauschter) Pruefbedarf.
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
 const pp = require("../lib/helmut/quellenarchitektur/profile-packages");
