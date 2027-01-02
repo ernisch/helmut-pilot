@@ -400,6 +400,28 @@ async function fall(name, pruefe) {
       assert.equal((await entwurf("kleine_anfrage", anfrage([...SECHS.slice(0, 5), verweis]))).aiEnabled, true, `ohne Lücke bleibt: ${verweis}`);
     }
   });
+  await fall("Anfrage: Rückbezüge direkt nach einer weggelassenen Frage entfallen mit, auch als Kette", async () => {
+    const mit = (...nach) => [SECHS[0], FALSCH(1), ...nach, ...SECHS.slice(2)];
+    const ohne = anfrage([SECHS[0], ...SECHS.slice(2)]);
+    for (const bezug of ["Welche Länder waren von dieser Kürzung betroffen?", "Wenn ja, wann soll er starten?",
+      "Wer prüft das in der zuvor gestellten Frage Genannte?", "Falls nicht, welche Gründe sprechen dagegen?",
+      "Welcher Anteil davon ist bewilligt?", "Wann soll sie beginnen?", "Plant die Bundesregierung, sie auszubauen?",
+      "Welche Stellen sind hierzu befragt worden?"]) {
+      const r = await entwurf("kleine_anfrage", anfrage(mit(bezug)));
+      assert.deepEqual([r.text, r.weggelasseneFragen], [ohne, 2], bezug);
+      // Ohne weggelassene Frage davor bleibt dieselbe Frage stehen.
+      const ganz = anfrage([SECHS[0], bezug, ...SECHS.slice(2)]);
+      assert.equal((await entwurf("kleine_anfrage", ganz)).text, ganz, `ohne Lücke: ${bezug}`);
+    }
+    const kette = await entwurf("kleine_anfrage", anfrage(mit("Welche Länder sind davon betroffen?", "Wenn ja, seit wann?")));
+    assert.deepEqual([kette.text, kette.weggelasseneFragen], [ohne, 3]);
+    for (const frei of ["Welche Haltung vertritt diese Bundesregierung?", "Welche Schritte sind in dieser Wahlperiode vorgesehen?",
+      "Gibt es weitere Programme?", "Welche Kosten entstehen und wer trägt sie?", "Wie viele Bäume gibt es?"]) {
+      const r = await entwurf("kleine_anfrage", anfrage(mit(frei)));
+      assert.deepEqual([r.text, r.weggelasseneFragen], [anfrage([SECHS[0], frei, ...SECHS.slice(2)]), 1], frei);
+    }
+    await gesperrt("Kette unter vier Fragen", anfrage([SECHS[0], FALSCH(1), "Wenn ja, seit wann?", "Wer prüft das dabei?", ...SECHS.slice(2, 4)]));
+  });
   await fall("Anfrage in Berlin: gekürzter Entwurf mit Hinweis; Zwischenspeicher und Anzeige tragen genau diesen Text", async () => {
     const berlin = { id: "mandat-a", parliamentType: "Landtag", state: "Berlin" };
     const r = await entwurf("kleine_anfrage", anfrage(sechs(3)), berlin);
@@ -415,5 +437,5 @@ async function fall(name, pruefe) {
   if (process.argv.includes("--anweisungen")) for (const channel of ["rede", "kleine_anfrage"]) {
     await entwurf(channel, channel === "rede" ? REDE : anfrage(FRAGEN)); console.log(`\n=== ${channel}\n${auftraege.at(-1).prompt}`);
   }
-  console.log(`${n} von 20 bestanden`);
+  console.log(`${n} von 21 bestanden`);
 })();
