@@ -258,6 +258,7 @@ const STANDARD = new Set([
   "supabase-response-timeout-test.js",      // Antwort-Timeout der DB-Engstelle
   "supabase-http2-abbruch-test.js",         // verlorene Antwort unter HTTP/1.1 und HTTP/2 (Node 26)
   "supabase-sperrkonflikt-test.js",         // kurzer Sperrkonflikt des Löschschutzes wird wiederholt
+  "loeschausgang-test.js",                  // eine Löschung wird nie als gescheitert gemeldet, wenn sie doch wirkt
   "supabase-request-limit-test.js",         // echte Requestfrist <=20s, nur verkuerzbare Aufruffrist
   "realkohorte-500-runtime-test.js",         // Zwei-Phasen-Startschutz, kompakter Endweg, Deadline und Ergebnisbindung
   "befund-27a2-schreibschutz-test.js",      // Messwerkzeug kann strukturell nicht schreiben

@@ -106,6 +106,19 @@ async function parallelesSchreiben() {
     } finally { offen.schliessen(); await offen.result; }
   }
 
+  // Der Arbeitsstart hat die Sperre schon, sein Nachweis wartet aber länger, als die App zuhört (5 Sekunden).
+  offen = barrier("lock table helmut_loeschschutz.ausfuehrungen in share mode;");
+  await offen.bereit;
+  const nachFrist = randomUUID();
+  const spaeterStart = new Promise(fertig => execFile(binary("psql"), [...psqlArgs, "-c", beginnen.replace(lauf, nachFrist)], { cwd: repo, env }, (fehler, aus, err) => fertig(aus + err)));
+  await new Promise(weiter => setTimeout(weiter, 4300));
+  offen.schliessen(); await offen.result;
+  const startmeldung = await spaeterStart;
+  pruefe("Wird ein Arbeitsstart erst nach seiner Frist fertig, hinterlässt er keinen Ausführungsnachweis", () => {
+    assert.match(startmeldung, /mandatsloeschung-frist/);
+    assert.equal(sql("select count(*) from helmut_loeschschutz.ausfuehrungen where ausfuehrung=" + quote(nachFrist)), "0");
+  });
+
   // Die Sperre ist frei, aber ein wartender Auftrag des Mandats ist noch in Arbeit, bis die App nicht mehr zuhört.
   offen = barrier("select 1 from public.helmut_jobs where idempotency_key='test-parallel-zwei' for update;");
   await offen.bereit;
