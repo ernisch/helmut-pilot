@@ -97,6 +97,11 @@ let officeDraftErrors = {};
 // Ablehnung bleibt für dieselbe angezeigte Fassung erhalten und verschwindet
 // erst nach bestätigter Aktualisierung des Eintrags oder gültigem Entwurf.
 let officeDraftErrorBindings = {};
+// Ausfälle der Satzprüfung in Folge. Nach zweien ruht „Erneut versuchen“ zehn Minuten, denn jeder Versuch kostet.
+let officePruefausfall = { zahl: 0, seit: 0 };
+function officePruefpause() {
+  return officePruefausfall.zahl >= 2 && Date.now() - officePruefausfall.seit < 10 * 60 * 1000;
+}
 let officeDraftsGenerating = false;
 let officeDraftForegroundCheck = null;
 let officeDraftGeneratingKey = "";
@@ -7220,11 +7225,11 @@ function renderOfficeDraftDetail() {
         <p class="buero-detail-linecheck buero-ki-hinweis">Von KI erstellt. Bitte Aussagen und politische Positionen vor der Verwendung prüfen.</p>
         ${weggelassen ? '<p class="buero-detail-linecheck">Fragen ohne Beleg wurden weggelassen.</p>' : ""}${grundlageHinweis ? `
         <p class="buero-detail-linecheck">${escapeHtml(grundlageHinweis)}</p>` : ""}
-        ${vorlaeufig && !loading ? '<button class="secondary-button" type="button" data-office-generate>Erneut versuchen</button>' : ""}
+        ${vorlaeufig && !loading && !officePruefpause() ? '<button class="secondary-button" type="button" data-office-generate>Erneut versuchen</button>' : ""}
         <footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${typeof navigator.share === "function" ? `${uiIcon("share")} Teilen` : "Text kopieren"}</button>
         ${typeof navigator.share === "function" && officeShareFallbackKey === key ? '<p class="buero-share-note">Teilen ist hier gerade nicht möglich.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text kopieren</button>' : ""}</footer>`
         : `<div class="buero-draft-state" role="status"><p>${loading ? "Ihr Entwurf wird vorbereitet …" : failed ? escapeHtml(failure.message) : "Für dieses Format liegt noch kein Entwurf vor."}</p>
-        ${!loading && (!failed || failure.retry) ? `<button class="secondary-button" type="button" data-office-generate>${failed ? "Erneut versuchen" : `${escapeHtml(formatName)} erstellen`}</button>` : ""}</div>`}
+        ${!loading && (!failed || failure.retry) && !(officePruefpause() && officeDraftErrors[key] === "satzpruefung-fehlgeschlagen") ? `<button class="secondary-button" type="button" data-office-generate>${failed ? "Erneut versuchen" : `${escapeHtml(formatName)} erstellen`}</button>` : ""}</div>`}
       ${renderOfficeDraftSources(sources)}
     </div>`;
 }
@@ -10436,6 +10441,7 @@ async function generateSelectedOfficeDraft({ userInitiated = false, erneut = fal
   // Ohne Satzprüfung ist der Entwurf nur vorläufig: Der Knopf darf ihn neu erstellen, das bloße Öffnen nicht.
   const vorhanden = officeDraftEntry(decision, format);
   if (vorhanden && !(erneut && vorhanden.vorlaeufig)) return;
+  if (officePruefpause() && (vorhanden || officeDraftErrors[key] === "satzpruefung-fehlgeschlagen")) return;
   if (!officeCreationReady(decision)) {
     officeDraftErrors[key] = "quellenbasis-fehlt";
     officeDraftErrorBindings[key] = officeDraftEntryBinding(decision, format);
@@ -10478,6 +10484,8 @@ async function generateSelectedOfficeDraft({ userInitiated = false, erneut = fal
       officeDraftErrorBindings[key] = entryBinding;
       return;
     }
+    if (result.satzpruefungAusgefallen || result.fallbackReason === "satzpruefung-fehlgeschlagen") officePruefausfall = { zahl: officePruefpause() ? 2 : officePruefausfall.zahl % 2 + 1, seit: Date.now() };
+    else if (result.aiEnabled) officePruefausfall = { zahl: 0, seit: 0 };
     if (!result.aiEnabled || result.degraded || !isValidDraft(result.text) || !String(result.text || "").trim()) {
       const safeReasons = new Set(["quellenbasis-fehlt", "anlass-nicht-verfuegbar", "zustaendigkeit-offen", "budget-erschoepft", "entwurf-nicht-freigegeben", "entwurf-nicht-beauftragt", "kostenpruefung-fehlgeschlagen", "satzpruefung-fehlgeschlagen", "format-unbekannt"]);
       officeDraftErrors[key] = safeReasons.has(result.fallbackReason) ? result.fallbackReason : "ki-fehler";
