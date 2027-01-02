@@ -210,7 +210,7 @@ t("live-woche hat sieben Tage, feste Prüfpunkte und ist in der CI von Hand star
   assert(NAMEN.length >= 26 && new Set(NAMEN).size === NAMEN.length);
   const ablauf = fs.readFileSync(path.join(__dirname, "../.github/workflows/manuelle-quellenpruefung.yml"), "utf8");
   assert.match(ablauf, /- live-plan\n\s+- live-woche\n/);
-  assert.match(ablauf, /inputs\.pruefvariante != 'live-woche' && '24' \|\| '22\.24\.0'/, "Die Woche läuft mit dem Node des Servers");
+  assert.match(ablauf, /inputs\.pruefvariante != 'live-woche' && '24' \|\| '26\.15\.1'/, "Die Woche läuft mit dem Node des Servers");
   assert.doesNotMatch(ablauf, /produktionsnah ohne live-woche/, "Über zwei Minuten: nicht im Pflichtlauf");
 });
 t("Schalterabgleich meldet jede Abweichung und verweigert Zugangsdaten", () => {
