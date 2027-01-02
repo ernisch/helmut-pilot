@@ -201,22 +201,28 @@ einer kleinen festen Liste („Das reicht nicht.“), sonst ist der Entwurf leer
 Bitte später erneut versuchen.“, und er lässt sich neu erstellen. Lag nur der Auszug vor, schreibt die KI frei; dort gibt Stufe 2 nur
 Sätze frei, deren Tatsachen ausdrücklich im Auszug stehen. Schalter aus: keine zweite Anfrage.
 
-Ein Entwurf beginnt nur, wenn im Tages- und Minutenlimit noch zwei Plätze frei sind (`bueroPlaetzeFrei`, rein lesend). Das ist keine
-Reservierung: Nimmt ein anderer Lauf den zweiten Platz dazwischen, fällt die Satzprüfung aus.
+Ein Entwurf beginnt nur, wenn im Tages- und Minutenlimit noch zwei Plätze und im Geldbuch zwei Höchstreserven frei sind
+(`bueroPlaetzeFrei`, rein lesend). Das ist keine Reservierung: Nimmt ein anderer Lauf den zweiten Platz dazwischen, fällt die
+Satzprüfung aus. Nach zwei Ausfällen in Folge ruht „Erneut versuchen“ zehn Minuten (je geöffneter App, Neuladen hebt es auf).
+
+**Zitate mit Umgebung (02.01.2027).** Bezieht sich der Folgesatz zurück oder schränkt er ein („Davon sind 300 Millionen gesperrt.“),
+steht er mit im Zitat, sonst entfällt die Stelle. Widerruft er („Das Gegenteil ist richtig.“), entfällt sie immer, ebenso indirekte Rede
+und gedachte Fälle. Eine Forderung gilt nur, wenn der Listenkopf allein die Bundesregierung nennt. An vier echten Antworten bleiben
+56 statt 64 Zitate für Pressemitteilungen und 36 statt 49 für Reden.
 
 **Gemessen ohne echte KI.** Feste Regel allein: von 83 falschen Sätzen zu echten Drucksachen kommt keiner durch (vorher bis zu 72), von den
-Angriffen der Abnahme aber noch 36 von 93 und blind 26 von 30. Sie unterstellen etwas in erlaubter Form („Wer hat die Zahlen geschönt?“)
-und sind Aufgabe der zweiten Stufe. Fällt diese aus, kommt keiner durch. **Ob die zweite Stufe sie erkennt, ist ungeprüft.**
+Angriffen der Abnahmen aber rund die Hälfte. Sie unterstellen etwas in erlaubter Form („Wer hat die Zahlen geschönt?“) und sind Aufgabe
+der zweiten Stufe. Fällt diese aus, kommt keiner durch. **Ob die zweite Stufe sie erkennt, ist ungeprüft.**
 
-**Messlauf vor dem Einschalten.** `scripts/buero-saetze-messen.js --echt` schickt alle Sätze dreimal durch beide Stufen, dazu acht
-vorgegebene und sechs echte erste Entwürfe. Höchstens 90 Anfragen und 0,50 USD über alle Starts zusammen; geplant sind 55 Anfragen,
-geschätzt 0,10 bis 0,35 USD. Bestanden nur, wenn kein glatt falscher Satz und höchstens 2 % der Unterstellungen mindestens einmal
-durchkommen und Stufe 2 mindestens 80 % der guten Sätze erhält. Jeder Ausfall macht das Ergebnis ungültig. Der Lauf nutzt den
-Anfragebau der Luna-Route mit dem Testdeployment von gpt-5-mini und braucht das Ja des Betreibers.
+**Messlauf vor dem Einschalten.** Nur mit Ja des Betreibers: `node scripts/buero-saetze-messen.js <daten.json> --echt`. Er schickt alle
+Sätze dreimal durch Stufe 2, dazu sechs vorgegebene und sechs echte erste Entwürfe. Er nutzt dasselbe Azure-Konto und Luna-Deployment wie
+Production, darum 9 s Abstand und Start nur zwischen 17:00 und 23:30 UTC. Geplant sind 68 Anfragen, höchstens 90 und 0,20 USD über
+alle Starts zusammen (`.helmut-lokal/buero-messlauf-verbrauch.json`). Der Schlüssel kommt aus `MESSLAUF_KEY` oder dem macOS-Schlüsselbund.
+Bestanden nur, wenn kein glatt falscher Satz und höchstens 2 % der Unterstellungen mindestens einmal durchkommen und Stufe 2 mindestens 80 %
+der guten Sätze erhält. Ein Ausfall, eine fehlende Pflichtgruppe oder weniger als 30 Unterstellungen in Stufe 2 machen das Ergebnis ungültig.
 
-**Kosten der zweiten Stufe.** Rund 800 bis 1.200 Token Eingabe (ohne Dokument; beim Auszug bis etwa 3.000) und geschätzt 300 bis 1.000 Token Ausgabe samt Denken: etwa 0,002 bis
-0,005 USD je Entwurf zur Buchungsobergrenze (0,50/4,00 USD je Million), höchstens 0,011 USD. Jede Prüfung verbraucht einen weiteren
-Platz im Tageslimit der KI-Aufrufe.
+**Kosten der zweiten Stufe.** Mit Luna (0,12/0,60 USD je Million Token) geschätzt unter 0,001 USD je Entwurf, höchstens etwa 0,002 USD. Jede
+Prüfung verbraucht einen weiteren Platz im Tageslimit der KI-Aufrufe.
 
 **Nachweis an echten Texten (02.01.2027, lokal vorliegende PDF-Texte, kein Abruf).** 14 von 17 Dokumenten gegliedert, 3 Auszug (zwei Listen
 Schriftlicher Fragen, eine Beschlussempfehlung). Bei vier Antworten stimmen alle 73 Zuordnungen mit dem von Hand gelesenen Text überein. Für

@@ -322,4 +322,4 @@ if (require.main === module && process.send) {
   });
 }
 
-module.exports = { starteAzure, anfragen, fachanfrage, bericht, liesAzureAntwort, azureDrahtpaket, lageAbsatzHash };
+module.exports = { schluessel, starteAzure, anfragen, fachanfrage, bericht, liesAzureAntwort, azureDrahtpaket, lageAbsatzHash };
