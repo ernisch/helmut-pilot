@@ -41,6 +41,10 @@ for (const [field, metriken] of Object.entries(OPTIONAL_SERIES)) {
 }
 const WAL_WARN_BYTES = 512 * 1024 * 1024;
 const DISK_WARN_RATIO = 0.70;
+// Speicherzusage und Swap-Aktivität sind allein noch kein Druck: gemeldet wird erst zusammen mit
+// knappem RAM oder knapper Swap-Reserve (Dauerbefund ohne Gefahr seit 17.12.2026).
+const KNAPP_RATIO = 0.25;
+const SWAP_SEITEN_JE_SEKUNDE = 2;
 const MIB = 1024 * 1024;
 const MAX_RESPONSE_BYTES = MIB;
 const BY_METRIC = new Map(Object.entries(SERIES).map(([field, metric]) => [metric, field]));
@@ -130,7 +134,10 @@ function bilanz(aktuell, vorher, now) {
     return Number.isFinite(alt) && alt >= 0 && aktuell[field] >= alt ? aktuell[field] - alt : null;
   };
   if (aktuell.available / aktuell.ram < 0.15) befunde.push("wenig-verfuegbarer-speicher");
-  if (aktuell.commit / aktuell.commitLimit >= 0.9) befunde.push("speicherzusage-nahe-grenze");
+  // Ohne Swap gibt es keine Reserve.
+  const knapp = aktuell.available / aktuell.ram < KNAPP_RATIO
+    || !(aktuell.swap > 0) || aktuell.swapFree / aktuell.swap < KNAPP_RATIO;
+  if (aktuell.commit / aktuell.commitLimit >= 0.9 && knapp) befunde.push("speicherzusage-nahe-grenze");
   if (aktuell.swap > 0 && aktuell.swapFree / aktuell.swap < 0.1) befunde.push("swap-reserve-niedrig");
   // Festplatte, WAL und RAM werden getrennt bewertet.
   if (Number.isFinite(aktuell.diskSize) && aktuell.diskSize > 0
@@ -155,7 +162,9 @@ function bilanz(aktuell, vorher, now) {
   const ein = differenz("swapIn"), aus = differenz("swapOut");
   const temporaer = differenz("tempBytes"), anfragen = differenz("statements"), sekunden = differenz("statementSeconds");
   if ([ein, aus, oom, temporaer, anfragen, sekunden].some(v => v === null)) befunde.push("metrikzaehler-neu");
-  if (ein !== null && aus !== null && (ein + aus) / dauer >= 2) befunde.push("swap-aktivitaet-hoch");
+  // Reines Zurückholen alter Seiten ist bei ausreichendem Speicher kein Druck; Auslagern zählt immer.
+  if (ein !== null && aus !== null && (ein + aus) / dauer >= SWAP_SEITEN_JE_SEKUNDE
+      && (knapp || aus / dauer >= SWAP_SEITEN_JE_SEKUNDE)) befunde.push("swap-aktivitaet-hoch");
   if (temporaer !== null && (temporaer * 300 / dauer) >= 32 * MIB) befunde.push("temporaere-sql-auslagerung");
   if (anfragen >= 20 && sekunden !== null && sekunden / anfragen >= 0.25) befunde.push("sql-laufzeit-hoch");
   return { phase: "vergleich", befunde, delta: { dauer, ein, aus, oom, temporaer, anfragen, sekunden } };

@@ -10,15 +10,17 @@ Der Dienst speichert genau die letzte Stichprobe unter /var/lib/helmut-health-wa
 | Festplattenauslastung (getrennt vom RAM, vollstes eingebundenes Volume) | Ab 70 Prozent belegt |
 | WAL-Größe (getrennt vom RAM und von der DB-Dateigröße) | Ab 512 MiB |
 | Datenbankgröße (separater Messwert, keine Löschautomatik) | Nur Anzeige/Diagnose |
-| Virtuelle Speicherzusage | Ab 90 Prozent des vom Anbieter berichteten Zusagelimits |
+| Virtuelle Speicherzusage | Ab 90 Prozent des vom Anbieter berichteten Zusagelimits, **und** RAM oder Swap knapp |
 | Swap-Reserve | Unter 10 Prozent freier Swap |
-| Tatsächliche Swap-Aktivität | Im Vergleichsintervall zusammen mindestens 2 ein- oder ausgelagerte Seiten je Sekunde |
+| Tatsächliche Swap-Aktivität | Mindestens 2 ausgelagerte Seiten je Sekunde; oder ein- und ausgelagert zusammen mindestens 2 je Sekunde, **und** RAM oder Swap knapp |
 | Speicherbedingte Prozessabbrüche | Anstieg des OOM-Zählers |
 | Datenbankverbindungen | Ab 70 Prozent des Verbindungslimits |
 | PgBouncer-Warteschlange | Mindestens ein wartender Client in einer PgBouncer-Stichprobe |
 | Transaktionsdauer | Ab 30 Sekunden laut Exporter |
 | Temporäre SQL-Auslagerung | Mindestens 32 MiB auf fünf Minuten normiert |
 | Mittlere SQL-Laufzeit | Mindestens 250 ms im Intervall bei mindestens 20 erfassten Abfragen |
+
+„Knapp“ heißt: unter 25 Prozent verfügbarer RAM, unter 25 Prozent freier Swap oder kein Swap. Seit 02.01.2027 melden Speicherzusage und reines Zurücklesen alter Seiten allein nicht mehr, weil der Befund seit dem 17.12. dauerhaft anstand, ohne dass Speicher fehlte. Die Messwerte stehen weiter in jedem Lauf im Journal.
 
 Swap-Bestand, Paging und Speicherzusage erscheinen getrennt. Belegte Swap-Seiten zeigen, welcher Teil des Swap-Bereichs belegt ist. Ihre Ein- und Auslagerung wird über die Änderung zweier Zähler erfasst. Temporäre SQL-Dateien sind ein eigener Datenbankzähler.
 
