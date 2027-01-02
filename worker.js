@@ -352,21 +352,21 @@ async function betreibeKostenabgleich(env = process.env) {
   }
 }
 
-// Nur Zahlen ins Protokoll. Ein Fehler hält den Quellenabruf nicht auf.
+// Nur Zahlen und feste Gründe ins Protokoll. Ein Fehler hält den Quellenabruf nicht auf.
 async function betreibeNutzungsring(env = process.env) {
   const modus = nutzungsring.modus(env);
   if (modus === "aus") return null;
-  const melde = angaben => console.log(JSON.stringify({ dienst: "quellenworker", ...angaben }));
   try {
     const storage = require("./lib/helmut/storage");
     const ergebnis = modus === "an" ? await nutzungsring.kuerze(storage)
       : nutzungsring.plane(await readAuthStore({ strict: true, fields: nutzungsring.FELDER }),
         { ringMax: storage.LLM_USAGE_RING_MAX });
-    melde({ ereignis: modus === "an" ? "nutzungsring" : "nutzungsring-trocken", entfernt: ergebnis.entfernt,
-      verbleibend: ergebnis.verbleibend ?? ergebnis.liste.length, grund: ergebnis.grund });
+    console.log(JSON.stringify({ dienst: "quellenworker", ereignis: modus === "an" ? "nutzungsring" : "nutzungsring-trocken",
+      entfernt: ergebnis.entfernt, verbleibend: ergebnis.verbleibend ?? ergebnis.liste.length,
+      grund: ergebnis.grund ? protokollGrund(ergebnis.grund) : undefined }));
     return modus === "an" ? ergebnis : null;
   } catch {
-    melde({ ereignis: "nutzungsring-fehler" });
+    console.log(JSON.stringify({ dienst: "quellenworker", ereignis: "nutzungsring-fehler" }));
     return null;
   }
 }
