@@ -7084,7 +7084,7 @@ function renderOfficeView() {
 
 function uiOfficeSelection(decision, format) {
   const cached = officeDraftEntry(decision, format);
-  return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)) };
+  return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)), weggelassen: Boolean(cached?.weggelassen) };
 }
 
 function renderOfficeTopicEvidence(decision, mitHinweis = false) {
@@ -7176,7 +7176,7 @@ function officeDraftFailure(reason) {
 
 function renderOfficeDraftDetail() {
   if (!selectedOfficeDraft) return "";
-  const { decision, format, text } = selectedOfficeDraft;
+  const { decision, format, text, weggelassen } = selectedOfficeDraft;
   const key = officeDraftKey(decision, format);
   if (officeDraftErrors[key] === "anlass-nicht-verfuegbar") {
     // Fuer einen entfernten Anlass nur der Verfuegbarkeitshinweis und der Rueckweg.
@@ -7204,6 +7204,7 @@ function renderOfficeDraftDetail() {
       </header>
       ${text ? `<div class="buero-detail-body"${kiMerkmal()}>${String(text).split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p)}</p>`).join("")}</div>
         <p class="buero-detail-linecheck buero-ki-hinweis">Von KI erstellt. Bitte Aussagen und politische Positionen vor der Verwendung prüfen.</p>
+        ${weggelassen ? '<p class="buero-detail-linecheck">Fragen ohne Beleg wurden weggelassen.</p>' : ""}
         <footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${typeof navigator.share === "function" ? `${uiIcon("share")} Teilen` : "Text kopieren"}</button>
         ${typeof navigator.share === "function" && officeShareFallbackKey === key ? '<p class="buero-share-note">Teilen ist hier gerade nicht möglich.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text kopieren</button>' : ""}</footer>`
         : `<div class="buero-draft-state" role="status"><p>${loading ? "Ihr Entwurf wird vorbereitet …" : failed ? escapeHtml(failure.message) : "Für dieses Format liegt noch kein Entwurf vor."}</p>
@@ -10248,10 +10249,13 @@ function activeOfficeFormats(decision) {
     .filter(v => typeof v === "string").map(v => v.trim().toLowerCase())
     .filter(v => ["bundestag", "landtag"].includes(v)));
   const parliamentType = levels.size === 1 ? (levels.has("landtag") ? "Landtag" : "Bundestag") : "";
-  const parlamentEindeutig = Boolean(parliamentType
-    && (parliamentType !== "Landtag" || String(profile?.state || profile?.bundesland || "").trim()));
+  const state = String(profile?.state || profile?.bundesland || "").trim();
+  const parlamentEindeutig = Boolean(parliamentType && (parliamentType !== "Landtag" || state));
+  // Das Berliner Abgeordnetenhaus nennt das Format anders; ai.js nutzt im Auftrag denselben Namen.
+  const schriftlich = parliamentType === "Landtag" && state.toLowerCase() === "berlin";
   return OFFICE_FORMATS.filter((f) => f.id !== "intern" && (f.id !== "kleine_anfrage" || parlamentEindeutig)
-    && (f.id !== "anfrage" || (parlamentEindeutig && Boolean(decision?.bueroAusschuesse?.length))));
+    && (f.id !== "anfrage" || (parlamentEindeutig && Boolean(decision?.bueroAusschuesse?.length))))
+    .map((f) => f.id === "kleine_anfrage" && schriftlich ? { ...f, label: "Schriftliche Anfrage" } : f);
 }
 
 function officeDraftCacheKey() {
@@ -10450,7 +10454,8 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
       officeDraftErrorBindings[key] = entryBinding;
       return;
     }
-    officeDrafts[key] = { text: result.text, source: "ki", binding, createdAt: Date.now() };
+    officeDrafts[key] = { text: result.text, source: "ki", binding, createdAt: Date.now(),
+      ...(result.weggelasseneFragen ? { weggelassen: true } : {}) };
     delete officeDraftErrors[key];
     delete officeDraftErrorBindings[key];
     try { localStorage.setItem(cacheKey, JSON.stringify(officeDrafts)); } catch (_) {}
