@@ -210,6 +210,51 @@ test("Tatsaechliche Wirtschaft-Zeitaenderung, Zusatz-TOP und Frist; historische 
   A.equal(merged.startsAt, "2026-11-11T08:00:00.000Z"); A.equal(merged.tops.length, 2);
   A.equal(merged.visibility, "nichtoeffentlich"); A.equal(merged.state, "geplant");
 });
+test("Vermerk als Hauptwort, Verlegung oder späterer Beginn nimmt dem TOP die Drucksache, ein Vorlagentitel nicht", () => {
+  const verweise = zusatz => { const text = body().replace("BT-Drucksache 21/8119", `BT-Drucksache 21/8119\n${zusatz}`);
+    return B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]).tops[0].references; };
+  for (const vermerk of ["Absetzung", "- Vertagung -", "Verlegung", "Verschiebung", "Verta-\ngung", "Absetzung von TOP 1", "Absetzung von 21/8119",
+    "verlegt auf 20. Januar", "Beginn und Ende verschieben sich", "Aufruf am Folgetag", "Der Ausschuss tagt später", "Kein Aufruf", "erst ab 11 Uhr"])
+    A.deepEqual(verweise(vermerk), [], vermerk);
+  for (const titel of ["Steuerliche Absetzung von Handwerkerleistungen", "Absetzung für Abnutzung anpassen", "Verlegung von Erdkabeln beschleunigen",
+    "Verschiebung der Frist im Beispielrecht", "Vertagungsverbot für Beispielgremien", "Folgetagsregelung im Beispielrecht"])
+    A.deepEqual(verweise(titel), ["21/8119"], titel);
+});
+test("Im Titelplatz einer Mitteilung gilt auch 15h00 und „Ausschuss tagt“ nicht als Titel", () => {
+  const M = require("../lib/helmut/quellen-bundestag-mitteilung");
+  const lies = zusatz => M.lies(`21. Wahlperiode 1. Ergänzungsmitteilung Die Tagesordnung der 59. Sitzung des Ausschusses für Wirtschaft und Energie am
+Mittwoch, dem 11. November 2026, 10:30 Uhr wird um folgenden Tagesordnungspunkt ergänzt:
+Tagesordnungspunkt 2
+Unterrichtung durch die Bundesregierung
+Bericht zum synthetischen Testgegenstand ${zusatz}
+BT-Drucksache 21/8119`);
+  A.equal(lies("")?.nummer, 1);
+  for (const zusatz of ["15h00", "Ausschuss tagt später", "Absetzung", "Verlegung auf den Nachmittag"]) A.equal(lies(zusatz), null, zusatz);
+  A.equal(lies("und die Absetzung von Beispielkosten")?.nummer, 1);
+});
+test("Eine Zeitspanne in der Liste zählt mit ihrem Beginn", () => {
+  const zeiten = angabe => B.dokumentLinks(q, row(0).replace("09:00 Uhr", angabe))[0].listedTimes;
+  for (const angabe of ["9.30 - 11.00 Uhr", "9.30 – 11 Uhr", "9.30 Uhr bis 11.00 Uhr", "9.30-11.00 Uhr"]) A.deepEqual(zeiten(angabe), ["9:30"], angabe);
+  A.deepEqual(zeiten("9 bis 11 Uhr"), ["9:00"]);
+  A.deepEqual(zeiten("9.30 Uhr und 11.00 Uhr"), ["9:30", "11:00"], "Zwei Zeiten bleiben ein Widerspruch");
+});
+test("Ein Vermerk vor dem ersten TOP zur ganzen Sitzung nimmt ihr den Termin, übliche Kopfzeilen nicht", () => {
+  const lies = zeile => { const text = body().replace("Tagesordnungspunkt 1", `${zeile}\nTagesordnungspunkt 1`);
+    return B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]); };
+  for (const zeile of ["Die Sitzung entfällt", "Die Sitzung fällt aus.", "Die 59. Sitzung am Mittwoch, dem 11. November 2026 fällt leider aus",
+    "Die Sitzung findet nicht statt.", "– ABGESAGT –", "a b g e s a g t", "Die Sitzung wird verschoben", "Die Sitzung wird auf den 20. November verlegt",
+    "Der Ausschuss tagt erst am 12. November", "Der Ausschuss tagt nicht.", "Die Sit-\nzung ent-\nfällt"]) {
+    const d = lies(zeile);
+    A(d.conflicts.includes("sitzung-nicht-eindeutig-gelesen"), zeile);
+    A.equal(B.fasseZusammen([d])[0].startsAt, null, zeile);
+  }
+  for (const zeile of ["Mitteilung", "Sitzungssaal: PLH E.600\tTelefon: +49 30 227-30480", "ACHTUNG! ABWEICHENDER SITZUNGSORT!", "Abweichende Sitzungszeit!",
+    "Die Sitzung ist öffentlich. Eine Anmeldung entfällt.", "Für die Sitzung entfällt die Anmeldung.", "Handys bitte ausschalten.",
+    "Die Sitzung wird in den Saal E.300 verlegt.", "Die Sitzung wurde in das Paul-Löbe-Haus verlegt.", "Die Sitzung wird auf Saal 4.900 verlegt.",
+    "Der Ausschuss tagt öffentlich.", "Der Ausschuss tagt nicht öffentlich.", "Verteiler: Mitglieder"])
+    A.deepEqual(lies(zeile).conflicts, [], zeile);
+  A.equal(require("../lib/helmut/quellen-bundestag-mitteilung").sitzungFaellt("Die 58. Sitzung entfällt.", "59"), false, "Eine andere Sitzung zählt nicht");
+});
 test("Fehlende Zwischenfassungen/gleicher Rang/Datumskonflikt werden nicht still aufgeloest", () => {
   A(B.fasseZusammen([doc(), doc(4, "09:00")])[0].conflicts.includes("fassungskette-unvollstaendig"));
   const sameRank = B.fasseZusammen([doc(), doc(1), doc(1, "09:00", { url: url(99) })])[0];

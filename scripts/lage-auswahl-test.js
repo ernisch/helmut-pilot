@@ -103,6 +103,21 @@ const nur = async (profile, x) => (await lage(profile, [x, vorgang("bund", "Bund
       mock.timers.setTime(Date.parse(jetzt)); A.equal((await lage(NORD, pool(am))).ids.includes("neu"), soll, `${jetzt} ${am}`); }
     } finally { mock.timers.setTime(JETZT); }
   });
+  await test("Nach bundesweiten Feiertagen zählt Neues seit dem Werktag davor", () => {
+    const { istNeu } = require("../lib/helmut/lage-auswahl");
+    const neu = (jetzt, am) => istNeu({ id: "ko", vorgang_id: "v", headline: "Meldung", status: "neu", understanding_status: "complete" },
+      [{ id: "rd", title: "Meldung", summary: "Die Beteiligten haben ihren Vorschlag öffentlich vorgestellt.", url: "https://example.org/m", published_at: am, source_name: "Testquelle" }], NORD, new Date(jetzt));
+    // [Zeitpunkt in Berlin, letzter Werktag davor]
+    for (const [jetzt, werktag] of [["2027-03-30", "2027-03-25"], ["2027-03-29", "2027-03-25"], ["2027-05-07", "2027-05-05"], ["2027-05-18", "2027-05-14"],
+      ["2027-01-04", "2026-12-31"], ["2027-10-04", "2027-10-01"], ["2028-05-02", "2028-04-28"], ["2028-04-18", "2028-04-13"],
+      ["2027-12-27", "2027-12-24"], ["2026-12-28", "2026-12-24"], ["2026-11-11", "2026-11-10"], ["2027-05-03", "2027-04-30"]]) {
+      const davor = new Date(Date.parse(`${werktag}T12:00:00Z`) - TAG).toISOString().slice(0, 10);
+      A.equal(neu(`${jetzt}T06:10:00+01:00`, `${werktag}T12:00:00Z`), true, `${jetzt} zählt ${werktag}`);
+      A.equal(neu(`${jetzt}T06:10:00+01:00`, `${davor}T12:00:00Z`), false, `${jetzt} zählt ${davor} nicht`);
+    }
+    A.equal(neu("2027-03-29T22:30:00Z", "2027-03-29T12:00:00Z"), true, "Berliner Tag, nicht UTC: schon Dienstag");
+    A.equal(neu("2027-03-29T22:30:00Z", "2027-03-24T12:00:00Z"), false);
+  });
   await test("Auch Plenum heute und heute endende Votenfrist schützen die Drucksache", () => {
     const P = require("../lib/helmut/lage-auswahl"), heute = new Date(JETZT), morgen = "2026-11-12T09:30:00.000Z", beginn = "2026-11-11T09:30:00.000Z";
     const doc = (beleg) => [{ parlamentsBelege: [{ rolle: "Hauptausschuss", sitzungen: [], ...beleg }] }];
@@ -204,6 +219,14 @@ const nur = async (profile, x) => (await lage(profile, [x, vorgang("bund", "Bund
     const gemischt = structuredClone(REGION);
     gemischt.docs.push({ ...gemischt.docs[0], id: "rd-zweite", url: "https://example.org/zweite", summary: "In den Beispielbetrieben arbeiteten 1,3 Tausend Menschen mehr Beschäftigte." });
     A.equal(await nur(NORD, gemischt), true, "Eine zweite Quelle ohne Landesbezug genügt");
+  });
+  await test("Gerichtssenate sind keine Landeseinrichtung, der Senat eines Stadtstaats schon", async () => {
+    const satz = subjekt => region("Neue Regel für Beschäftigte", `${subjekt} in Berlin hat über Beschäftigte entschieden.`, { ebene: "land" });
+    for (const subjekt of ["Der Erste Senat", "Der 1. Senat", "Der Zweite Senat", "Der Senat des Oberverwaltungsgerichts", "Der Senat des Hamburgischen Finanzgerichts",
+      "Ein Richter des 12. Senats"]) A.equal(await nur(NORD, satz(subjekt)), true, subjekt);
+    for (const subjekt of ["Der Berliner Senat", "Der Senat", "Der Berliner Senat vor dem Verwaltungsgericht"]) A.equal(await nur(NORD, satz(subjekt)), false, subjekt);
+    for (const [land, name] of [["Hamburger", "Hamburg"], ["Bremer", "Bremen"]])
+      A.equal(await nur(NORD, region("Neue Regel für Beschäftigte", `Der ${land} Senat hat in ${name} über Beschäftigte entschieden.`, { ebene: "land" })), false, land);
   });
   await test("Landtagsmandate bleiben unverändert, und ohne passenden Vorgang bleibt die Lage ehrlich leer", async () => {
     A.equal(await nur({ ...NORD, id: "lokal-landtag", parliamentType: "Landtag" }, REGION), true);
