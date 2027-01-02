@@ -40,7 +40,7 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 ## Aktueller Arbeitsstand / Übergabe
 
 - **02.01.2027, Tagesordnungen weiterer Bundestagsausschüsse (teilweise abgeschlossen: Code und Migration fertig, nichts eingeschaltet).**
-  - Branch `claude/ausschuss-tagesordnungen-20270102`. Bisher gab es Tagesordnungen nur für drei Ausschüsse. Vorbereitet sind 20 weitere,
+  - [#2031](https://github.com/ernisch/helmut-pilot/pull/2031), Branch `claude/ausschuss-tagesordnungen-20270102`. Bisher gab es Tagesordnungen nur für drei Ausschüsse. Vorbereitet sind 20 weitere,
     auf demselben Abrufweg; Adressen und Befund im [Faktenbetrieb](betrieb/bundestag-faktenbetrieb-20261118.md). Es fehlt nur der
     Petitionsausschuss: Er veröffentlicht keine Liste seiner Tagesordnungen.
   - **Einschalten, nur mit Ja des Betreibers:** erst den Code ausrollen, dann in der geschützten Betriebsumgebung den Wert von
@@ -50,7 +50,7 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
     drei Seiten und ein bis fünf PDF. In der Sitzungswoche vom 16.12.2026 wären es für alle 20 Ausschüsse 113 Abrufe, davon 53 PDF.
   - **Grenze:** Kommt eine Änderungs- oder Ergänzungsmitteilung, die Helmut nicht vollständig erklären kann, verschwindet die Sitzung aus dem
     Radar. Keine der 30 aufgezeichneten Mitteilungen ist heute lesbar. Am 16.12. früh hätten deshalb 7 von 20 Ausschüssen eine Karte gehabt,
-    Finanzen, Haushalt und Inneres nicht. Nächster sinnvoller Schritt: den Leser in `quellen-bundestag-mitteilung.js` mit diesen
+    Finanzen, Haushalt und Inneres nicht. Bei Finanzen kam die erste Mitteilung schon am Tag der Tagesordnung. Nächster sinnvoller Schritt: den Leser in `quellen-bundestag-mitteilung.js` mit diesen
     Mitteilungen erweitern, mit eigener Abnahme.
 
 - **02.01.2027, Gesamtstand (teilweise abgeschlossen: Messlauf der Bürotexte und Livewirkung ab 03.01. offen).**
