@@ -5,6 +5,7 @@
 // Zwei Mandate laufen gleichzeitig. Jeder Inhalt trägt die Marke seines Mandats, damit ein Übertritt sofort auffällt.
 
 const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { once } = require("node:events");
 const { readFileSync } = require("node:fs");
@@ -318,6 +319,18 @@ async function kundenweg({ db, post, basis, adminPasswort }) {
   r = await A.g.post(`/api/privacy/delete?politicianId=${B.id}`, { confirm: "DELETE", politicianId: B.id });
   pruefe("Löschung mit fremder Angabe löscht nichts, auch nicht das eigene Mandat", r.status === 400
     && marken((await A.g.get("/api/tasks")).text, "A") > 0 && marken((await B.g.get("/api/tasks")).text, "B") > 0, r.text.slice(0, 200));
+  // Ein Schreibvorgang des Mandats bleibt offen, bis die Löschung aufgegeben hat.
+  const schreibt = spawn("psql", ["-Xq", "-h", "127.0.0.1", "-p", process.env.HELMUT_TEST_PG_PORT, "-U", process.env.HELMUT_TEST_PG_USER,
+    "-d", db.psql("select current_database()"), "-c", `begin; update profiles set name=name where id='${A.id}'; select pg_sleep(6); commit`],
+  { env: { PATH: process.env.PATH, PGPASSWORD: process.env.PGPASSWORD || "" }, stdio: "ignore" });
+  const geschrieben = once(schreibt, "exit");
+  await warte(1000);
+  r = await A.g.post("/api/privacy/delete", { confirm: "DELETE" });
+  pruefe("Wird gerade gespeichert, sagt die Antwort, dass nichts gelöscht ist", r.status === 409 && /nichts gelöscht/.test(r.data?.error), r.text.slice(0, 200));
+  await geschrieben;
+  await warte(1000);
+  r = await A.g.patch("/api/profile/current", { focusTopics: ["GEHEIM-A Thema"] });
+  pruefe("Das gilt auch danach: Das Mandat kann weiter speichern", r.status === 200 && marken(r.text, "A") > 0, r.text.slice(0, 200));
   r = await A.g.post(`/api/privacy/delete?politicianId=${A.id}`, { confirm: "DELETE", politicianId: B.id });
   pruefe("Löschung vollzogen, nur für das eigene Mandat", r.data?.ok === true && r.data.politicianId === A.id, r.text.slice(0, 300));
   // Die geteilten Vorgänge der Vorlage sind Nachrichten, keine Mandatsdaten, und bleiben nach Vertrag erhalten.
