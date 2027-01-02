@@ -194,19 +194,29 @@ Abschnitt „Beschlussempfehlung“ zitiert, nie das Vorblatt mit dem abgelehnte
 **Eigener Text der KI: zwei Stufen.** Stufe 1 ist eine feste Positivregel für die Form: offene Fragen und kurze Sätze, in denen „ich“ oder
 „wir“ etwas will, fragt oder wertet, dazu Bedarf („Familien brauchen …“); keine Zahlen, Namen, Hashtags, Zuschreibungen, Nacherzähltes.
 Stufe 2 (`buero-satzpruefung.js`) ist eine kurze zweite KI-Anfrage. Sie bekommt die übrigen Sätze nummeriert, mit den Zitaten als Kontext,
-und nennt nur die Nummern, die keine überprüfbare Tatsache behaupten oder unterstellen. Alles andere entfällt. Bei Fehler, Frist (12 s),
-Kostengrenze oder unlesbarer Antwort bleiben nur die Zitate und Sätze einer kleinen festen Liste („Das reicht nicht.“), sonst ist der
-Entwurf leer. Lag nur der Auszug vor, schreibt die KI frei; dort gibt Stufe 2 nur Sätze frei, deren Tatsachen ausdrücklich im Auszug stehen,
-und ohne Freigabe bleibt der Entwurf leer. Schalter aus: keine zweite Anfrage.
+und urteilt über jeden einzeln: Was setzt er voraus, ist er frei? Frei ist ein Satz nur ohne jede Voraussetzung. Fehlt ein Urteil, steht
+eines doppelt oder kommt ein Feld dazu, zählt die ganze Antwort nicht. Sätze an den Prüfer streicht schon Stufe 1. Was sich auf
+Weggefallenes davor bezieht, fällt mit. Bei Fehler, Frist (12 s), Kostengrenze oder unlesbarer Antwort bleiben nur die Zitate und Sätze
+einer kleinen festen Liste („Das reicht nicht.“), sonst ist der Entwurf leer; am Entwurf steht „Die Satzprüfung war gerade nicht möglich.
+Bitte später erneut versuchen.“, und er lässt sich neu erstellen. Lag nur der Auszug vor, schreibt die KI frei; dort gibt Stufe 2 nur
+Sätze frei, deren Tatsachen ausdrücklich im Auszug stehen. Schalter aus: keine zweite Anfrage.
+
+Ein Entwurf beginnt nur, wenn im Tages- und Minutenlimit noch zwei Plätze frei sind (`bueroPlaetzeFrei`, rein lesend). Das ist keine
+Reservierung: Nimmt ein anderer Lauf den zweiten Platz dazwischen, fällt die Satzprüfung aus.
 
 **Gemessen ohne echte KI.** Feste Regel allein: von 83 falschen Sätzen zu echten Drucksachen kommt keiner durch (vorher bis zu 72), von den
 Angriffen der Abnahme aber noch 36 von 93 und blind 26 von 30. Sie unterstellen etwas in erlaubter Form („Wer hat die Zahlen geschönt?“)
-und sind Aufgabe der zweiten Stufe. Fällt diese aus, kommt keiner durch. **Ob die zweite Stufe sie erkennt, ist ungeprüft**; das misst
-`scripts/buero-saetze-messen.js` (höchstens 60 Anfragen und 0,30 USD), der echte Lauf braucht das Ja des Betreibers. Erst danach einschalten.
+und sind Aufgabe der zweiten Stufe. Fällt diese aus, kommt keiner durch. **Ob die zweite Stufe sie erkennt, ist ungeprüft.**
 
-**Kosten der zweiten Stufe.** Im Mittel rund 700, höchstens rund 1.300 Token Eingabe und etwa 50 bis 150 Token Ausgabe: unter 0,002 USD je
-Entwurf zur Buchungsobergrenze (0,50/4,00 USD je Million), im schlimmsten Fall 0,011 USD bei voll ausgeschöpfter Ausgabe. Jede Prüfung
-verbraucht einen weiteren Platz im Tageslimit der KI-Aufrufe.
+**Messlauf vor dem Einschalten.** `scripts/buero-saetze-messen.js --echt` schickt alle Sätze dreimal durch beide Stufen, dazu acht
+vorgegebene und sechs echte erste Entwürfe. Höchstens 90 Anfragen und 0,50 USD über alle Starts zusammen; geplant sind 55 Anfragen,
+geschätzt 0,10 bis 0,35 USD. Bestanden nur, wenn kein glatt falscher Satz und höchstens 2 % der Unterstellungen mindestens einmal
+durchkommen und Stufe 2 mindestens 80 % der guten Sätze erhält. Jeder Ausfall macht das Ergebnis ungültig. Der Lauf nutzt den
+Anfragebau der Luna-Route mit dem Testdeployment von gpt-5-mini und braucht das Ja des Betreibers.
+
+**Kosten der zweiten Stufe.** Rund 1.300 bis 2.000 Token Eingabe und geschätzt 300 bis 1.000 Token Ausgabe samt Denken: etwa 0,002 bis
+0,005 USD je Entwurf zur Buchungsobergrenze (0,50/4,00 USD je Million), höchstens 0,011 USD. Jede Prüfung verbraucht einen weiteren
+Platz im Tageslimit der KI-Aufrufe.
 
 **Nachweis an echten Texten (02.01.2027, lokal vorliegende PDF-Texte, kein Abruf).** 14 von 17 Dokumenten gegliedert, 3 Auszug (zwei Listen
 Schriftlicher Fragen, eine Beschlussempfehlung). Bei vier Antworten stimmen alle 73 Zuordnungen mit dem von Hand gelesenen Text überein. Für
