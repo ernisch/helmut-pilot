@@ -124,7 +124,7 @@ test("Der Folgelauf liest die gesicherte Stichprobe. Ein Abruffehler überschrei
   } finally { await fs.rm(dir, { recursive: true }); }
 });
 
-test("Festplatte wird ab 70 Prozent getrennt vom RAM gewarnt; das vollste Volume gewinnt", () => {
+test("Festplatte wird ab 70 Prozent getrennt vom RAM gewarnt; die Datenplatte zählt", () => {
   const disk = `
 node_filesystem_size_bytes{mountpoint="/"} 1000
 node_filesystem_avail_bytes{mountpoint="/"} 900
@@ -141,6 +141,29 @@ node_filesystem_avail_bytes{mountpoint="/data"} 300.0001
 `);
   assert.deepEqual(S.bilanz(knapp, null, 1000).befunde, []);
   assert.equal(knapp.diskSize, 1000);
+});
+
+test("Volle Systemplatte von Supabase ist kein Befund der Datenplatte", () => {
+  const platten = (system, daten) => S.parseMetrics(alsText(gesund) + `
+node_filesystem_size_bytes{device="/dev/a",fstype="ext4",mountpoint="/"} 10359754752
+node_filesystem_avail_bytes{device="/dev/a",fstype="ext4",mountpoint="/"} ${system}
+node_filesystem_size_bytes{device="/dev/b",fstype="ext4",mountpoint="/data"} 8000
+node_filesystem_avail_bytes{device="/dev/b",fstype="ext4",mountpoint="/data"} ${daten}
+`);
+  const normal = platten(1748520960, 6000);
+  assert.equal(normal.diskSize, 8000);
+  assert.equal(normal.systemDiskFree, 1748520960);
+  assert.deepEqual(S.bilanz(normal, null, 1000).befunde, []);
+  assert.deepEqual(S.bilanz(platten(1748520960, 2400), null, 1000).befunde, ["festplattenauslastung-hoch"]);
+  assert.deepEqual(S.bilanz(platten(100000000, 6000), null, 1000).befunde, ["systemplatte-fast-voll"]);
+  const ohneDaten = S.parseMetrics(alsText(gesund) + `
+node_filesystem_size_bytes{mountpoint="/"} 1000
+node_filesystem_avail_bytes{mountpoint="/"} 200
+node_filesystem_size_bytes{mountpoint="/database"} 1000
+node_filesystem_avail_bytes{mountpoint="/database"} 900
+`);
+  assert.equal(ohneDaten.diskFree, 200);
+  assert.equal(ohneDaten.systemDiskSize, undefined);
 });
 
 test("WAL und RAM werden getrennt erkannt und benannt", () => {
