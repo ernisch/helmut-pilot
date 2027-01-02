@@ -13,18 +13,10 @@
 
 ## Inhalt dieses Ordners
 
-### PDF (maßgebliche visuelle Fassung, extern gedruckt via HeadlessChrome)
+### PDF
 
-| Datei | Inhalt | Seiten |
-|---|---|---|
-| `helmut_datenmotor_audit.pdf` | **Auditbericht** (Dokument 1 von 2) | 19 |
-| `helmut_datenmotor_umsetzungsplan.pdf` | **Umsetzungsplan** (Dokument 2 von 2) | 9 |
-| `helmut_datenmotor_audit_und_umsetzungsplan.pdf` | **Gesamtfassung** (Audit + Plan in einem) | 28 |
-
-Die drei PDFs sind die vom Gründer gelieferten Original-Dateien (byte-identisch
-abgelegt). Der Auditbericht und der Umsetzungsplan sind inhaltsgleich mit der
-Gesamtfassung (verifiziert über Schlüsselzahlen); die Gesamtfassung ist die
-zusammengeführte Variante.
+Die drei PDF-Fassungen vom 16.07.2026 wurden am 02.01.2027 entfernt, weil sie den
+Namen der Testperson enthielten. Maßgeblich sind die Markdown-Dokumente.
 
 ### HTML (repo-wartbare visuelle Quelle mit Diagrammen)
 
@@ -32,13 +24,9 @@ zusammengeführte Variante.
 |---|---|
 | `helmut_datenmotor_audit.html` | Visuelle Fassung im Helmut-Stil mit den sechs Diagrammen, Statuslegenden und der Fachbegriff-Legende. Theme-aware (hell/dunkel), druckbar. |
 
-**Hinweis zur Herkunft (ehrlich):** Die Original-Druck-HTML, aus der die
-gelieferten PDFs erzeugt wurden, lag **nicht** bei (die PDFs wurden extern via
-HeadlessChrome gedruckt). `helmut_datenmotor_audit.html` ist daher eine
-**inhaltsgleiche, repo-wartbare Reproduktion** der visuellen Fassung mit
-zusätzlichen, selbst gezeichneten Diagrammen — kein pixelgenauer Nachbau des
-PDF-Layouts. Die **maßgebliche Textfassung** bleiben die PDF- und
-Markdown-Dokumente.
+**Herkunft:** `helmut_datenmotor_audit.html` ist eine inhaltsgleiche, repo-wartbare
+Reproduktion der früheren Druckfassung mit zusätzlichen, selbst gezeichneten
+Diagrammen.
 
 ### Diagramme
 
@@ -81,5 +69,4 @@ chromium --headless --no-sandbox --print-to-pdf=out.pdf \
   --no-pdf-header-footer docs/visual/helmut_datenmotor_audit.html
 ```
 
-Das erzeugte PDF ersetzt **nicht** die gelieferten Original-PDFs, sondern ist die
-druckbare Variante der HTML-Reproduktion.
+Das erzeugte PDF ist die druckbare Variante der HTML-Reproduktion.
