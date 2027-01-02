@@ -381,7 +381,7 @@ Entwicklung läuft auf dem Mac mini, alle Arbeitsbereiche liegen auf der externe
 
 Bewusst NICHT inventarisiert (reine Test-/Probe-Knöpfe ohne Betriebsrelevanz):
 `PARDOK_*` (pardok-shadow-test), `PP_*` (pardok-structure-probe), `S9B_*`
-(sprint9b-verify), `SP_*` (shadow-pilot-crawl), `TMPDIR`.
+(sprint9b-verify), `TMPDIR`.
 
 ## 9. Veraltete Variablen
 

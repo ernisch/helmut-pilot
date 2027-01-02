@@ -17,9 +17,9 @@ und darf NICHT als Pflicht-Check gesetzt werden (er wäre bei deaktivierten
 Preview-Kommentaren dauerhaft ausstehend).
 
 **WARNUNG — pfadgefilterte Workflows NIEMALS als Pflicht-Check setzen:** Neben
-ci.yml laufen drei weitere Workflows auf `pull_request`, aber nur bei Treffern
-ihres Pfadfilters: `verify` (sprint9b-verify.yml), `shadow-pilot`
-(shadow-pilot.yml) und `pardok` (pardok-parser.yml). Als Required Check gesetzt
+ci.yml laufen zwei weitere Workflows auf `pull_request`, aber nur bei Treffern
+ihres Pfadfilters: `verify` (sprint9b-verify.yml) und
+`pardok` (pardok-parser.yml; der Shadow-Pilot ist seit 02.01.2027 entfernt). Als Required Check gesetzt
 bliebe jeder PR ohne Pfad-Treffer dauerhaft auf „Expected" stehen und wäre
 unmergebar. Gleiches gilt für sämtliche Vercel-Checks. Pflicht-Checks sind
 ausschließlich die beiden oben genannten: `Syntax + Offline-Suiten` und
