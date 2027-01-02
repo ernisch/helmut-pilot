@@ -49,7 +49,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
   });
   await test("Nachlesen einer offenen Lage erkennt genau diesen gespeicherten Text, kein fremdes Mandat", async () => {
     const seit = require("../lib/helmut/quellen-tagesbetrieb").zeiten(Date.now()).redaktionsschluss, quittungen = [];
-    const storage = { getRenderedBriefingV3: async () => structuredClone(cache), listProcessRunsRelational: async () => [], recordProcessRun: async q => { quittungen.push(q); return { ok: true }; } };
+    const storage = { getRenderedBriefingV3: async () => structuredClone(cache), listProcessRunsRelational: async () => [], schliesseOffenenProcessRun: async q => { quittungen.push(q); return { geschrieben: true }; } };
     const klaere = id => require("../lib/helmut/ausgabe-klaerung").klaere(seit, { storage, mandate: async () => ({ tenantIds: [id] }), profil: async () => ({ ...profile, id }) });
     A.equal((await klaere(profile.id)).stand, "vollstaendig"); A.equal(quittungen[0].status, "partial", "Der damalige Quellenstand ist nicht belegt");
     A.equal((await klaere("fremd")).stand, "gescheitert");

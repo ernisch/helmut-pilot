@@ -62,6 +62,22 @@ test("Nach einer Übernahme zählt deren eigener Beginn", async t => {
   assert.equal(fs.existsSync(z.offen), false);
 });
 
+test("Ein überlebender alter Lauf schließt nur seinen eigenen Vorgang", async t => {
+  // Einmal hält der alte Lauf das frisch angelegte Verzeichnis, einmal schon eine übernommene Nummer.
+  for (const nummer of [0, 1]) {
+    const z = zustand(t); if (nummer) z.lege(60);
+    const ende = [], lauf = art => briefingLaufGesperrt(art, z.state, () => new Promise(r => ende.push(() => r(FERTIG))), () => "gescheitert");
+    const alter = lauf("lage"); while (ende.length < 1) await warte(5);
+    z.altere(8, nummer ? "1" : "");
+    const neuer = lauf("morgen"); while (ende.length < 2) await warte(5);
+    ende[0](); await alter;
+    assert.equal(fs.existsSync(path.join(z.offen, String(nummer + 1))), true, "Die Sperre des neuen Laufs bleibt");
+    await assert.rejects(briefingLaufGesperrt("lage", z.state, () => assert.fail("dritte Ausgabe"), () => assert.fail("nachgelesen")), /\(läuft\)/);
+    ende[1](); await neuer;
+    assert.equal(fs.existsSync(z.offen), false);
+  }
+});
+
 // Echte Prozesse: der Auslöser wie unter systemd, davor ein nachgestellter Ausgabedienst.
 async function dienst(t, antworte) {
   const ziele = [], server = http.createServer((q, a) => { ziele.push(q.url); antworte(q.url, body => { a.writeHead(200); a.end(JSON.stringify(body)); }); }).listen(0, "127.0.0.1");
@@ -119,7 +135,7 @@ test("Ausgabedienst liest nicht nach, solange eine Ausgabe arbeitet, auch wenn i
 
 // Nachlesen: 05.01.2027, Lage 06:45 Uhr und Briefing 07:10 Uhr Berliner Zeit.
 const LAGE = Date.parse("2027-01-05T05:45:02Z"), MORGEN = Date.parse("2027-01-05T06:10:02Z"), TAG = "2027-01-05";
-function speicher({ briefing = {}, laeufe = [], lesefehler = null, schreibfehler = false } = {}) {
+function speicher({ briefing = {}, laeufe = [], lesefehler = null, schreibfehler = false, nachLesen = null } = {}) {
   const quittungen = [], gelesen = [];
   return { quittungen, gelesen,
     getRenderedBriefingV3: async (mandat, slot, tag, { strict } = {}) => {
@@ -129,8 +145,18 @@ function speicher({ briefing = {}, laeufe = [], lesefehler = null, schreibfehler
       const payload = L.quittung({ tenantId: mandat, berlinTag: tag, status, erzeugtAm: new Date(MORGEN) });
       return { id: L.laufId(mandat, tag), user_id: mandat, slot, generated_at: payload.erzeugtAm, payload };
     },
-    listProcessRunsRelational: async ({ process }) => laeufe.filter(l => l.process === process),
-    recordProcessRun: async q => { quittungen.push(q); return { ok: !schreibfehler }; } };
+    // Wie die Ablage: gefiltert nach Beginn, neueste zuerst, geschrieben wird nur ohne vorhandenen Abschluss.
+    listProcessRunsRelational: async ({ process, limit = 300, beginnAbMs = -Infinity, beginnVorMs = Infinity }) => {
+      const r = structuredClone(laeufe.filter(l => l.process === process && Date.parse(l.startedAt) >= beginnAbMs && Date.parse(l.startedAt) < beginnVorMs).slice(0, limit));
+      nachLesen?.(laeufe); return r;
+    },
+    schliesseOffenenProcessRun: async (q, { vorhanden }) => {
+      if (schreibfehler) throw Error("Supabase storage failed (521)");
+      const alt = laeufe.find(l => l.runId === q.runId); assert.equal(vorhanden, Boolean(alt) && !quittungen.includes(alt));
+      if (alt?.finishedAt) return { geschrieben: false };
+      if (alt) Object.assign(alt, q); else laeufe.unshift({ ...q });
+      quittungen.push(q); return { geschrieben: true };
+    } };
 }
 const deps = (storage, mandate = ["a", "b"], reason = "ok") => ({ storage, mandate: async () => ({ tenantIds: mandate, reason }), profil: async id => ({ id, profileActive: id !== "aus" }) });
 
@@ -156,14 +182,41 @@ test("Ohne lesbaren Stand oder ohne gespeicherte Quittung ist nichts geklärt", 
   } finally { console.error = fehler; }
 });
 
+const LAUF = { process: "briefing-morning", runId: "briefing-morning-alt", startedAt: new Date(MORGEN + 900).toISOString(), finishedAt: null, status: "running" };
 test("Genau eine Quittung je Vorgang: fertige bleibt, offene wird abgeschlossen, Wiederholung behält die Kennung", async () => {
-  const alt = { process: "briefing-morning", runId: "briefing-morning-alt", startedAt: new Date(MORGEN + 900).toISOString(), finishedAt: null };
-  const fertig = speicher({ laeufe: [{ ...alt, finishedAt: alt.startedAt, status: "failed" }] });
+  const fertig = speicher({ laeufe: [{ ...LAUF, finishedAt: LAUF.startedAt, status: "failed" }] });
   assert.equal((await klaere(MORGEN, deps(fertig))).geklaert, true); assert.equal(fertig.quittungen.length, 0);
-  const offen = speicher({ laeufe: [{ ...alt, runId: "gestern", startedAt: new Date(MORGEN - 86400000).toISOString() }, alt] });
-  await klaere(MORGEN, deps(offen)); assert.deepEqual([offen.quittungen[0].runId, offen.quittungen[0].startedAt], [alt.runId, alt.startedAt]);
-  const neu = speicher(); await klaere(MORGEN, deps(neu)); await klaere(MORGEN, deps(neu));
-  assert.equal(new Set(neu.quittungen.map(q => q.runId)).size, 1);
+  const offen = speicher({ laeufe: [{ ...LAUF, runId: "gestern", startedAt: new Date(MORGEN - 86400000).toISOString() }, { ...LAUF }] });
+  await klaere(MORGEN, deps(offen)); assert.deepEqual([offen.quittungen[0].runId, offen.quittungen[0].startedAt], [LAUF.runId, LAUF.startedAt]);
+  const laeufe = [], neu = speicher({ laeufe }); await klaere(MORGEN, deps(neu)); await klaere(MORGEN, deps(neu));
+  assert.deepEqual([laeufe.length, neu.quittungen.length], [1, 1]);
+});
+
+test("Trifft die echte Quittung erst nach dem Lesen ein, bleibt sie stehen", async () => {
+  const laeufe = [{ ...LAUF }], echt = { finishedAt: new Date(MORGEN + 200000).toISOString(), status: "partial", reason: "echte-quittung" };
+  const s = speicher({ laeufe, nachLesen: l => Object.assign(l[0], echt) });
+  assert.equal((await klaere(MORGEN, deps(s))).geklaert, true);
+  assert.deepEqual([laeufe.length, laeufe[0].status, laeufe[0].reason, s.quittungen.length], [1, "partial", "echte-quittung", 0]);
+});
+
+test("Der alte Lauf wird auch hinter vielen neueren gefunden", async () => {
+  const neuere = Array.from({ length: 20 }, (_, i) => ({ ...LAUF, runId: "neu" + i, startedAt: new Date(MORGEN + (20 - i) * 43200000).toISOString(), finishedAt: "x" }));
+  const laeufe = [...neuere, { ...LAUF }], s = speicher({ laeufe }); await klaere(MORGEN, deps(s));
+  assert.deepEqual([laeufe.length, s.quittungen[0].runId, laeufe.at(-1).status], [21, LAUF.runId, "failed"]);
+});
+
+test("Die Ablage schreibt den Abschluss nur, solange keiner gespeichert ist", async () => {
+  const S = require("../lib/helmut/storage"), rufe = [], q = { ...LAUF, finishedAt: new Date(MORGEN + 600000).toISOString(), status: "failed", reason: "ausgabe-nachgelesen-unvollstaendig" };
+  const mit = antwort => ({ bereit: true, request: async (url, o) => { rufe.push({ url, ...o }); return antwort; } });
+  assert.deepEqual(await S.schliesseOffenenProcessRun(q, { vorhanden: true }, mit([{ run_id: q.runId }])), { geschrieben: true });
+  assert.deepEqual(await S.schliesseOffenenProcessRun(q, { vorhanden: true }, mit([])), { geschrieben: false });
+  assert.deepEqual(await S.schliesseOffenenProcessRun(q, {}, mit([])), { geschrieben: false });
+  assert.deepEqual(rufe.map(r => r.method), ["PATCH", "PATCH", "POST"]);
+  assert.match(rufe[0].url, /run_id=eq\.briefing-morning-alt&process=eq\.briefing-morning&finished_at=is\.null/);
+  assert.deepEqual(Object.keys(JSON.parse(rufe[0].body)).sort(), ["created_at", "finished_at", "reason", "status"]);
+  assert.match(rufe[2].headers.Prefer, /ignore-duplicates/);
+  await assert.rejects(S.schliesseOffenenProcessRun(q, { vorhanden: true }, mit(null)), /schreibantwort/);
+  await assert.rejects(S.schliesseOffenenProcessRun(q, { vorhanden: true }, { bereit: true, request: async () => { throw Error("521"); } }), /521/);
 });
 
 test("Außerhalb der Ausgabefenster hat der Handler nichts begonnen", async () => {

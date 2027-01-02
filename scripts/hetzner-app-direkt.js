@@ -158,10 +158,15 @@ function juengsterVorgang(offen) {
 
 const kennung = offen => { const s = fs.statSync(offen); return `${s.ino}-${s.birthtimeMs}`; };
 
-function schliesse(offen) {
-  // Älteste Nummer zuerst: Nach einem Absturz mittendrin gilt der Rest weiter als junger Vorgang.
-  for (const name of fs.readdirSync(offen).sort((a, b) => a - b)) fs.unlinkSync(path.join(offen, name));
-  fs.rmdirSync(offen);
+// Jeder Lauf schließt nur seinen eigenen Vorgang. Hat inzwischen ein anderer übernommen, bleibt dessen Sperre stehen.
+function schliesse(offen, eigen) {
+  try {
+    const juengster = juengsterVorgang(offen);
+    if (juengster.nummer !== eigen.nummer || juengster.kennung !== eigen.kennung) return;
+    // Älteste Nummer zuerst: Nach einem Absturz mittendrin gilt der Rest weiter als junger Vorgang.
+    for (const nummer of fs.readdirSync(offen).map(Number).filter(n => n <= eigen.nummer).sort((a, b) => a - b)) fs.unlinkSync(path.join(offen, String(nummer)));
+    fs.rmdirSync(offen);
+  } catch (error) { if (!["ENOENT", "ENOTEMPTY"].includes(error.code)) throw error; }
 }
 
 async function uebernimm(offen, klaere) {
@@ -182,6 +187,7 @@ async function uebernimm(offen, klaere) {
     throw error;
   }
   console.log(JSON.stringify({ ereignis: "ausgabe-nachgelesen", stand, seit: new Date(vorgang.seitMs).toISOString() }));
+  return { nummer: vorgang.nummer + 1, kennung: vorgang.kennung };
 }
 
 function syncVerzeichnis(pfad) {
@@ -193,10 +199,11 @@ function syncVerzeichnis(pfad) {
 async function briefingAusgeben(art, stateDirectory, ausfuehren, klaere) {
   if (!stateDirectory) throw Error("Geschütztes systemd-Zustandsverzeichnis fehlt.");
   const offen = path.join(stateDirectory, "ausgabe-offen"), beginn = performance.now();
-  try { fs.mkdirSync(offen, { mode: 0o700 }); }
+  let eigen;
+  try { fs.mkdirSync(offen, { mode: 0o700 }); eigen = { nummer: 0, kennung: kennung(offen) }; }
   catch (error) {
     if (error.code !== "EEXIST") throw error;
-    await uebernimm(offen, klaere);
+    eigen = await uebernimm(offen, klaere);
     syncVerzeichnis(offen);
   }
   syncVerzeichnis(stateDirectory);
@@ -205,7 +212,7 @@ async function briefingAusgeben(art, stateDirectory, ausfuehren, klaere) {
   const result = await ausfuehren(art, LAUF_FRIST_MS - Math.ceil(performance.now() - beginn));
   // Nur diese 503 stammt von der Zulassung vor dem Handler. Ein verlorener
   // HTTP-Ausgang bleibt gesperrt. Der nächste reguläre Lauf liest ihn nach.
-  if (ausgangBestaetigt(result) || result.wartung === true) schliesse(offen);
+  if (ausgangBestaetigt(result) || result.wartung === true) schliesse(offen, eigen);
   return result;
 }
 
