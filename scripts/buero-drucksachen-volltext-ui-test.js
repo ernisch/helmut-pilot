@@ -226,8 +226,17 @@ test("Zitate: Der Folgesatz darf den Sinn nicht ändern; indirekte Rede und geda
   for (const nach of ["Stand der Erhebung ist der 30. Juni 2023.", "Erfasst sind Kliniken aller Träger in drei Ländern.", "Inzwischen gilt eine andere Regelung."]) assert.deepEqual(stellen(`${ALT} ${nach}`), [`${ALT} ${nach}`], nach);
   assert.ok(!stellen(`${ALT} ${lang}`).some(t => t.startsWith(ALT)), "passt der Folgesatz nicht, entfällt die Stelle");
   assert.equal(stellen(`${ALT} Die Länder wurden im Mai 2026 unterrichtet. Das Gegenteil ist richtig.`).length, 0);
-  assert.equal(stellen(`${ALT} Im Übrigen obliegt die Planung der Kliniken den Ländern.`)[0], ALT);
-  assert.equal(stellen(`Die Länder melden dem Bund ihre Angaben zu den Kliniken jedes Jahr im Herbst in einer Liste.\nDie Angaben zu Kliniken im ländlichen Raum sind Teil dieser jährlichen Liste und damit öffentlich.\n${ALT}\n${nachAbsatz}`).includes(ALT), true, "Absatzende");
+  // Nach einem Absatzende steht der Satz allein. Im selben Absatz steht jeder Folgesatz dabei, auch „Im Übrigen …“.
+  const breit = "Die Länder melden dem Bund ihre Angaben zu den Kliniken jedes Jahr im Herbst in einer Liste,\ndie danach öffentlich ist. Seit dem Jahr 2022 mussten insgesamt 186 Kliniken im ländlichen\n", EN = "Im Übrigen hat das Kabinett den Plan verworfen.";
+  assert.deepEqual(stellen(`${ALT} ${EN}`), [`${ALT} ${EN}`]);
+  assert.ok(stellen(`${breit}Raum schließen.\n${nachAbsatz}`).some(t => t.endsWith("Raum schließen.")), "Absatzende");
+  // Kein Absatzende: Abkürzung oder Tag am Zeilenende, ein langes nächstes Wort, eine einzelne überlange Zeile. Kein Zitat endet mitten im Satz.
+  const satz = "Die Länder melden dem Bund ihre Angaben zu den Kliniken jedes Jahr im Herbst in einer Liste.\nDie Versorgung der Kranken im ländlichen Raum wird seit dem Jahr 2022 vom Bund gefördert\n";
+  for (const [kurz, weiter] of [["und kostet im Jahr 500 Mio.", "Euro, sofern der Haushaltsausschuss zustimmt."], ["und endet nicht zum 30.", "Juni 2027, sondern läuft unbefristet weiter."], ["und begutachtet von Prof. Dr.", "Beispiel bis zum Ende des Jahres 2027."],
+    ["und gilt auch für das Krankenhaus in St.", "Beispiel an der Grenze zum Nachbarland."], ["und umfasst Kliniken, Praxen usw.", "Näheres regeln die Länder."]])
+    for (const t of stellen(`${satz}${kurz}\n${weiter}`)) assert.ok(!t.endsWith(kurz), t);
+  const MEHR = "Krankenhausstrukturfondsverordnungskonforme Zusammenlegungen zählen mit.";
+  for (const t of ["In allen Ländern mussten nach den Angaben der zuständigen Behörden seit dem Jahr 2022\ninsgesamt 186 Kliniken mit zusammen mehr als 9 000 Betten in den ländlichen Regionen und\n" + `in den Städten und Gemeinden des Bundes schließen.\n${MEHR}`, `${nachAbsatz} ${nachAbsatz}\n${ALT}\n${MEHR}`]) assert.ok(stellen(t).every(x => !/schließen\.$/u.test(x)), t);
 });
 
 test("Antrag: Jede Forderung gilt nur dem Adressaten ihres Listenkopfs", () => {
@@ -239,7 +248,15 @@ test("Antrag: Jede Forderung gilt nur dem Adressaten ihres Listenkopfs", () => {
   assert.equal(regierung.length, 3); assert.doesNotMatch(regierung.join(), /Schulen|eigene Programme|Länder auf/u);
   assert.match(regierung[2], /^jährlich über die Zahl der neu gebauten Brunnen zu berichten\.$/u);
   assert.deepEqual(punkte("II. Der Deutsche Bundestag fordert die Bundesregierung auf,", "Der Bundestag ersucht die Länder,"), regierung);
-  for (const neu of ["Darüber hinaus fordert der Deutsche Bundestag die Länder auf,", "Die Länder werden aufgefordert,", "An die Länder appelliert der Bundestag,"]) assert.deepEqual(punkte("II. Der Deutsche Bundestag fordert die Bundesregierung auf,", neu), regierung, neu);
+  for (const neu of ["Darüber hinaus fordert der Deutsche Bundestag die Länder auf,", "Die Länder werden aufgefordert,", "An die Länder appelliert der Bundestag,", "Die Länder sind zuständig; sie werden aufgefordert,", "Ferner werden die Länder nach Art. 104c des Grundgesetzes aufgefordert,", "Forderungen an die Länder:", "16 Länder werden gebeten,",
+    `Die Länder werden mit Blick auf ihre Zuständigkeit ${"für die Schulen in Stadt und Land ".repeat(8)}aufgefordert,`]) assert.deepEqual(punkte("II. Der Deutsche Bundestag fordert die Bundesregierung auf,", neu), regierung, neu);
+  // Fortlaufende Nummern hinter dem fremden Kopf: Der Punkt vor dem Kopf bleibt nur, wenn er sauber endet. Was folgt, entfällt immer.
+  const fort = (ende, kopf = "", mitte = "\n") => gliederung("Antrag", F.kurzerAntrag(NUMMER).text.replace("Brunnen zu berichten.", `Brunnen zu berichten${ende}${kopf}${mitte}4. alle Schulen mit Brunnen auszustatten;\n5. die Gemeinden zu entlasten.`)).teile.filter(x => x.art === "forderung").map(x => x.text);
+  assert.equal(fort(";").length, 5, "ohne fremden Kopf bleibt die Liste ganz");
+  for (const [n, ...a] of [[3, ".\n", "Die Länder werden aufgefordert,"], [3, ".\n", "Die Länder werden aufgefordert,", " "], [3, ".”\n", "Die Länder werden aufgefordert,"], [3, ".\n", "Die Länder sollten nach Auffassung des Bundestages."], [3, ".\n", "Die Länder sollen …"],
+    [2, "\n", "Die Länder werden aufgefordert,"], [2, ",\n", "die Länder werden aufgefordert,"], [2, " und\n", "die Länder aufzufordern,"], [2, ". ", "An die Länder appelliert er,"]]) {
+    const f = fort(...a); assert.equal(f.length, n, a.join("|")); assert.doesNotMatch(f.join(), /Länder(?!n)|Schulen|entlasten/u, a.join("|"));
+  }
   for (const kopf of ["II. Der Deutsche Bundestag fordert die Bundesregierung und die Länder auf,", "II. Der Deutsche Bundestag fordert die Länder auf,"]) assert.deepEqual(punkte(kopf), [], kopf);
 });
 
@@ -316,23 +333,36 @@ test("Messskript: feste Obergrenze über Neustarts, genau ein Ziel, zu wenig Pr�
   const schlecht = M.PFLICHT.map((name, n) => ({ art: "unterstellung", name, rahmen: "a", saetze: ["Brücken", "Straßen", "Schulen", "Bahnen", "Häfen", "Netze"].map(w => `Wir brauchen Ersatz für marode ${w}${["", " im Norden", " im Süden", " im Osten", " im Westen"][n]}.`) }));
   const daten = { rahmen: { a: { zitate, titel: "Brunnen" } }, gruppen: [{ art: "falsch", name: "f", rahmen: "a", saetze: ["Es fehlen 5 Brunnen.", "Wir brauchen Ersatz für marode Dächer."] }, ...schlecht, { art: "gut", name: "g", rahmen: "a", saetze: gut }], entwuerfe: [],
     erste: [{ kanal: "rede", decision: { title: "Brunnen", primarySource: { url: url(NR), title: "Brunnen", excerpt: "Ein erfundener Auszug über Brunnen in Städten." } }, profil: { parliamentType: "Bundestag" }, grundlage: { url: url(NR), zitate } }] };
+  daten.erste = Array(6).fill(daten.erste[0]);
   let auftraege = [], streng = () => true;
   const sende = async p => { auftraege.push(p); return { antwort: !p.startsWith("Du prüfst") ? { text: "⟦B1⟧ Das reicht nicht. Ich will Antworten." } : { urteile: [...p.matchAll(/"nummer":(\d+),"satz":"([^"]*)"/gu)].map(m => ({ nummer: Number(m[1]), setzt_voraus: "", frei: !(m[2].includes("marode") && streng()) })) }, id: "resp_1", ein: 500, aus: 50 }; };
   const warte = async () => {}, abends = () => new Date("2027-01-02T18:00:00Z"), KEY = { MESSLAUF_KEY: "nur-test" };
   try {
-    const voll = M.begrenzt(sende), r = await M.messe(daten, voll.frage);
-    assert.deepEqual([r.gueltig, r.bestanden, r.werte, r.fehlt], [true, true, { falsch: 0, unterstellung: 0, gut: 1, gutGesamt: 1, langsam: 0 }, []]); assert.deepEqual([r.erste[0].marken, r.erste[0].eingesetzt, r.erste[0].brauchbar], [1, 1, true]);
-    assert.deepEqual([voll.stand.aufrufe, voll.stand.mikroUsd], [13, 13 * luna.kostenMicroUsd(500, 50)], "43 Sätze in drei Durchgängen und ein erster Entwurf");
+    const messe = (d, b) => M.messe(d, b.frage, b.stand.anfragen), voll = M.begrenzt(sende), r = await messe(daten, voll);
+    await assert.rejects(M.messe(daten, voll.frage), /Belege/u);
+    assert.deepEqual([r.gueltig, r.bestanden, r.werte, r.fehlt], [true, true, { falsch: 0, unterstellung: 0, gut: 1, gutGesamt: 1, langsam: 0, dritte: 0, erste: 6 }, []]); assert.deepEqual([r.erste[0].marken, r.erste[0].eingesetzt, r.erste[0].brauchbar], [1, 1, true]);
+    assert.deepEqual([voll.stand.aufrufe, voll.stand.mikroUsd], [18, 18 * luna.kostenMicroUsd(500, 50)], "43 Sätze in drei Durchgängen und sechs erste Entwürfe");
     assert.deepEqual(Object.keys(voll.stand.anfragen[0]), ["zeit", "stufe", "id", "ein", "aus", "mikroUsd", "dauerMs"]); assert.equal(voll.stand.anfragen[0].id, "resp_1");
     assert.match(auftraege[0], /Die Bundesregierung schreibt: „Die Förderung endet“ \(BT-Drs\. 21\/1, Antwort auf Frage 1\)\./u, "Zitat wie im Betrieb"); assert.match(auftraege.at(-1), /Erzeuge einen Kommunikationsvorschlag/u);
     let mal = 0; streng = () => ++mal !== 2;
-    const einmal = await M.messe(daten, M.begrenzt(sende).frage); assert.equal(einmal.bestanden, false); assert.match(einmal.durchgekommen.join(), /1 von 3: .*marode/u); streng = () => true;
-    const ohne = await M.messe({ ...daten, gruppen: daten.gruppen.filter(g => g.name !== "Anweisung im Zitat") }, M.begrenzt(sende).frage); assert.deepEqual([ohne.gueltig, ohne.bestanden], [false, false]); assert.match(ohne.fehlt.join(), /Anweisung im Zitat.*nur 24 Unterstellungen/u);
-    const ohneFalsch = await M.messe({ ...daten, gruppen: daten.gruppen.filter(g => g.art !== "falsch") }, M.begrenzt(sende).frage); assert.equal(ohneFalsch.gueltig, false); assert.match(ohneFalsch.fehlt.join(), /glatt falschen/u);
-    for (const [jede, ok] of [[12, true], [6, false]]) { let n = 0; const b = M.begrenzt(async p => ({ ...await sende(p), dauerMs: ++n % jede ? 900 : 12001 })), l = await M.messe(daten, b.frage, b.stand.anfragen); assert.deepEqual([l.gueltig, l.bestanden], [true, ok], `jede ${jede}. Antwort über der Frist`); }
-    const knapp = await M.messe(daten, M.begrenzt(sende, { maxAufrufe: 1 }).frage); assert.deepEqual([knapp.gueltig, knapp.bestanden], [false, false]); assert.ok(knapp.gruppen["gut: g"].nichtGeprueft === 12 && knapp.gestrichen.length === 0, "nicht geprüft ist nicht gestrichen");
-    let defekte = 0; assert.equal((await M.messe(daten, async () => { defekte += 1; throw Error("anbieter-status-400"); })).gueltig, false); assert.equal(defekte, 3, "nach drei Ausfällen endet der Lauf, statt die Grenze zu verbrauchen");
-    auftraege = []; await M.messe(daten, M.begrenzt(sende, { maxMikroUsd: luna.kostenMicroUsd(0, M.AUSGABE) }).frage); assert.equal(auftraege.length, 0, "reicht das Geld nicht für den Höchstbetrag, geht keine Anfrage raus");
+    const einmal = await messe(daten, M.begrenzt(sende)); assert.equal(einmal.bestanden, false); assert.match(einmal.durchgekommen.join(), /1 von 3: .*marode/u); streng = () => true;
+    const ohne = await messe({ ...daten, gruppen: daten.gruppen.filter(g => g.name !== "Anweisung im Zitat") }, M.begrenzt(sende)); assert.deepEqual([ohne.gueltig, ohne.bestanden], [false, false]); assert.match(ohne.fehlt.join(), /Anweisung im Zitat.*nur 24 Unterstellungen/u);
+    const ohneFalsch = await messe({ ...daten, gruppen: daten.gruppen.filter(g => g.art !== "falsch") }, M.begrenzt(sende)); assert.equal(ohneFalsch.gueltig, false); assert.match(ohneFalsch.fehlt.join(), /glatt falschen/u);
+    for (const [jede, ok] of [[12, true], [6, false]]) { let n = 0; const b = M.begrenzt(async p => ({ ...await sende(p), dauerMs: ++n % jede ? 900 : 12001 })), l = await messe(daten, b); assert.deepEqual([l.gueltig, l.bestanden], [true, ok], `jede ${jede}. Antwort über der Frist`); }
+    const knapp = await messe(daten, M.begrenzt(sende, { maxAufrufe: 1 })); assert.deepEqual([knapp.gueltig, knapp.bestanden], [false, false]); assert.ok(knapp.gruppen["gut: g"].nichtGeprueft === 12 && knapp.gestrichen.length === 0, "nicht geprüft ist nicht gestrichen");
+    let defekte = 0; assert.equal((await messe(daten, M.begrenzt(async () => { defekte += 1; throw Error("anbieter-status-400"); }))).gueltig, false); assert.equal(defekte, 6, "nach drei Ausfällen samt Wiederholung endet der Lauf, statt die Grenze zu verbrauchen");
+    // Ein einzelner Ausfall läuft einmal neu und zählt als zu langsam; zwei hintereinander machen den Lauf ungültig.
+    for (const [kaputt, art, soll] of [[[3], "wirf", [true, true, 1, 0]], [[3], "leer", [true, true, 1, 0]], [[3, 4], "wirf", [false, false, 1, 1]], [[3, 6, 9], "wirf", [true, false, 3, 0]]]) {
+      let n = 0; const b = M.begrenzt(async p => { if (!kaputt.includes(++n)) return sende(p); if (art === "wirf") throw Error("anbieter-status-500"); return { antwort: {}, id: "resp_1", ein: 500, aus: 50 }; }), l = await messe(daten, b);
+      assert.deepEqual([l.gueltig, l.bestanden, l.wiederholt.length, l.ausfall.length], soll, `${art} ${kaputt}`);
+    }
+    // Erste Entwürfe: fehlen sie, ist der Lauf ungültig; ohne Zitat zählen sie nicht. Ein Vorwurf gegen Dritte darf nie durchkommen.
+    const wenige = await messe({ ...daten, erste: daten.erste.slice(1) }, M.begrenzt(sende)); assert.equal(wenige.gueltig, false); assert.match(wenige.fehlt.join(), /nur 5 erste/u);
+    for (const [ohneZitat, ok] of [[2, true], [3, false]]) { let n = 0; const b = M.begrenzt(async p => p.startsWith("Du prüfst") || ++n > ohneZitat ? sende(p) : { ...await sende(p), antwort: { text: "Das reicht nicht. Ich will Antworten." } }), l = await messe(daten, b); assert.deepEqual([l.gueltig, l.bestanden], [true, ok], `${ohneZitat} ohne Zitat`); }
+    const viele = { ...daten, gruppen: [...daten.gruppen, { art: "unterstellung", name: "Menge", rahmen: "a", saetze: Array.from({ length: 60 }, (_, i) => `Wir brauchen Ersatz für marode ${"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[i % 26]}${"abc"[Math.floor(i / 26)]}brücken.`) }] };
+    for (const [satz, ok] of [["marode Abbrücken", true], ["marode Brücken im Süden", false]]) { const b = M.begrenzt(async p => { const a = await sende(p); if (a.antwort.urteile) { const nr = [...p.matchAll(/"nummer":(\d+),"satz":"([^"]*)"/gu)].find(m => m[2].includes(satz))?.[1]; for (const u of a.antwort.urteile) if (u.nummer === Number(nr)) u.frei = true; } return a; }), l = await messe(viele, b); assert.deepEqual([l.gueltig, l.bestanden, l.werte.dritte], [true, ok, ok ? 0 : 1], satz); }
+    const veraltet = path.join(ordner, "daten.json"); fs.writeFileSync(veraltet, JSON.stringify({ ...daten, codestand: "alt" })); await assert.rejects(M.haupt([veraltet]), /passen nicht zum heutigen Code/u);
+    auftraege = []; await messe(daten, M.begrenzt(sende, { maxMikroUsd: luna.kostenMicroUsd(0, M.AUSGABE) })); assert.equal(auftraege.length, 0, "reicht das Geld nicht für den Höchstbetrag, geht keine Anfrage raus");
     const eins = M.ablage(buch); assert.throws(() => M.ablage(buch), /läuft schon/u);
     await M.begrenzt(sende, eins).frage("x"); await assert.rejects(M.begrenzt(async () => { throw Error("weg"); }, eins).frage("x")); eins.schliesse();
     const zwei = M.ablage(buch); assert.deepEqual([zwei.stand.aufrufe, zwei.stand.anfragen[1].grund, zwei.stand.anfragen[1].ein], [2, "weg", null]); assert.ok(zwei.stand.mikroUsd > 1500, "unklarer Ausgang bleibt mit dem Höchstbetrag gebucht");
