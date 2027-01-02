@@ -1164,9 +1164,13 @@ async function handleRequest(request, response) {
       const result = await deleteProfileData(politicianId);
       // Die Betriebsquittung darf nach der Kaskade keine gelöschten
       // Mandats- oder Verbindungsdaten neu anlegen.
-      const auditStatus = result?.loeschstatus === "wartet-auf-mandatsarbeit"
-        ? "wartet auf Mandatsarbeit"
-        : "TEILWEISE FEHLGESCHLAGEN — Nacharbeit noetig";
+      const auditStatus = {
+        "wartet-auf-mandatsarbeit": "wartet auf Mandatsarbeit",
+        "gesperrt-bitte-erneut": "gesperrt, Abschluss unbestaetigt — Loeschung erneut ausloesen",
+        "loeschung-unbestaetigt": "Ausgang unbestaetigt — Loeschung erneut ausloesen"
+      }[result?.loeschstatus] || "TEILWEISE FEHLGESCHLAGEN — Nacharbeit noetig";
+      if (["gesperrt-bitte-erneut", "loeschung-unbestaetigt"].includes(result?.loeschstatus))
+        verfolgeSystemfehler({ scope: "privacy-delete", message: result.loeschstatus, path: url.pathname });
       await accounts.recordAudit({
         action: "privacy.delete",
         detail: result?.ok ? "vollstaendig" : auditStatus

@@ -94,7 +94,10 @@ Reihenfolge beim Freischalten, jeder Schritt mit eigener Freigabe:
 Gewöhnliche Vorgänge eines Mandats (Schreiben, Einreihen, Übernehmen, Arbeitsstart, Kostenzeile) nehmen die Sperre geteilt und
 laufen nebeneinander. Nur die Löschfunktionen nehmen sie exklusiv: Sie warten höchstens 3 Sekunden auf offene Schreibvorgänge und
 brechen dann mit `mandatsloeschung-frist` ab. Dasselbe gilt, wenn das Setzen der Sperre insgesamt länger als 7 Sekunden braucht. Die
-App wartet 10 Sekunden, eine als gescheitert gemeldete Löschung wirkt deshalb nicht nachträglich. Solange eine Löschung wartet oder prüft, werden neue Schreibvorgänge dieses Mandats mit `55P03`
+App wartet 10 Sekunden. Das allein schließt eine nachträgliche Wirkung nicht aus: Die Frist der App zählt ab der Einreihung im Prozess,
+die der Datenbank erst ab Funktionsbeginn, `HELMUT_SUPABASE_TIMEOUT_MS` kann die 10 Sekunden kürzen, und die Verbindung kann abreißen.
+Nach jedem unklaren Ausgang liest die App deshalb den gespeicherten Stand und meldet nur ihn: gelöscht, `gesperrt-bitte-erneut` oder
+`loeschung-unbestaetigt`. „Dieser Versuch hat nichts gelöscht“ steht nur dort, wo es belegt ist. Solange eine Löschung wartet oder prüft, werden neue Schreibvorgänge dieses Mandats mit `55P03`
 (`mandatsloeschung-sperrkonflikt`) abgewiesen. `storage-transport.js` wiederholt genau diese Abweisung kurz, falls die Prüfung
 die Löschung ablehnt und das Mandat bleibt. Ist die Löschsperre gesetzt, ist jedes Schreiben endgültig abgewiesen. Bis zum
 02.01.2027 schlossen sich in der noch nicht angewendeten Migration auch gewöhnliche Schreibvorgänge gegenseitig aus.

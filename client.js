@@ -3370,20 +3370,28 @@ function bindAdmActions() {
       }
       btn.disabled = true;
       try {
-        const res = await apiSend("POST", `/api/privacy/delete?politicianId=${encodeURIComponent(pid)}`, { confirm: "DELETE" });
+        const res = await apiSend("POST", `/api/privacy/delete?politicianId=${encodeURIComponent(pid)}`, { confirm: "DELETE" }, PRIVACY_DELETE_TIMEOUT_MS);
         if (res.ok && res.json && res.json.ok) {
           showToast("Mandatsdaten gelöscht — Audit-Eintrag geschrieben.");
         } else if (res.ok && res.json && res.json.ok === false) {
-          showToast(privacyDeleteStatus(res.json) || "Löschung TEILWEISE fehlgeschlagen — bitte Audit-Log prüfen.");
+          const stand = privacyDeleteStatus(res.json) || "Löschung TEILWEISE fehlgeschlagen — bitte Audit-Log prüfen.";
+          showToast(stand);
+          // Ohne Profil verschwindet das Mandat nach dem Neuladen aus dieser Karte. Die Wiederholung bleibt deshalb hier möglich.
+          if (["gesperrt-bitte-erneut", "loeschung-unbestaetigt", "mandatsdaten-verblieben", "teilweise"].includes(res.json.loeschstatus)) {
+            if (err) err.textContent = stand;
+            btn.disabled = false;
+            return;
+          }
         } else {
-          if (err) err.textContent = (res.json && res.json.error) || `Löschung fehlgeschlagen (HTTP ${res.status}).`;
+          if (err) err.textContent = res.status >= 500 ? PRIVACY_DELETE_UNKLAR
+            : (res.json && res.json.error) || `Dieser Versuch hat nichts gelöscht (HTTP ${res.status}).`;
           btn.disabled = false;
           return;
         }
         admPrivacyConfirm = null;
         await admAfterMutation(["overview", "customers", "audit", "feedback", "daily"]);
       } catch (_) {
-        if (err) err.textContent = "Netzwerkfehler — Zustand unklar, bitte Audit-Log prüfen.";
+        if (err) err.textContent = PRIVACY_DELETE_UNKLAR;
         btn.disabled = false;
       }
     });
@@ -8725,11 +8733,11 @@ function selectedDecision() {
   };
 }
 
-async function apiSend(method, path, body) {
+async function apiSend(method, path, body, timeoutMs) {
   const generation = privateAccessGeneration;
   const options = { method, headers: { "Content-Type": "application/json" } };
   if (body !== undefined) options.body = JSON.stringify(body);
-  const res = await fetchWithTimeout(path, options);
+  const res = await fetchWithTimeout(path, options, timeoutMs);
   let json = null;
   try {
     json = await res.json();
@@ -9626,7 +9634,7 @@ function bindActions() {
         window.location.reload();
       } catch (error) {
         console.error(error);
-        showToast("Daten konnten nicht gelöscht werden");
+        showToast(error?.meldung || PRIVACY_DELETE_UNKLAR);
         button.disabled = false;
         button.textContent = originalText;
       }
@@ -9881,6 +9889,10 @@ async function exportPrivacyData() {
   URL.revokeObjectURL(url);
 }
 
+// Eine Löschung kann bis zu einer Minute dauern. Bleibt die Antwort aus, kann sie trotzdem gewirkt haben.
+const PRIVACY_DELETE_TIMEOUT_MS = 90000;
+const PRIVACY_DELETE_UNKLAR = "Der Ausgang der Löschung ist noch nicht bestätigt. Sie kann trotzdem wirken. Bitte in einer Minute erneut löschen.";
+
 function privacyDeleteStatus(result) {
   switch (result?.loeschstatus) {
     case "wartet-auf-mandatsarbeit":
@@ -9891,6 +9903,12 @@ function privacyDeleteStatus(result) {
       return "Die Löschung wartet auf die Klärung gemeinsam genutzter Quellen. Bitte den Administrator informieren.";
     case "mandatsloeschung-nicht-freigegeben":
       return "Die Mandatslöschung ist für diese Umgebung noch gesperrt.";
+    case "gesperrt-bitte-erneut":
+    case "mandatsdaten-verblieben":
+    case "teilweise":
+      return "Das Mandat ist gesperrt, die Löschung ist noch nicht abgeschlossen. Bitte in einer Minute erneut löschen.";
+    case "loeschung-unbestaetigt":
+      return PRIVACY_DELETE_UNKLAR;
     default:
       return null;
   }
@@ -9901,9 +9919,11 @@ async function deletePrivacyData() {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ confirm: "DELETE" })
-  });
-  if (!response.ok) throw new Error(`Privacy delete failed: ${response.status}`);
-  return response.json();
+  }, PRIVACY_DELETE_TIMEOUT_MS);
+  if (response.ok) return response.json();
+  // Nur eine begründete Absage (4xx) belegt, dass dieser Versuch nichts gelöscht hat.
+  const grund = response.status < 500 ? (await response.json().catch(() => null))?.error : null;
+  throw Object.assign(new Error(`Privacy delete failed: ${response.status}`), { meldung: grund || null });
 }
 
 function lines(value) {
