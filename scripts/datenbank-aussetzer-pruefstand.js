@@ -62,7 +62,8 @@ async function main() {
       body: JSON.stringify({ id: "pruefstand-" + schluessel, data: {} }) });
     return { ok: true };
   };
-  const stelleUhr = ms => { const zeit = new Date(ms).toISOString().slice(0, 19).replace("T", " "); fs.writeFileSync(process.env.HELMUT_TEST_UHR, zeit + "\n"); };
+  // In einem Schritt ersetzt: Eine halb geschriebene Uhr beendet PostgreSQL.
+  const stelleUhr = ms => { const zeit = new Date(ms).toISOString().slice(0, 19).replace("T", " "); const neu = process.env.HELMUT_TEST_UHR + ".neu"; fs.writeFileSync(neu, zeit + "\n"); fs.renameSync(neu, process.env.HELMUT_TEST_UHR); };
   const leere = () => db.psql(`truncate public.helmut_anbieter_fenster, public.process_runs, public.helmut_jobs cascade;
     delete from public.helmut_store where id like 'main-quellen%'; update public.helmut_store set data='{"users":[],"sessions":[]}' where id='main-auth';`);
   // Je Termin sind zwei Aufträge fällig.
