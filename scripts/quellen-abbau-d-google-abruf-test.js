@@ -124,10 +124,10 @@ test("Der Programmtext enthält keinen Google-Abruf mehr, nur benannte Leser alt
   for (const verz of ["lib", "api", "lambda"]) for (const d of fs.readdirSync(path.join(ROOT, verz), { recursive: true })) if (/\.m?js$/.test(d)) dateien.push(path.join(verz, d));
   const quelltext = dateien.map(d => [d, fs.readFileSync(path.join(ROOT, d), "utf8")]);
   A(quelltext.length > 100);
-  // Diese drei vergleichen oder lesen gespeicherte Adressen (Abbauplan Schritt I).
+  // Nur noch die Fundstelle gespeicherter Dokumente wird verglichen (Abbauplan Schritt I).
   A.deepEqual(quelltext.filter(([, t]) => /https?:\/\/news\.google/.test(t)).map(([d]) => d).sort(),
-    ["lib/helmut/oeffentliche-suchbegriffe.js", "lib/helmut/radar-veroeffentlichungen.js", "lib/helmut/source-demand.js"]);
-  for (const [d, t] of quelltext) A(!/DotsSplashUi|resolveArticleUrl|createGoogleNewsGate|googleHardeningConfig|postForm|process\.env\.HELMUT_(GOOGLE|ANBIETER_GOOGLE)/.test(t), d);
+    ["lib/helmut/radar-veroeffentlichungen.js"]);
+  for (const [d, t] of quelltext) A(!/DotsSplashUi|resolveArticleUrl|createGoogleNewsGate|googleHardeningConfig|postForm|HELMUT_SUCHWEGAUSZUEGE\b(?!_HOSTS)|process\.env\.HELMUT_(GOOGLE|ANBIETER_GOOGLE)/.test(t), d);
   for (const s of ALTSCHALTER) for (const [d, t] of quelltext) A(!t.includes(s), `${d}: ${s}`);
 });
 
@@ -144,14 +144,15 @@ test("Alte Schalter, gesetzt, leer oder unbrauchbar, verhindern keinen Start und
   A.equal(new Set(ausgaben).size, 1, ausgaben.join("\n")); A.match(ausgaben[0], /900000,true\]$/);
 });
 
-test("Der öffentliche Name aus einer alten Google-Zeile trägt weiter die erlaubte Pressesuche", () => {
+test("Die Personensuche liest den öffentlichen Namen aus der GDELT-Zeile; eine zurückgekehrte Google-Zeile öffnet sie nicht", () => {
   const S = require("../lib/helmut/oeffentliche-suchbegriffe"), M = require("../lib/helmut/quellenarchitektur/model");
   const { personalPackageKeyFor } = require("../lib/helmut/quellenarchitektur/profile-packages");
   const zeile = (method, publisher_id, url) => ({ packages: [{ id: "p", key: personalPackageKeyFor("mandat-x"), status: "active" }],
     packagePaths: [{ package_id: "p", retrieval_path_id: "rp-mandat-x-news" }],
     retrievalPaths: [{ id: "rp-mandat-x-news", legacy_source_id: "mandat-x-news", status: "needs_review", activation_mode: "auto", method, publisher_id, url }] });
   const gdelt = require("../lib/helmut/gdelt-suche");
-  A.equal(S.katalogPersonenname("mandat-x", zeile("googlenews_search", M.GOOGLE_NEWS_PUBLISHER_ID, feed('"Mara Beispiel" when:7d'))), "Mara Beispiel");
+  A.equal(S.katalogPersonenname("mandat-x", zeile("googlenews_search", M.GOOGLE_NEWS_PUBLISHER_ID, feed('"Mara Beispiel" when:7d'))), "");
+  A.equal(S.katalogPersonenname("mandat-x", zeile("rss", M.GDELT_PUBLISHER_ID, feed('"Mara Beispiel" when:7d'))), "", "Google-Adresse unter GDELT-Kennung");
   A.equal(S.katalogPersonenname("mandat-x", zeile("rss", M.GDELT_PUBLISHER_ID, gdelt.suchadresse('"Mara Beispiel"'))), "Mara Beispiel");
   const neu = require("../lib/helmut/scheduler").personNewsSource({ id: "mandat-x", fullName: "Mara Beispiel" });
   A(gdelt.istGdeltQuelle(neu)); A(!google(JSON.stringify(neu)));
