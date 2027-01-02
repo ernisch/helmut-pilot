@@ -4,7 +4,7 @@ Stand: 04.12.2026, Berlin. Auftrag: Anzeigetitel und Ermittlung der
 Tagesprioritaet aus vorhandenen, belegten Informationen reparieren; keine
 erfundenen Daten, keine neuen KI-Kosten, keine pauschale Absenkung der
 Relevanzschwellen. Zusaetzlich: fachliche Abnahme von Lage, Radar und
-Morgenbriefing fuer Cem Ince mit echten Production-Daten.
+Morgenbriefing fuer das Pilotmandat mit echten Production-Daten.
 
 ## 1 · Ausgangsbefund (gespeichertes Briefing 04.12., 06:20 UTC)
 
@@ -176,7 +176,7 @@ zusatzlicher KI-Cent.
 
 Merge PR #1500 (`847fbcd4`), Production-Deployment `8285359993` erfolgreich.
 Rein lesender Abruf des frischen 0-KI-Lesepfads ueber den bestehenden
-Cron-Nachweis (`/api/cron/briefing-nachweis?mandat=cem-ince&tag=2026-12-04`,
+Cron-Nachweis (`/api/cron/briefing-nachweis?mandat=pilotmandat&tag=2026-12-04`,
 mit gebundenem Publikations-Policy-Header):
 
 | Kennzahl | gespeicherter Morgenstand 07:20 | frischer Betreiber-Lesepfad 13:24 (nur Abnahme) |

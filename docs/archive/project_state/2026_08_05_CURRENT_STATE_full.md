@@ -435,7 +435,7 @@ PR. **PRODUCTION-DRY-RUN (rein lesend, 2026-08-04
 11:36 UTC): ERGEBNIS EHRLICH `noch_nicht_auswertbar` (Exit 3)** — globaler Abruf deaktiviert,
 kein Aktivierungszeitpunkt, kein 24-h-Fenster; kein alter Lauf wurde als Ersatz verwendet.
 **BASELINE (rein lesend):** Deployment-Commit der jüngsten Production-Läufe `89427c5`; Mandate
-8 = **5 aktive reale** (dynamisch: annika-klose · cem-ince · helmut-kleebank ·
+8 = **5 aktive reale** (dynamisch: annika-klose · pilotmandat · helmut-kleebank ·
 ottilie-paola-klein-2 · ruppert-st-we) + **3 deaktivierte Demos** (angela-merkel · james-brown ·
 max-mustermann); **0 Testmandate in Production** (`test-mdb-*` nur Offline-Repo-Daten,
 deaktiviert); Kadenz crawl 04:00/20:00 + pipeline 16:00 UTC; LLM-Kosten 24 h **0,20 USD**
@@ -478,8 +478,8 @@ Pfad wie `/api/admin/profile/<id>` —, kein neues Schreibwerkzeug, kein improvi
 Bestandsprofile repariert**, ausschließlich Felder mit Status `belegt` aus dem gemergten Paket
 `scripts/fixtures/profil-reparatur-2026-08-04.js`, angewendet über dessen getestete idempotente Funktion
 `wendeReparaturAn`: `annika-klose` (committees → Arbeit und Soziales; deputyCommittees → Finanzausschuss;
-function/role → Obfrau; reportingTopics → leer, Rollenfloskeln entfernt) · `cem-ince` (deputyCommittees →
-Wirtschaft und Energie + Digitales/Staatsmodernisierung) · `helmut-kleebank` (committees → Wirtschaft und
+function/role → Obfrau; reportingTopics → leer, Rollenfloskeln entfernt) · `pilotmandat` (deputyCommittees →
+Ausschüsse privat) · `helmut-kleebank` (committees → Wirtschaft und
 Energie + Umwelt/Klimaschutz) · `ottilie-paola-klein-2` (committees → Kultur und Medien + Arbeit und Soziales;
 deputyCommittees → EU + Finanzausschuss; constituency → Berlin-Neukölln) · `ruppert-st-we` (committees →
 Petitionsausschuss; deputyCommittees → Forschung/Technologie/Raumfahrt/TA + Haushaltsausschuss +
@@ -596,7 +596,7 @@ Haushaltsausschusses) gehört nicht zur 24er-Sollmenge und wird in KEIN Ausschus
 geschrieben; Datenmodell unverändert (gleiches gilt für Pellmanns amtlich belegte Sitze im
 Wahlprüfungsausschuss und im Gemeinsamen Ausschuss). **ALLE ELF Profile erneut verifiziert**
 (11 parallele Recherchen + adversariale Gegenprobe, Abrufgrenze HTTP 403 dokumentiert,
-WP-20-Angaben systematisch ausgeschlossen): Ince und Kleebank bestätigt (Kleebank ohne stv.
+WP-20-Angaben systematisch ausgeschlossen): Pilotmandat und Kleebank bestätigt (Kleebank ohne stv.
 Sitze); Testmandate nachgeführt — Lindholz jetzt mit stv. Innen-/Rechtsausschuss (Beleg:
 offizielle persönliche Seite, als `zuBestaetigen` markiert), Stegner mit zweitem ordentlichen
 Ausschuss (Menschenrechte) + stv. Innenausschuss + UA-Vorsitz als Funktion, Verlinden mit stv.
@@ -653,9 +653,9 @@ Petitionsausschuss; `helmut-kleebank` → tatsächlich Wirtschaft und Energie + 
 Demo-Mandat `max-mustermann` trägt den Klarnamen der realen Abgeordneten von
 `ottilie-paola-klein-2` → zwei identische Personensuchen auf zwei Mandaten (OP-04-Entscheidung);
 **latenter Befund F-P6:** relationale `profiles.name`-Zeile des Pilotmandats trägt den Slug statt
-„Cem Ince" — heute wirkungslos (Blob-Sicht trägt den Klarnamen), würde aber beim
+„Pilotmandat" — heute wirkungslos (Blob-Sicht trägt den Klarnamen), würde aber beim
 `HELMUT_PROFILE_DB_MODE`-Cutover die Personensuche degradieren; zusätzlich ist der relationale
-persönliche Abrufweg (`profil-cem-ince`) `needs_review`/inaktiv, die Personenversorgung läuft
+persönliche Abrufweg (`profil-pilotmandat`) `needs_review`/inaktiv, die Personenversorgung läuft
 über die Laufzeit-Profilquelle. **AUSDRÜCKLICH GEPRÜFT: kein Profilfehler kann den
 267-s-Lauf verursacht haben** — die Mandatsphase begann dort wegen erschöpften Zeitbudgets gar
 nicht erst; die bestehende Ursachenanalyse (F-RT/F-CL) bleibt unverändert. **(6) Belegtes
@@ -3737,7 +3737,7 @@ Merge #169 = Sprint 23B-1, Matching-Auditpersistenz, `53893fa` = Merge #168 = Sp
 > **Gate 1 erfüllt:** `main`-HEAD ist jetzt `b1d450c` (Merge #169). **Gate 2 erfüllt:** die Migration
 > `20260728_matching_audit.sql` wurde nach ausdrücklicher Freigabe am **28.07.2026, 20:20:57 UTC**
 > in Production angewendet — erst nachdem die Vorprüfung ein bestätigtes Ruhefenster zeigte (ein
-> erster Anlauf um 20:09 UTC wurde verworfen, weil die Sperren `crawl-cem-ince` und
+> erster Anlauf um 20:09 UTC wurde verworfen, weil die Sperren `crawl-pilotmandat` und
 > `global-understanding` aus dem laufenden 20:00-UTC-Cron noch aktiv waren; erneute Prüfung um
 > 20:19:30 UTC: 0 Sperren, 0 laufende Fremdprozesse).
 > **Ergebnis, vollständig gegengemessen:** `matching_runs` existiert jetzt in Production (**0
@@ -4314,7 +4314,7 @@ von Betriebs-, Rechts- und Sicherheitsreife.
 
 | **Phase C: Flag aktiviert, Dual-Write über den echten Production-Pfad bewiesen (2026-07-27, 14:23–14:36 UTC)** — der Betreiber hat `HELMUT_PROCESS_RUNS_RELATIONAL=on` gesetzt; Production-Deployment **`dpl_AfputRmtSgFGp7P4bTokBg37rMhP`** **READY** (14:23:14 UTC, `action: "redeploy"` auf demselben Commit `54e9c12` — Signatur einer Env-Änderung, **kein** Wertbeleg), CI des deployten Commits grün (Lauf 30272642696), Migration weiterhin registriert, Schema unverändert korrekt. **Gates vor dem Smoke:** 0 aktive Locks, kein Crawl/Lage-/Understanding-Lauf, nächster Cron 16:00 UTC. **Smoke `abnahme-20260727142935` (14:29:35–14:29:41) diesmal OHNE lokale Umgehung** — `HELMUT_STORAGE_BACKEND=supabase`, also voller Dual-Write inklusive Blob-Spiegel; kein Crawl, kein KI-Aufruf, keine Fachdatenänderung. Drei Schreibvorgänge auf **eine** Kennung (`running` → `success` → Wiederholung) ergaben **genau 1 Zeile, 0 Dubletten**, Status `success`, `duration_ms` 5 161. **Dual-Read 151 = 2 relational + 149 Blob**; der neue Lauf steht durch den Dual-Write in **beiden** Quellen, erscheint aber **genau 1×** (Dedup über `(runId, process)` greift). Gegenprobe mit abgeschalteter relationaler Lesestrecke: 150 — und der **nur relationale** Phase-B-Lauf ist dort **unsichtbar**, der relationale Pfad liefert also nachweislich Daten, die der Blob nicht hat. **Stärkster Einzelbeweis gegen Last-Write-Wins:** der Phase-B-Lauf steht nach dem zweiten unabhängigen Write **unverändert** in `process_runs` (2 Zeilen nebeneinander) — auf dem Blob-Pfad hätte er überschrieben werden können. **Blob-Integrität bewiesen:** 149 → 150 Einträge, neuer vorangestellt, Prüfsumme der übrigen 149 **byte-identisch** (`6e76e22fe8bba22afe70556ad4df5f51`). **Nichts anderes verändert:** KO 1 142, Links 4 143, Rohdok 8 929 (je 0 neu/geändert), LLM-Zähler **55 → 55**, 0 Locks. Kein Abbruchkriterium, **kein Rückweg genutzt**. Details: [`betrieb/befund-werkzeug-haertung-w1-w2.md`](betrieb/befund-werkzeug-haertung-w1-w2.md) §15 | **erledigt** — der echte Cron-Lauf ist erbracht (nächste Zeile) | W-2 |
 
-| **W-2 ERFOLGREICH ABGESCHLOSSEN: echter Production-Lauf relational gespeichert (2026-07-27, 16:00 UTC)** — der reguläre `/api/cron/pipeline` hat den Nachweis erbracht, **ohne dass irgendetwas künstlich gestartet wurde**. Lauf **`crawl-20260727160048-ct8lt`** / `understanding-eager` / **`success`**, 16:03:09.619 → 16:04:44.040 (**94 420 ms**), `processed` 4, `deferred` 527, Telemetrie cluster 531 · dokumente 942 · `saved` 3 · `skipped-error` 1 · aufloesungen `{neu: 2, bestand: 2}` · vorgemerkt 53 · grossereignisse 5. **Zugleich der Wirksamkeitsbeweis des Flags** (Kriterium 3, da der Wert selbst aus einer Sitzung unlesbar bleibt): die Zeile trägt `location` **`fra1`** — die Vercel-Region, während alle Sitzungs-Smokes `cloud-sitzung` tragen — und `commit_ref` **`54e9c12a…`**, exakt den deployten Commit. Der Write kam also aus der Production-Runtime; ohne gesetztes Flag hätte `recordProcessRun` den relationalen Pfad übersprungen. **Abgleich konsistent:** `source_crawl_telemetry` **147 Zeilen mit derselben `run_id`** über **147 verschiedene Quellen**, Locks `crawl-cem-ince`/`global-understanding` passend, Blob-Spiegel trägt denselben Lauf (Ring 149 → **151**), Dual-Read **152 = 3 relational + 149 Blob** mit **genau 1×** je Lauf. **Erhalt beidseitig belegt (Kriterium 11):** der Cron-Lauf steht nach 147 Telemetriezeilen, Lock-Erwerb, Rohdokumenten bis 16:05:20 und KO-Aktualisierungen bei **drei** Messungen (16:15:24 · 16:16 · 16:17:54) unverändert — **und** die beiden Smoke-Zeilen von 14:07/14:29 haben den kompletten Cron-Lauf überlebt, obwohl dieser einen eigenen `process_runs`-Write ausführte und den Auth-Blob mehrfach per Lese-Ändere-Schreibe anfasste (5 LLM-Aufrufe). Genau diese Konstellation hat vor der Härtung Läufe vernichtet. **Fachwirkung ist die des echten Crawls, nicht des Smokes:** +101 Rohdokumente (8 929 → 9 030), +51 Knowledge Objects (1 142 → 1 193), +153 Verknüpfungen (4 143 → 4 296), LLM **55 → 60**. **Alle 15 Erfolgskriterien erfüllt, kein Rückweg genutzt.** Rückweg bliebe `HELMUT_PROCESS_RUNS_RELATIONAL=off` + Redeploy (nicht die Migrationsrücknahme). Details: [`betrieb/befund-werkzeug-haertung-w1-w2.md`](betrieb/befund-werkzeug-haertung-w1-w2.md) §15.5/§15.6 | **nichts** — W-2 ist abgeschlossen. Die Blob-Ablösung selbst (Phase 3/4 des Migrationsplans: Lesepfad nur relational, Blob-Key abschalten) bleibt ein **eigener, nicht erforderlicher** Freigabeschritt; die Verlustfreiheit hängt nicht daran | — |
+| **W-2 ERFOLGREICH ABGESCHLOSSEN: echter Production-Lauf relational gespeichert (2026-07-27, 16:00 UTC)** — der reguläre `/api/cron/pipeline` hat den Nachweis erbracht, **ohne dass irgendetwas künstlich gestartet wurde**. Lauf **`crawl-20260727160048-ct8lt`** / `understanding-eager` / **`success`**, 16:03:09.619 → 16:04:44.040 (**94 420 ms**), `processed` 4, `deferred` 527, Telemetrie cluster 531 · dokumente 942 · `saved` 3 · `skipped-error` 1 · aufloesungen `{neu: 2, bestand: 2}` · vorgemerkt 53 · grossereignisse 5. **Zugleich der Wirksamkeitsbeweis des Flags** (Kriterium 3, da der Wert selbst aus einer Sitzung unlesbar bleibt): die Zeile trägt `location` **`fra1`** — die Vercel-Region, während alle Sitzungs-Smokes `cloud-sitzung` tragen — und `commit_ref` **`54e9c12a…`**, exakt den deployten Commit. Der Write kam also aus der Production-Runtime; ohne gesetztes Flag hätte `recordProcessRun` den relationalen Pfad übersprungen. **Abgleich konsistent:** `source_crawl_telemetry` **147 Zeilen mit derselben `run_id`** über **147 verschiedene Quellen**, Locks `crawl-pilotmandat`/`global-understanding` passend, Blob-Spiegel trägt denselben Lauf (Ring 149 → **151**), Dual-Read **152 = 3 relational + 149 Blob** mit **genau 1×** je Lauf. **Erhalt beidseitig belegt (Kriterium 11):** der Cron-Lauf steht nach 147 Telemetriezeilen, Lock-Erwerb, Rohdokumenten bis 16:05:20 und KO-Aktualisierungen bei **drei** Messungen (16:15:24 · 16:16 · 16:17:54) unverändert — **und** die beiden Smoke-Zeilen von 14:07/14:29 haben den kompletten Cron-Lauf überlebt, obwohl dieser einen eigenen `process_runs`-Write ausführte und den Auth-Blob mehrfach per Lese-Ändere-Schreibe anfasste (5 LLM-Aufrufe). Genau diese Konstellation hat vor der Härtung Läufe vernichtet. **Fachwirkung ist die des echten Crawls, nicht des Smokes:** +101 Rohdokumente (8 929 → 9 030), +51 Knowledge Objects (1 142 → 1 193), +153 Verknüpfungen (4 143 → 4 296), LLM **55 → 60**. **Alle 15 Erfolgskriterien erfüllt, kein Rückweg genutzt.** Rückweg bliebe `HELMUT_PROCESS_RUNS_RELATIONAL=off` + Redeploy (nicht die Migrationsrücknahme). Details: [`betrieb/befund-werkzeug-haertung-w1-w2.md`](betrieb/befund-werkzeug-haertung-w1-w2.md) §15.5/§15.6 | **nichts** — W-2 ist abgeschlossen. Die Blob-Ablösung selbst (Phase 3/4 des Migrationsplans: Lesepfad nur relational, Blob-Key abschalten) bleibt ein **eigener, nicht erforderlicher** Freigabeschritt; die Verlustfreiheit hängt nicht daran | — |
 
 ## 4 · Blockiert
 
@@ -5601,7 +5601,7 @@ Markierung in einer mandantenneutralen Tabelle wirkt für alle künftigen Mandan
   belegten Ausnahmen**, Ausschüsse **24/24**, Fraktionen **5/5**.
 - **Gefundene Lücken (6, davon 3 behoben):**
   1. **V-3 (behoben):** Das neutrale Pflicht-Basispaket enthielt nur **22 der 23** ständigen
-     Bundestagsausschüsse — es fehlte genau der Ausschuss für Arbeit und Soziales, der
+     Bundestagsausschüsse — es fehlte genau ein Ausschuss (privat), der
      ausschließlich im **Themenpaket** lag. Jedes andere Mandat hätte 22 von 23 bekommen, und die
      Lücke wäre der Profilform des Pilotmandats gefolgt, obwohl `bund-basis` „alle Ausschuesse"
      zusagt. Behoben über die Paketableitung: **+1** `package_paths`-Zeile, **0** neue Abrufwege,

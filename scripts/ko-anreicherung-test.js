@@ -64,28 +64,28 @@ check("Finanz-Profil trifft Finanz-KO thematisch", feats(profFinanz, "ko-f1") >=
 check("Arbeit-Profil trifft Arbeit-KO thematisch", feats(profArbeit, "ko-a1") >= 1);
 check("Keine Fehl-Zuordnung: Finanz-Profil trifft Gesundheits-KO NICHT thematisch", feats(profFinanz, "ko-g1") === 0);
 
-// ── 4) Konflikt Modell-Tags vs. belegtes Politikfeld (Cem-Ince-Fall) ──
-const LINKES_GESUNDHEIT = {
+// ── 4) Konflikt Modell-Tags vs. belegtes Politikfeld (Pilotmandat-Fall) ──
+const ANTRAG_GESUNDHEIT = {
   id: "ko-health", vorgang_id: "vg-health", status: "neu", understanding_status: "complete",
-  headline: "Antrag der Fraktion Die Linke zur bedarfsgerechten Versorgung bei Endometriose und Adenomyose",
-  was_ist_passiert: "Die Fraktion Die Linke fordert eine bedarfsgerechte Versorgung bei Endometriose und Adenomyose.",
-  parteien: ["Fraktion Die Linke"], mentioned_parties: [],
+  headline: "Antrag der Fraktion der SPD zur bedarfsgerechten Versorgung bei Endometriose und Adenomyose",
+  was_ist_passiert: "Die Fraktion der SPD fordert eine bedarfsgerechte Versorgung bei Endometriose und Adenomyose.",
+  parteien: ["Fraktion der SPD"], mentioned_parties: [],
   ausschuesse: ["Ausschuss für Gesundheit"], mentioned_committees: [],
   tags: ["Endometriose", "Versorgung", "Register"], policy_field: [],
   zeitdruck: "niedrig", confidence_score: 85, source_document_count: 1,
   decision_level: "bund", affected_geographies: [], mentioned_locations: []
 };
-const profilCem = { id: "cem-ince", partei: "Die Linke", fraktion: "Die Linke",
+const profilPilot = { id: "pilotmandat", partei: "SPD", fraktion: "SPD",
   committees: ["Arbeit und Soziales"], focusTopics: ["Arbeit", "Soziales", "Gesundheit", "Rente", "Pflege"],
   topicPriorities: { Arbeit: 5, Soziales: 5, Gesundheit: 3, Rente: 5, Pflege: 4 } };
-const matchCem = m.matchProfileToKnowledgeObjects(profilCem, [LINKES_GESUNDHEIT], { limit: 10 })[0];
-const featsCem = matchCem?.matched_features || [];
+const matchPilot = m.matchProfileToKnowledgeObjects(profilPilot, [ANTRAG_GESUNDHEIT], { limit: 10 })[0];
+const featsPilot = matchPilot?.matched_features || [];
 check("Modell-Tags verdecken das belegte Politikfeld nicht (Partei + Gesundheit)",
-  featsCem.some((f) => f.type === "partei") && featsCem.some((f) => f.type === "thema" && f.value === "Gesundheit"),
-  JSON.stringify(featsCem));
-const dCem = require("../lib/helmut/decisions").decideForUser(profilCem, [LINKES_GESUNDHEIT], { userId: "cem-ince" })[0];
-check("Gesundheitsartikel erreicht mindestens Beobachten", dCem && dCem.score >= 40 && dCem.decision === "Beobachten",
-  dCem ? `${dCem.score}/${dCem.decision}` : "keine Entscheidung");
+  featsPilot.some((f) => f.type === "partei") && featsPilot.some((f) => f.type === "thema" && f.value === "Gesundheit"),
+  JSON.stringify(featsPilot));
+const dPilot = require("../lib/helmut/decisions").decideForUser(profilPilot, [ANTRAG_GESUNDHEIT], { userId: "pilotmandat" })[0];
+check("Gesundheitsartikel erreicht mindestens Beobachten", dPilot && dPilot.score >= 40 && dPilot.decision === "Beobachten",
+  dPilot ? `${dPilot.score}/${dPilot.decision}` : "keine Entscheidung");
 // Keine Doppelgewichtung, wenn der eigene Ausschuss bereits trifft.
 const KO_EIGENER_AUSSCHUSS = { id: "ko-arbeit", vorgang_id: "vg-arbeit", status: "neu", understanding_status: "complete",
   headline: "Mindestlohn steigt", was_ist_passiert: "Der Mindestlohn steigt.", parteien: [],
@@ -105,7 +105,7 @@ const KO_TEXT_AUSSCHUSS = { id: "ko-bag", vorgang_id: "vg-bag", status: "neu", u
   parteien: ["AfD"], ausschuesse: [], mentioned_parties: ["AfD"], mentioned_committees: [],
   tags: ["Bauwirtschaft"], policy_field: [], zeitdruck: "niedrig", confidence_score: 85, source_document_count: 2,
   decision_level: "bund", affected_geographies: [{ name: "Deutschland", level: "bund" }], mentioned_locations: [] };
-const matchTextAusschuss = m.matchProfileToKnowledgeObjects(profilCem, [KO_TEXT_AUSSCHUSS], { limit: 10 })[0];
+const matchTextAusschuss = m.matchProfileToKnowledgeObjects(profilPilot, [KO_TEXT_AUSSCHUSS], { limit: 10 })[0];
 const featsTextAusschuss = matchTextAusschuss?.matched_features || [];
 check("Nur im Text belegter Ausschuss wird nicht doppelt als Thema gewichtet",
   featsTextAusschuss.some((f) => f.type === "ausschuss")
@@ -119,7 +119,7 @@ check("Profilschwerpunkte Arbeit und Soziales bleiben beim Text-Ausschuss erhalt
 // aber es entsteht kein Ausschuss-Feature und damit auch keine Doppelgewichtung.
 const KO_TEXT_LAND = { ...KO_TEXT_AUSSCHUSS, decision_level: "land",
   affected_geographies: [{ name: "Berlin", level: "land" }] };
-const profilBund = { ...profilCem, politicalLevel: "Bund", parliamentType: "Bundestag" };
+const profilBund = { ...profilPilot, politicalLevel: "Bund", parliamentType: "Bundestag" };
 const featsTextLand = (m.matchProfileToKnowledgeObjects(profilBund, [KO_TEXT_LAND], { limit: 10 })[0]
   ?.matched_features) || [];
 check("Text-Ausschuss ohne Zustaendigkeitsbeleg bleibt Thema, nicht Ausschuss",

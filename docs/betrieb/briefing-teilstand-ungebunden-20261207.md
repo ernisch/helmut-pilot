@@ -2,8 +2,8 @@
 
 ## Befund (Kundenansicht)
 
-Am 07.12. lagen fuer `cem-ince` **36 gespeicherte Briefinginhalte** im Tagespaket
-`bf-cem-ince-mandatsbriefing-2026-12-07` (`available=true`). Die Kundenansicht
+Am 07.12. lagen fuer `pilotmandat` **36 gespeicherte Briefinginhalte** im Tagespaket
+`bf-pilotmandat-mandatsbriefing-2026-12-07` (`available=true`). Die Kundenansicht
 zeigte trotzdem **kein Teilbriefing**. Grund war kein fehlender Inhalt, sondern
 die Auslieferungssperre.
 

@@ -1,4 +1,4 @@
-# Regulärer Pilottag und Störungsabgleich für Cem
+# Regulärer Pilottag und Störungsabgleich für das Pilotmandat
 
 Stand 10.12.2026. Der Mac-Prüfstand läuft mit einem synthetischen
 Bundestagsmandat, dem vorhandenen Quellenkatalog aus Fixtures, einer

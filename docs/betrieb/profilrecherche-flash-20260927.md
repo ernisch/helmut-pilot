@@ -47,7 +47,7 @@ Konservativ auf3014 MikroUSD aufgerundet. Die eindeutige Laufquittung erlaubt,
 die0,03USD-Bindung auf0,003014USD abzustimmen: externGebunden5222289→5195303,
 wieder mit aktueller Leserevision und neuer Schreibrevision. Limits unveraendert.
 
-[50 Einzelresultate](brandenburg-parteipruefung-20260927.json):46 Parteifelder
+50 Einzelresultate (am 01.01.2027 entfernt):46 Parteifelder
 belegt,4 offen. Eigene Pruefung: alle50 Kennungen eindeutig, jede zitierte Zeile
 exakt in der zugeordneten amtlichen Quelle; zeitliche Aussagen geprueft. Die
 offenen Faelle bleiben offen, keine Ableitung aus Fraktion. Dies ist nur eine

@@ -243,7 +243,7 @@ Production-Datenänderung, kein manueller Lauf, keine Migration, keine Env-/Flag
 - Vercel-Runtime-Log, automatischer Cron (Schedule `0 5 * * *`, kein `workflow_dispatch`,
   kein manueller Aufruf): `05:00:26 GET /api/cron/morning-briefing 200`,
   `lauf=cron-morning-briefing-20260811050027-ifo1h`.
-- `[cron/morning-briefing/fairness] geplant=ottilie-paola-klein-2,cem-ince,annika-klose,
+- `[cron/morning-briefing/fairness] geplant=ottilie-paola-klein-2,pilotmandat,annika-klose,
   helmut-kleebank,ruppert-st-we begonnen=<dieselben fünf> erfolgreich=5 fehlgeschlagen=0
   kapazitaet=5 obergrenzeLaeufe=1 laufzustand=abgeschlossen zustand=ok`.
 - `[cron/morning-briefing] 14522ms tenants=5 reason=ok frischebelege=5/5`.
@@ -262,7 +262,7 @@ Production-Datenänderung, kein manueller Lauf, keine Migration, keine Env-/Flag
 | Mandat | id | user_id | payload.tenantId | berlinTag | status | ausloeser |
 |---|---|---|---|---|---|---|
 | annika-klose | `bf-annika-klose-morgenlage-2026-08-11` | annika-klose | annika-klose | 2026-08-11 | erfolg | morgenlauf |
-| cem-ince | `bf-cem-ince-morgenlage-2026-08-11` | cem-ince | cem-ince | 2026-08-11 | erfolg | morgenlauf |
+| pilotmandat | `bf-pilotmandat-morgenlage-2026-08-11` | pilotmandat | pilotmandat | 2026-08-11 | erfolg | morgenlauf |
 | helmut-kleebank | `bf-helmut-kleebank-morgenlage-2026-08-11` | helmut-kleebank | helmut-kleebank | 2026-08-11 | erfolg | morgenlauf |
 | ottilie-paola-klein-2 | `bf-ottilie-paola-klein-2-morgenlage-2026-08-11` | ottilie-paola-klein-2 | ottilie-paola-klein-2 | 2026-08-11 | erfolg | morgenlauf |
 | ruppert-st-we | `bf-ruppert-st-we-morgenlage-2026-08-11` | ruppert-st-we | ruppert-st-we | 2026-08-11 | erfolg | morgenlauf |
@@ -275,7 +275,7 @@ des Reviews bestätigt sich in Production).
 **Aktive Mandate**
 
 `profiles`+`mandate_profiles` relational gelesen: 10 Profilzeilen, davon 5 aktiv
-(`aktiv≠false`, `geloescht_at` leer) — exakt `annika-klose, cem-ince, helmut-kleebank,
+(`aktiv≠false`, `geloescht_at` leer) — exakt `annika-klose, pilotmandat, helmut-kleebank,
 ottilie-paola-klein-2, ruppert-st-we`. Deaktiviert: `angela-merkel`, `james-brown`,
 `max-mustermann`, `helmut-abnahme-berlin` (unverändert, §3 CURRENT_STATE.md). Eine zehnte
 Zeile `mdb-a` trägt **keine** `mandate_profiles`-Zeile — nach derselben Lebenszyklusregel wie

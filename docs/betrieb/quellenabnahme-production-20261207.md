@@ -1,7 +1,7 @@
 # Reale Quellenabnahme in Production, rein lesend — 07.12.2026
 
 Stand: 07.12.2026, ca. 01:10 Berlin (00:10 UTC). **Rein lesend**, ohne Schreib-,
-DDL-, RPC- oder Modellaufruf. Ergänzt den [isolierten Replay vom 07.12.](quellenabnahme-cem-ince-20261207.md)
+DDL-, RPC- oder Modellaufruf. Ergänzt den [isolierten Replay vom 07.12.](quellenabnahme-pilotmandat-20261207.md)
 und die [Pflichtquellen-Abnahme 06.12.](pflichtquellen-abnahme-20261206.md).
 
 ## Zweck und Grenze

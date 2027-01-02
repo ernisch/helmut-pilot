@@ -553,9 +553,9 @@ async function main() {
   });
   await pruefe("I3 Mandantenneutralität: kein user_id im Lesepfad, kein Mandant hartkodiert, kein user_id im Write", async () => {
     assert.ok(!backfill.KO_SPALTEN.includes("user_id"));
-    assert.ok(!/cem-ince/i.test(BACKFILL_LIB), "kein Mandant im Backfill-Modul");
-    assert.ok(!/cem-ince/i.test(BACKFILL_CLI), "kein Mandant im CLI");
-    assert.ok(!/cem-ince/i.test(MIGRATION), "kein Mandant in der Migration");
+    assert.ok(!/pilotmandat/i.test(BACKFILL_LIB), "kein Mandant im Backfill-Modul");
+    assert.ok(!/pilotmandat/i.test(BACKFILL_CLI), "kein Mandant im CLI");
+    assert.ok(!/pilotmandat/i.test(MIGRATION), "kein Mandant in der Migration");
     assert.ok(!/^\s*user_id\s/m.test(MIGRATION), "Migration definiert keine user_id-Spalte (mandantenlos)");
     const mock = supabaseMock({ kos: [ko("ko-a")] });
     const { provider } = testProvider(4);

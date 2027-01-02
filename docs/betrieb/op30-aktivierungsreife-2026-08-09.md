@@ -20,7 +20,7 @@
 | OP-30-Flags | **alle default AUS** — fail closed im Code, nicht in `helmut-flags.json`, nicht in `vercel.json` | `flagmatrix-op30-test.js` 57/57 |
 | Worker/Queue automatisch aktiv? | **nein** — `planeArbeit`/`arbeite` nur hinter `skalierbarerPfadAktiv()`; kein Aufruf in `.github/`, `package.json`, `vercel.json` | gezielte Suche über alle Einstiegspunkte |
 | `HELMUT_CRON_GLOBALABRUF` | unverändert **`on`** (Betreiberbestätigung 2026-08-08) — **nicht angefasst** | keine Env-Änderung in diesem Sprint |
-| Die fünf Mandate | **unverändert 5 aktiv** (`annika-klose`, `cem-ince`, `helmut-kleebank`, `ottilie-paola-klein-2`, `ruppert-st-we`), 4 deaktiviert | Supabase `mandate_profiles`, lesend |
+| Die fünf Mandate | **unverändert 5 aktiv** (`annika-klose`, `pilotmandat`, `helmut-kleebank`, `ottilie-paola-klein-2`, `ruppert-st-we`), 4 deaktiviert | Supabase `mandate_profiles`, lesend |
 | Altpfad verhaltensgleich | **ja** — `lage.ordneFrueh`/`ordne` geben bei Flag AUS die Eingabe unverändert zurück; `cronSchwererPfad` ist bei Flag AUS byte-gleich | Diff `1f10d66..559a3d9`, `relevanzordnung-mergeneutralitaet-test.js` 26/26 |
 
 ### Die eine ehrliche Einschränkung

@@ -1,7 +1,7 @@
 # Morgenbriefing 08.12.2026: Teilstand und fehlende Pflichtquellen
 
 Stand: 08.12.2026. Rein lesende Production-Belege und ein eng begrenzter
-Wartezeit-Fix. Betroffen: Pilotmandat `cem-ince`.
+Wartezeit-Fix. Betroffen: Pilotmandat `pilotmandat`.
 
 ## Belegter Ablauf (Europe/Berlin, Quelle UTC)
 
@@ -13,7 +13,7 @@ Wartezeit-Fix. Betroffen: Pilotmandat `cem-ince`.
 | 07:20 | 06:20 | briefing-morning | partial | `morgenversorgung-unvollstaendig`, deferred 1 |
 | 07:10 | 06:10 | quellen-abdeckung | blocked | `unbekannt` (Telemetrie `pruefung_zeitbudget`) |
 
-Paket `bf-cem-ince-mandatsbriefing-2026-12-08` wurde gespeichert, blieb aber
+Paket `bf-pilotmandat-mandatsbriefing-2026-12-08` wurde gespeichert, blieb aber
 `versorgung.zustand = "offen"`; Pflichtabrufabdeckung `{geplant:41, geliefert:36,
 bestaetigt:35}`. Es fehlten also 6 der 41 Pflichtquellen.
 

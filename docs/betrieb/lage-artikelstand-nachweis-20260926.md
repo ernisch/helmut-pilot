@@ -237,7 +237,7 @@ Zusätzliche Radarprüfung26.09.,14:25UTC: alle500 gespeicherten Builder-Ausgabe
 des12:29-Snapshots durch den unveränderten echten Renderer geführt;1 persönlicher
 und1 Umfeldhinweis,0 fehlende Titel/Links. Kein API-Mitschnitt, keine DOM-/CSS-
 Abnahme und keine neue Liveversorgung. Der persönliche Link wurde direkt
-[beim Bundestag](https://www.bundestag.de/mediathek/video?videoid=7657592) gelesen:
+beim Bundestag (Adresse privat) gelesen:
 Seitentitel, Hauptüberschrift und Video-ID gehören zur Rede der benannten Person.
 Der Umfeldlink führt inzwischen auf einen [aktualisierten DLF-Artikel](https://www.deutschlandfunk.de/unionsfraktionschef-frei-warnt-vor-zusammenarbeit-mit-der-linken-eralp-stellt-sich-gegen-antisemitis-100.html),
 der die ursprüngliche Einladung zu Sondierungen weiterhin enthält. Kein altes

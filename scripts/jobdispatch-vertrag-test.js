@@ -108,7 +108,7 @@ async function main() {
   const boese = [
     ["zusaetzliches Feld", { jobId: UUID, schemaVersion: 1, mandatsId: "x" }],
     ["Idempotenzschluessel statt uuid", { jobId: "source_fetch|geteilt|abc|2026-08-13T00Z", schemaVersion: 1 }],
-    ["Mandats-ID statt uuid", { jobId: "cem-beispiel", schemaVersion: 1 }],
+    ["Mandats-ID statt uuid", { jobId: "mandat-beispiel", schemaVersion: 1 }],
     ["URL statt uuid", { jobId: "https://news.google.com/rss?q=X", schemaVersion: 1 }],
     ["fehlende Version", { jobId: UUID }],
     ["Version 0", { jobId: UUID, schemaVersion: 0 }],

@@ -517,7 +517,7 @@ es gäbe keine Zeile. Der Flag-**Wert** bleibt aus einer Sitzung unlesbar — se
 
 - `source_crawl_telemetry`: **147 Zeilen mit derselben `run_id`**,
   **147 verschiedene `source_id`** — ein realer Voll-Crawl, geschrieben 16:04:50.
-- `pipeline_locks`: `crawl-cem-ince` ab 16:04:50 (regulär, lief zum Messzeitpunkt
+- `pipeline_locks`: `crawl-pilotmandat` ab 16:04:50 (regulär, lief zum Messzeitpunkt
   noch), `global-understanding` ab 16:05:26 — beide passend zum Lauf.
 - Fachwirkung des Laufs: **+101** Rohdokumente (bis 16:05:20), **+51**
   Knowledge Objects (1 142 → 1 193), **+153** Verknüpfungen (4 143 → 4 296),

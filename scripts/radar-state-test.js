@@ -133,10 +133,10 @@ check("Strukturierte Namensnennung -> confidence 'high'",
   const onlyLast = radarState.buildCurrentRadarState({
     profile: { id: "u2", fullName: "Deniz İnal", party: "SPD" },
     decisions: [], kosById: {}, sourcesByVorgang: {},
-    knowledgeObjects: [{ ...base, id: "kx", vorgang_id: "vx", display_title: "Debatte über Provinces und Finanzen", best_source_url: "https://x.de/y", updated_at: iso(3600e3) }],
+    knowledgeObjects: [{ ...base, id: "kx", vorgang_id: "vx", display_title: "Debatte über Finalrunde und Finanzen", best_source_url: "https://x.de/y", updated_at: iso(3600e3) }],
     now: nowDate
   });
-  check("Kein Teilwort-Fehltreffer ('ince' in 'Provinces') -> keine Erwähnung", onlyLast.mentions.length === 0);
+  check("Kein Teilwort-Fehltreffer ('inal' in 'Finalrunde') -> keine Erwähnung", onlyLast.mentions.length === 0);
 }
 
 // --- 3) Dein Umfeld — Bezug stammt aus dem Profil (matched_features) --------

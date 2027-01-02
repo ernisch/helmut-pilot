@@ -4,6 +4,8 @@ const fs = require("fs");
 const A = require("./bereichsauswahl.js");
 
 const FULL_FILES = [
+  // Namenslisten-Sperre: eine neue Datei dieser Reihe erzwingt die Vollprüfung samt Sperrtest.
+  /^docs\/betrieb\/500-[^/]*\.json$/i,
   /^docs\/betrieb\/native-witness-abi\.inert\.sql$/i,
   /(^|\/)\.github\/(?:workflows|actions)\//i,
   /(^|\/)scripts\/ci-pruefplan(?:-test)?\.js$/i,

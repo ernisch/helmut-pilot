@@ -5,7 +5,7 @@
 ## 1 · Aktueller Stand
 
 
-* **28.09.: Bundestag/Berlin/Brandenburg zuerst; AfD ausgeschlossen.** [500 Feldbelege](betrieb/500-profilfeldbelege-20260927.md):330/120/50;485/500 technisch akzeptiert,318/330 BT bereit. [SPD-Parteivorstandsbeleg](betrieb/pistorius-partei-1-20260928.json) schliesst Pistorius' Parteifeld:425 belegt,2 parteilos,73 offen;14 Fachachsen,1 BE-Mandatsart offen,2 Fraktionsvorsitze lokal belegt,keine Importfreigabe. Production nach PR686/`326fdc57`:500/0,READY;Zielkohorte nicht importiert. [Berliner Artikelstand](betrieb/landesversorgung-berlin-20260928.md):Offline-Lage,hashgleiche Live-Einzelabrufe und eingefrorene Senatsfundstellenkette belegt. Kein aktiver Live-Crawl oder produktiver Landesversorgungsnachweis;BB-PARDOK bleibt Shadow.
+* **28.09.: Bundestag/Berlin/Brandenburg zuerst; AfD ausgeschlossen.** 500 Feldbelege (am 01.01.2027 entfernt):330/120/50;485/500 technisch akzeptiert,318/330 BT bereit. SPD-Parteivorstandsbeleg (am 01.01.2027 entfernt) schliesst Pistorius' Parteifeld:425 belegt,2 parteilos,73 offen;14 Fachachsen,1 BE-Mandatsart offen,2 Fraktionsvorsitze lokal belegt,keine Importfreigabe. Production nach PR686/`326fdc57`:500/0,READY;Zielkohorte nicht importiert. [Berliner Artikelstand](betrieb/landesversorgung-berlin-20260928.md):Offline-Lage,hashgleiche Live-Einzelabrufe und eingefrorene Senatsfundstellenkette belegt. Kein aktiver Live-Crawl oder produktiver Landesversorgungsnachweis;BB-PARDOK bleibt Shadow.
 
 * **Quellenstand vor der Themengegenprobe:** PR638/`46a2bb7d` READY; [Rest3-Lauf](betrieb/verstehen-frische3-rest-20260926.md)36281285571 mit3 Aufrufen/0,021170USD:2 Ergebnisse fachlich abgenommen, Aegypten gesichert gesperrt. Wadephul-Fehlbindung und Hormus-Sperre bleiben erhalten. Keine Wiederholung. [Vollauswertung00:12UTC](betrieb/versorgung-500-20260927.md):4/500 Tagesprioritaeten. Der [begrenzte Lage-Generatornachweis](betrieb/lage-fachkorrektur-20260926.md) ersetzt kein zusammenhaengendes Bereichspaket.
 
@@ -117,12 +117,12 @@ gemischter Altvorgang gesperrt;16 alte Quellen und CAS unveraendert.
 [Sieben Quellen redaktionell korrigiert](betrieb/bund7-redaktion-20260925.md)
 15:56:31UTC:5 neue Vorgaenge,2 Fortschreibungen,1 Dublette gesperrt;
 8 KO-Hashes,10 Links und7 Rohquellen nachgelesen;13/13 Trigger-Laborgruppen.
-[Persoenlicher Radar-Beleg](betrieb/radar-cem-redenquelle-20260925.md):
+[Persoenlicher Radar-Beleg](betrieb/radar-pilotmandat-redenquelle-20260925.md):
 Import15:57:03UTC, vier Datenhashes bestaetigt, kein Modell. Private
 Vollbilanzen stehen im [Nachpruefbericht](betrieb/roadmap-nachpruefung-20260925.md).
 [Drei neue amtliche Quellen](betrieb/nachmittag3-quellen-20260925.md)16:21:58UTC
 importiert; alle12 Datenhashes nachgelesen,500/0 und0,312021USD unveraendert.
-Production-Aufnahme36160592624 um16:25:02UTC belegt Cems echten Personenhinweis
+Production-Aufnahme36160592624 um16:25:02UTC belegt den echten Personenhinweis des Pilotmandats
 mit Originaltitel und Mediatheklink. Noch ohne Lage-Ansicht/Gesamtpaket.
 [Vollstaendige Nachpruefung](betrieb/roadmap-nachpruefung-20260925.md):
 PR578/579/580 nach gruener Pflicht-CI gemergt und READY.41 falsche

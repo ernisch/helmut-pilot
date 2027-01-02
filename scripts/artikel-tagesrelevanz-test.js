@@ -400,8 +400,8 @@ async function test(name, fn) {
       if (pfad.includes("select=count")) return [{ count: 0 }];
       if (pfad.startsWith("/rest/v1/helmut_jobs?select=")) return jobs;
       if (pfad.startsWith("/rest/v1/raw_documents")) return [
-        { id: "rd-news", source_id: "cem-ince-news-themen-medien" },
-        { id: "rd-news-frisch", source_id: "cem-ince-news-region" },
+        { id: "rd-news", source_id: "pilotmandat-news-themen-medien" },
+        { id: "rd-news-frisch", source_id: "pilotmandat-news-region" },
         { id: "rd-bmas", source_id: "bmas" }];
       if (opts.method === "PATCH") {
         const ids = (pfad.match(/id=in\.\((.*?)\)/) || ["", ""])[1].split(",").map(x => x.replace(/"/g, ""));
@@ -410,18 +410,18 @@ async function test(name, fn) {
       }
       return null;
     };
-    A.equal((await Auf.lauf({ request, jetztMs, limit: 100, profilIds: ["cem-ince"] })).geschlossen, 1);
+    A.equal((await Auf.lauf({ request, jetztMs, limit: 100, profilIds: ["pilotmandat"] })).geschlossen, 1);
     A.deepEqual(patched, ["j-news-alt"], "Nur die abgelaufene Themenseite wird geschlossen");
     patched.length = 0;
     A.equal((await Auf.lauf({ request, jetztMs, limit: 100 })).geschlossen, 0,
       "Ohne Profilkennung bleibt die konservative 14-Tage-Regel");
     A.equal(patched.length, 0);
-    A.equal(Auf.istProfilNewsquelle("cem-ince-news-themen-medien", ["cem-ince"]), true);
-    A.equal(Auf.istProfilNewsquelle("rp-cem-ince-news", ["cem-ince"]), true);
-    A.equal(Auf.istProfilNewsquelle("rp-cem-ince-news-themen", ["cem-ince"]), true);
-    A.equal(Auf.istProfilNewsquelle("cem-ince-news-themen-medien", ["cem"]), false,
+    A.equal(Auf.istProfilNewsquelle("pilotmandat-news-themen-medien", ["pilotmandat"]), true);
+    A.equal(Auf.istProfilNewsquelle("rp-pilotmandat-news", ["pilotmandat"]), true);
+    A.equal(Auf.istProfilNewsquelle("rp-pilotmandat-news-themen", ["pilotmandat"]), true);
+    A.equal(Auf.istProfilNewsquelle("pilotmandat-news-themen-medien", ["pilot"]), false,
       "Ein kuerzerer Profilpraefix darf fremde Themenseiten nicht treffen");
-    A.equal(Auf.istProfilNewsquelle("cem-ince-presse", ["cem-ince"]), false);
+    A.equal(Auf.istProfilNewsquelle("pilotmandat-presse", ["pilotmandat"]), false);
   });
   await test("Aufnahme-Obergrenze schliesst die aeltesten unwichtigsten Auftraege", async () => {
     const Auf = require("../lib/helmut/relevanz-aufraeumen");

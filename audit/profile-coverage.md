@@ -72,7 +72,7 @@ Drei Artefakte, **ein** produktiver Pfad:
 
 **Ursachenkette (belegt):**
 1. **Themen-Dimension tot:** KO-`topics` speist sich aus `tags`+`policy_field` (matching.js:128) — **`tags` bei allen 217 KOs leer, `embedding` bei allen 217 NULL** (gemessen). Der thema-Treffer (12 P.) feuert nie; der Kosinus verliert alle Themen-Tokens. Die 16 focusTopics des Pilotprofils matchen ins Leere.
-2. **Ausschuss-Dimension quasi tot (Label-Mismatch):** Profil `committee="Arbeit und Soziales"` → slug `arbeit-und-soziales`. KO-Ausschüsse heißen „Ausschuss für Arbeit und Soziales"/„Sozialausschuss" → **kein Slug-Overlap**. Nur **1** KO erzielt den ausschuss-Treffer.
+2. **Ausschuss-Dimension quasi tot (Label-Mismatch):** Profil `committee` (Ausschuss privat) → zugehöriger Slug. KO-Ausschüsse tragen abweichende Langformen → **kein Slug-Overlap**. Nur **1** KO erzielt den ausschuss-Treffer.
 3. **Region-Dimension quasi tot:** Nur **1** KO trifft Wahlkreis/Region.
 4. **Partei-Normalisierung:** „Die Linke"/„DIE LINKE" matchen (→die-linke), aber „Linke" (ohne Artikel) fällt raus.
 5. **Score-Deckelung durch dünnen Korpus:** Für ≥60 braucht es i. d. R. ≥2 feuernde Dimensionen. Da zuverlässig nur `partei` (22) feuert, bleibt der reale Score-Deckel ≈47 → **0 „Sofort reagieren"**.
@@ -93,7 +93,7 @@ Profil leer → `profileFeatures` leer → Nullvektor → `cosineSimilarity=0` f
 |---|---|---|---|---|---|---|---|---|---|
 | T1 | Regierungs-MdB Gesundheit | SPD | Regierung | Bundestag | Großstadt (Berlin) | Gesundheit | viele | ja | Best-Case, dichtes Feld |
 | T2 | Oppositions-MdB Finanzen | CDU/CSU | Opposition | Bundestag | Großstadt | Finanzen | viele | ja | Opp. + starke Partei |
-| T3 | Pilot-Klon Arbeit/Soziales | Partei des Pilotmandanten | Opposition | Bundestag | ländlich (Wahlkreis des Pilotmandanten) | Arbeit & Soziales | mittel | ja | Pilot-Klon, Label-Mismatch |
+| T3 | Pilot-Klon (Ausschüsse privat) | Partei des Pilotmandanten | Opposition | Bundestag | ländlich (Wahlkreis des Pilotmandanten) | Ausschüsse privat | mittel | ja | Pilot-Klon, Label-Mismatch |
 | T4 | Landtags-MdL | Grüne | Regierung | **Landtag** | Bundesland | Umwelt | wenige | ja | Landtag-Pfad, `state`-Feld |
 | T5 | Neu-MdB ohne Historie | FDP | Opposition | Bundestag | Großstadt | Wirtschaft/Energie | keine | **nein** | Cold-Start (0 decisions) |
 | T6 | Regional/lokal fokussiert | SPD | — | Bundestag | ländlich (Osterode) | — | fast keine | ja | Region-Only-Matching |
@@ -144,7 +144,7 @@ Ursachenklassen laut Auftrag: **(A)** wirklich keine Infos · **(B)** Quellenabd
 
 ## 8. Unterversorgte Parteien/Regionen/Ausschüsse/Themen
 
-- **Alle außer Die Linke / Arbeit & Soziales** sind matching-seitig unterversorgt, weil (a) KO-Themen-Tags fehlen und (b) die Fachquellen-Tiefe am `SOCIAL_THEME_TERMS`-Gate hängt (siehe `source-coverage.md`).
+- **Alle außer Partei und Ausschüssen des Pilotprofils (privat)** sind matching-seitig unterversorgt, weil (a) KO-Themen-Tags fehlen und (b) die Fachquellen-Tiefe am `SOCIAL_THEME_TERMS`-Gate hängt (siehe `source-coverage.md`).
 - **Landtage/Landesregierungen:** keine Crawl-Quelle → Landtags-Profile (T4) technisch nicht versorgbar.
 - **Regionen/Wahlkreise:** nur 21 local-Docs, Region-Match feuert 1× → regional geprägte Profile (T6) unterversorgt.
 

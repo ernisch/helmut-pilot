@@ -22,7 +22,8 @@ const PARALLEL = 1;
 // Ausschliesslich die exakt 38 dort fehlgeschlagenen Auftraege, hart an den EINGEFRORENEN
 // Plan gebunden (zielHash/planHash/RestHash). Kein stiller Wechsel auf einen neuen Plan,
 // keine Wiederverwendung der alten Quittung. Quelle der Listen: rein lesend aus dem
-// Run-Log von 35725341566.
+// Run-Log von 35725341566. Seit 01.01.2027 steht `pilotmandat` statt der echten Kennung; restHash
+// blieb unveraendert. Die einmalige Fortsetzung bleibt damit gesperrt (fail closed).
 const REST_KEYS = Object.freeze([
   "source_fetch|geteilt|07c5c294f061354e40fa0083ece859d6|2026-09-22T08Z",
   "source_fetch|geteilt|09a87c6f3c502472e1e6f67d8509dd41|2026-09-22T08Z",
@@ -54,8 +55,8 @@ const REST_KEYS = Object.freeze([
   "source_fetch|geteilt|c86c8f3f18a9ea49bd38773a87d260b3|2026-09-22T08Z",
   "source_fetch|geteilt|ccf2602ae29a03262b8916133ceebe95|2026-09-22T08Z",
   "source_fetch|geteilt|f5c179385d02fcd525cf68ffbe582c30|2026-09-22T08Z",
-  "source_fetch|person|cem-ince|1ad3be5ab0f87b52669ae3bb33ef051f|2026-09-22T00Z",
-  "source_fetch|person|cem-ince|be011e8ada562d2e140f9a19b483b394|2026-09-17T00Z",
+  "source_fetch|person|pilotmandat|1ad3be5ab0f87b52669ae3bb33ef051f|2026-09-22T00Z",
+  "source_fetch|person|pilotmandat|be011e8ada562d2e140f9a19b483b394|2026-09-17T00Z",
   "source_fetch|person|helmut-kleebank|4e4f3ca52c53b8e626694626b4b36fb3|2026-09-22T00Z",
   "source_fetch|person|helmut-kleebank|ce7a63d2b14597926d4a10019b3ff5b6|2026-09-17T00Z",
   "source_fetch|person|ottilie-paola-klein-2|34c0bd4c44672dfddb7a76113dec7acb|2026-09-22T00Z",

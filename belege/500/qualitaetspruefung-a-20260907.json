@@ -58,8 +58,8 @@
       "begruendung": "Mindestens ein referenzierter Vorgang hat ausschliesslich Quellen ausserhalb des bestehenden Vierzehntagefensters; zeitliche Einordnung im neuen Text erforderlich."
     },
     {
-      "tenant_id": "cem-ince",
-      "briefingId": "bf-cem-ince-lage-2026-09-07",
+      "tenant_id": "pilotmandat",
+      "briefingId": "bf-pilotmandat-lage-2026-09-07",
       "generatedAt": "2026-09-07T05:45:42.436+00:00",
       "payloadSha256": "1f0f337fccba2ace83ac0174e11250c8526e73fca37e5e10519c65c6425dad1a",
       "referenzierteVorgaenge": [

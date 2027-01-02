@@ -573,7 +573,7 @@ function Sidebar({
       color: "var(--ink)",
       fontWeight: 600
     }
-  }, "Cem Ince"), /*#__PURE__*/React.createElement("span", {
+  }, "Pilotmandat"), /*#__PURE__*/React.createElement("span", {
     style: {
       color: "var(--muted)"
     }

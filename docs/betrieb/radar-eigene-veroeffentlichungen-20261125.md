@@ -18,6 +18,6 @@ Die Anzeige erhält ihren Zeitstand vom belegten Publikationsdatum. Eine später
 
 ## Wahlkreis und Ausschüsse
 
-Bei Salzgitter-Wolfenbüttel erkennt die Zuordnung die bestätigten Einzelorte. Ein Rohartikel kann im Wahlkreis erscheinen, wenn sein Originaltitel den konkreten Ort nennt und der Direktlink an den passenden Fund aus dem bestehenden Regionalkatalog gebunden ist. Im lokalen Replay wurde die gespeicherte Wolfenbüttel-Meldung sichtbar.
+Im Wahlkreis erkennt die Zuordnung die bestätigten Einzelorte. Ein Rohartikel kann im Wahlkreis erscheinen, wenn sein Originaltitel den konkreten Ort nennt und der Direktlink an den passenden Fund aus dem bestehenden Regionalkatalog gebunden ist. Im lokalen Replay wurde die gespeicherte Ortsmeldung sichtbar.
 
-Stellvertretende Mitgliedschaften werden getrennt gekennzeichnet. Eine Unterlage aus dem vorhandenen amtlichen Terminstand kann einen bereits gefüllten Ausschussreiter ergänzen. Die Zuordnung prüft Mandatsrolle, Katalogfreigabe, Beleg- und Projektionshash, Publikationsdatum und aktive Sperren. Im lokalen Replay war die amtliche Unterlage für Wirtschaft und Energie als Stellvertretung sichtbar.
+Stellvertretende Mitgliedschaften werden getrennt gekennzeichnet. Eine Unterlage aus dem vorhandenen amtlichen Terminstand kann einen bereits gefüllten Ausschussreiter ergänzen. Die Zuordnung prüft Mandatsrolle, Katalogfreigabe, Beleg- und Projektionshash, Publikationsdatum und aktive Sperren. Im lokalen Replay war die amtliche Unterlage für einen stellvertretenden Ausschuss (privat) sichtbar.
