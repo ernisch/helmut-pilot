@@ -13,6 +13,9 @@ const BRIEFING = Object.freeze({
   morgen: "/api/cron/morning-briefing?betrieb=24h"
 });
 const PRIVATE_ROUTES = new Set(Object.values(BRIEFING));
+const KLAERUNG = "/api/cron/ausgabe-klaerung?seit=", KLAERUNG_ZIEL = /^\/api\/cron\/ausgabe-klaerung\?seit=\d{13}$/;
+// Ein Auslöser endet spätestens nach 305 Sekunden, systemd beendet ihn nach 310. Jünger gilt ein Vorgang immer als laufend.
+const LAUF_FRIST_MS = 305000, VERWAIST_NACH_MS = 420000, KLAERUNG_FRIST_MS = 30000;
 
 function listenPort(env) {
   const port = Number(env.PORT);
@@ -57,6 +60,8 @@ function stoppe(response, status, message) {
 
 function starte(handler, env = process.env, briefingBetrieb = false, probe = false) {
   const { host, port } = konfiguration(env, briefingBetrieb);
+  // Ein Auslöser kann enden, während seine Ausgabe hier weiterarbeitet. Gezählt wird bis zum Ende der letzten Arbeit.
+  let laufend = 0;
   return http.createServer((request, response) => {
     const target = request.url || "/";
     if (request.headers.host?.toLowerCase() !== host || !/^\/(?![\/\\])/.test(target)) {
@@ -64,17 +69,21 @@ function starte(handler, env = process.env, briefingBetrieb = false, probe = fal
     }
     const pathname = new URL(target, "http://" + host).pathname;
     // Der öffentliche VHost besitzt keine Cronrouten. Der getrennte private
-    // Listener hat exakt zwei GET-Ziele. Danach entscheidet der Originalhandler
+    // Listener hat exakt zwei Ausgaben und das Nachlesen als GET-Ziele. Danach entscheidet der Originalhandler
     // über Cron-Bearer, Berliner Zeitfenster und den bestehenden Arbeitsvertrag.
     if (briefingBetrieb
-      ? request.method !== "GET" || !PRIVATE_ROUTES.has(target)
+      ? request.method !== "GET" || !PRIVATE_ROUTES.has(target) && !KLAERUNG_ZIEL.test(target)
       : pathname.startsWith("/api/cron/")) {
       return stoppe(response, 404, "Nicht gefunden.");
     }
     if (probe && (request.method !== "GET" || !["/", "/client.js", "/styles.css"].includes(pathname))) {
       return stoppe(response, 404, "Nicht gefunden.");
     }
-    handler(request, response);
+    if (!briefingBetrieb) return handler(request, response);
+    if (!PRIVATE_ROUTES.has(target)) return laufend ? stoppe(response, 409, "Eine Ausgabe läuft noch.") : handler(request, response);
+    laufend++;
+    const fertig = () => { laufend--; };
+    Promise.resolve(handler(request, response)).then(fertig, fertig);
   }).listen(port, LOOPBACK);
 }
 
@@ -92,13 +101,18 @@ function ausgangBestaetigt(result) {
     && (result.ausgabefensterUebersprungen === true || result.ausgabeAbgeschlossen === true);
 }
 
-function briefingLauf(art, env = process.env) {
-  if (!Object.hasOwn(BRIEFING, art) || !env.CRON_SECRET) throw Error("Genau ein autorisierter Lage- oder Morgenlauf ist erforderlich.");
+function briefingLauf(art, fristMs = LAUF_FRIST_MS, env = process.env) {
+  if (!Object.hasOwn(BRIEFING, art)) throw Error("Genau ein autorisierter Lage- oder Morgenlauf ist erforderlich.");
+  return frage(BRIEFING[art], fristMs, env).then(({ status, body }) => ausgabeAntwort(status, body));
+}
+
+function frage(ziel, fristMs, env) {
+  if (!env.CRON_SECRET) throw Error("Genau ein autorisierter Lage- oder Morgenlauf ist erforderlich.");
   const port = listenPort(env);
   return new Promise((resolve, reject) => {
     const unklar = () => reject(Error("Ausgang des Ausgabelaufs unklar. Gespeicherte Betriebsquittung vor Wiederholung prüfen."));
-    const request = http.get({ hostname: LOOPBACK, port, path: BRIEFING[art],
-      headers: { Authorization: "Bearer " + env.CRON_SECRET }, signal: AbortSignal.timeout(305000) }, response => {
+    const request = http.get({ hostname: LOOPBACK, port, path: ziel,
+      headers: { Authorization: "Bearer " + env.CRON_SECRET }, signal: AbortSignal.timeout(fristMs) }, response => {
       const chunks = [];
       let size = 0;
       response.on("error", unklar);
@@ -113,7 +127,7 @@ function briefingLauf(art, env = process.env) {
       });
       response.on("end", () => {
         try {
-          resolve(ausgabeAntwort(response.statusCode, JSON.parse(Buffer.concat(chunks).toString("utf8"))));
+          resolve({ status: response.statusCode, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) });
         } catch { unklar(); }
       });
     });
@@ -121,31 +135,77 @@ function briefingLauf(art, env = process.env) {
   });
 }
 
-async function briefingLaufGesperrt(art, stateDirectory, ausfuehren = briefingLauf) {
+async function klaereVorgang(seitMs, env = process.env) {
+  const { status, body } = await frage(KLAERUNG + Math.floor(seitMs), KLAERUNG_FRIST_MS, env);
+  return status === 200 && body.geklaert === true ? body.stand : null;
+}
+
+async function briefingLaufGesperrt(art, stateDirectory, ausfuehren = briefingLauf, klaere = klaereVorgang) {
   try {
-    return await wartung.arbeiten("briefing-trigger", () => briefingAusgeben(art, stateDirectory, ausfuehren));
+    return await wartung.arbeiten("briefing-trigger", () => briefingAusgeben(art, stateDirectory, ausfuehren, klaere));
   } catch (error) {
     if (error instanceof wartung.Gesperrt) return { wartung: true };
     throw error;
   }
 }
 
-async function briefingAusgeben(art, stateDirectory, ausfuehren) {
+// „ausgabe-offen“ gehört dem jüngsten Vorgang. Der erste ist das Verzeichnis selbst, jede Übernahme legt darin die nächste Nummer an.
+// Eine Nummer lässt sich nur einmal anlegen, deshalb übernimmt von zwei Auslösern genau einer.
+function juengsterVorgang(offen) {
+  const nummer = Math.max(0, ...fs.readdirSync(offen).map(Number).filter(Number.isInteger));
+  return { nummer, kennung: kennung(offen), seitMs: fs.statSync(nummer ? path.join(offen, String(nummer)) : offen).mtimeMs };
+}
+
+const kennung = offen => { const s = fs.statSync(offen); return `${s.ino}-${s.birthtimeMs}`; };
+
+function schliesse(offen) {
+  // Älteste Nummer zuerst: Nach einem Absturz mittendrin gilt der Rest weiter als junger Vorgang.
+  for (const name of fs.readdirSync(offen).sort((a, b) => a - b)) fs.unlinkSync(path.join(offen, name));
+  fs.rmdirSync(offen);
+}
+
+async function uebernimm(offen, klaere) {
+  const gesperrt = grund => Error(`Ein Ausgabelauf ist aktiv oder sein Ausgang unklar (${grund}). Betriebsquittung vor Freigabe prüfen.`);
+  let vorgang, stand, eigen;
+  try { vorgang = juengsterVorgang(offen); }
+  catch (error) { if (error.code === "ENOENT") throw gesperrt("gerade beendet"); throw error; }
+  if (!(Date.now() - vorgang.seitMs >= VERWAIST_NACH_MS)) throw gesperrt("läuft");
+  try { stand = await klaere(vorgang.seitMs); } catch { /* Ohne Antwort bleibt gesperrt. */ }
+  if (!stand) throw gesperrt("Stand nicht lesbar");
+  try {
+    eigen = path.join(offen, String(vorgang.nummer + 1));
+    fs.closeSync(fs.openSync(eigen, "wx", 0o600));
+    // Wurde das Verzeichnis während des Nachlesens entfernt und neu angelegt, gehört es einem anderen Lauf.
+    if (kennung(offen) !== vorgang.kennung) { fs.unlinkSync(eigen); throw gesperrt("anderer Lauf war schneller"); }
+  } catch (error) {
+    if (["EEXIST", "ENOENT"].includes(error.code)) throw gesperrt("anderer Lauf war schneller");
+    throw error;
+  }
+  console.log(JSON.stringify({ ereignis: "ausgabe-nachgelesen", stand, seit: new Date(vorgang.seitMs).toISOString() }));
+}
+
+function syncVerzeichnis(pfad) {
+  const verzeichnis = fs.openSync(pfad, "r");
+  try { fs.fsyncSync(verzeichnis); }
+  finally { fs.closeSync(verzeichnis); }
+}
+
+async function briefingAusgeben(art, stateDirectory, ausfuehren, klaere) {
   if (!stateDirectory) throw Error("Geschütztes systemd-Zustandsverzeichnis fehlt.");
-  const offen = path.join(stateDirectory, "ausgabe-offen");
+  const offen = path.join(stateDirectory, "ausgabe-offen"), beginn = performance.now();
   try { fs.mkdirSync(offen, { mode: 0o700 }); }
   catch (error) {
     if (error.code !== "EEXIST") throw error;
-    throw Error("Ein Ausgabelauf ist aktiv oder sein Ausgang unklar. Betriebsquittung vor Freigabe prüfen.");
+    await uebernimm(offen, klaere);
+    syncVerzeichnis(offen);
   }
-  const verzeichnis = fs.openSync(stateDirectory, "r");
-  try { fs.fsyncSync(verzeichnis); }
-  finally { fs.closeSync(verzeichnis); }
+  syncVerzeichnis(stateDirectory);
 
-  const result = await ausfuehren(art);
+  // Nachlesen und Ausgabe teilen sich die Frist, damit systemd den Auslöser nicht vorher beendet.
+  const result = await ausfuehren(art, LAUF_FRIST_MS - Math.ceil(performance.now() - beginn));
   // Nur diese 503 stammt von der Zulassung vor dem Handler. Ein verlorener
-  // HTTP-Ausgang bleibt wie bisher gesperrt und muss fachlich geklärt werden.
-  if (ausgangBestaetigt(result) || result.wartung === true) fs.rmdirSync(offen);
+  // HTTP-Ausgang bleibt gesperrt. Der nächste reguläre Lauf liest ihn nach.
+  if (ausgangBestaetigt(result) || result.wartung === true) schliesse(offen);
   return result;
 }
 

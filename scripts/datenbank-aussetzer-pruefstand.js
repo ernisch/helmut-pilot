@@ -17,7 +17,9 @@ const ARTEN = {
   "521 doch ausgeführt, danach 3 s 521": { stoere: (t, n) => n === 0 ? { status: 521, vorher: true } : t < 3000 ? { status: 521 } : null },
   "ein 520, nicht ausgeführt": { stoere: (t, n) => n === 0 ? { status: 520 } : null },
   "ein 520, doch ausgeführt": { stoere: (t, n) => n === 0 ? { status: 520, vorher: true } : null },
-  "ein Abbruch, doch ausgeführt": { stoere: (t, n) => n === 0 ? { abbruch: true, vorher: true } : null }
+  "ein Abbruch, doch ausgeführt": { stoere: (t, n) => n === 0 ? { abbruch: true, vorher: true } : null },
+  // Ab hier erreicht nichts mehr die Datenbank, auch der Auslöser bekommt keine Antwort. So sieht die Ablage nach einem Absturz aus.
+  "Absturz mitten im Lauf": { stoere: () => ({ abbruch: true }), absturz: true }
 };
 const TAG = "2027-01-05", START = Date.parse(TAG + "T12:00:05Z");
 
@@ -99,30 +101,44 @@ async function main() {
     process.env.CRON_SECRET = "pruefstand"; fs.mkdirSync(zustand);
     await db.seed({ profile: { id: "testmandat-aussetzer", fullName: "Erika Muster", party: "SPD", faction: "SPD", parliamentType: "Bundestag", state: "Berlin",
       focusTopics: ["Verkehr"], profileActive: true } });
-    const direkt = require("./hetzner-app-direkt"), server = http.createServer(require("../server")).listen(0, "127.0.0.1");
+    const direkt = require("./hetzner-app-direkt"), ausgabe = require("../server"), offen = path.join(zustand, "ausgabe-offen");
+    let ausgaben = 0, absturz = false;
+    const server = http.createServer((q, a) => { if (/-briefing/.test(q.url)) { ausgaben++; if (absturz) a.end = () => a.destroy(); } ausgabe(q, a); }).listen(0, "127.0.0.1");
     await require("node:events").once(server, "listening"); process.env.PORT = String(server.address().port);
-    const TERMINE = [["lage", "05:45"], ["lage", "05:55"], ["morgen", "06:10"], ["morgen", "06:20"]];
-    const termin = async nr => {
-      const [art, zeit] = TERMINE[nr], ms = Date.parse(`${TAG}T${zeit}:05Z`); versatz = ms - uhr(); stelleUhr(ms + 30000); db.psql(klassenfrei);
+    // Zwei Tage. Der Termin nach der Störung startet in jeder zweiten Variante doppelt.
+    const TERMINE = [0, 1].flatMap(tag => [["lage", "05:45"], ["lage", "05:55"], ["morgen", "06:10"], ["morgen", "06:20"]].map(t => [...t, tag]));
+    const termin = async (nr, doppelt = false) => {
+      const [art, zeit, tag] = TERMINE[nr], ms = Date.parse(`${TAG}T${zeit}:05Z`) + tag * 86400000, vor = ausgaben;
+      versatz = ms - uhr(); stelleUhr(ms + 30000); db.psql(klassenfrei);
+      const einer = async () => {
+        try { const r = await direkt.briefingLaufGesperrt(art, zustand); return r.ausgabeAbgeschlossen || r.ausgabefensterUebersprungen ? "ok" : "offen"; }
+        catch (e) { return /aktiv oder sein Ausgang/.test(e.message) ? "gesperrt" : "fehler"; }
+      };
       Object.assign(console, { log: still, warn: still, error: still });
-      try { const r = await direkt.briefingLaufGesperrt(art, zustand); return r.ausgabeAbgeschlossen || r.ausgabefensterUebersprungen ? "ok" : "offen"; }
-      catch (e) { return /aktiv oder sein Ausgang/.test(e.message) ? "gesperrt" : "fehler"; }
+      try { const r = await Promise.all(doppelt ? [einer(), einer()] : [einer()]); assert(ausgaben - vor <= 1, "Je Termin höchstens eine Ausgabe"); return r.sort().reverse().join("+"); }
       finally { Object.assign(console, { log, warn: log, error: log }); }
     };
+    // Dateizeiten folgen der echten Uhr. Einträge der Sperre erhalten beim Anlegen die Zeit des Prüfstands.
+    for (const name of ["mkdirSync", "openSync"]) {
+      const echt = fs[name];
+      fs[name] = (ziel, art, ...rest) => { const r = echt(ziel, art, ...rest);
+        if (String(ziel).startsWith(offen) && (name === "mkdirSync" || art === "wx")) fs.utimesSync(ziel, Date.now() / 1000, Date.now() / 1000); return r; };
+    }
     const leereMorgen = () => { leere(); db.psql("delete from public.briefings; delete from public.helmut_store where id not in ('main','main-auth')");
-      fs.rmSync(path.join(zustand, "ausgabe-offen"), { recursive: true, force: true }); for (const m of fs.readdirSync(marker)) fs.unlinkSync(path.join(marker, m)); };
+      fs.rmSync(offen, { recursive: true, force: true }); for (const m of fs.readdirSync(marker)) fs.unlinkSync(path.join(marker, m)); };
     leereMorgen(); const proTermin = [], ruhig = [];
-    for (let i = 0; i < 4; i++) { const vor = anfragen; ruhig.push(await termin(i)); proTermin.push(anfragen - vor); }
+    for (let i = 0; i < TERMINE.length; i++) { const vor = anfragen; ruhig.push(await termin(i)); proTermin.push(anfragen - vor); }
     log("RUHIG " + JSON.stringify({ proTermin, ruhig, marker: fs.readdirSync(marker).length }));
     const varianten = arten.flatMap(art => [0, 2].flatMap(nr => Array.from({ length: 8 }, (_, i) => ({ art, nr, ab: Math.floor(i * proTermin[nr] / 8) }))));
     for (const [i, v] of varianten.entries()) {
       if (i % teile !== teil) continue;
       leereMorgen(); const aus = [];
-      for (let nr = 0; nr < 4; nr++) {
-        if (nr === v.nr) stoerung = { ab: anfragen + v.ab, n: 0, stoere: ARTEN[v.art].stoere };
-        aus.push(await termin(nr)); if (nr === v.nr) { v.getroffen = stoerung.getroffen || null; stoerung = null; }
+      for (let nr = 0; nr < TERMINE.length; nr++) {
+        if (nr === v.nr) { stoerung = { ab: anfragen + v.ab, n: 0, stoere: ARTEN[v.art].stoere }; absturz = Boolean(ARTEN[v.art].absturz); }
+        aus.push(await termin(nr, i % 2 === 1 && nr === v.nr + 1)); if (nr === v.nr) { v.getroffen = stoerung.getroffen || null; stoerung = null; absturz = false; }
       }
-      log("MORGEN " + JSON.stringify({ ...v, aus, gesperrt: fs.existsSync(path.join(zustand, "ausgabe-offen")), marker: fs.readdirSync(marker).length }));
+      const quittungen = JSON.parse(db.psql("select coalesce(jsonb_object_agg(status, n), '{}') from (select status, count(*) n from public.process_runs where process like 'briefing-%' group by 1) q"));
+      log("MORGEN " + JSON.stringify({ ...v, aus, gesperrt: fs.existsSync(offen), marker: fs.readdirSync(marker).length, quittungen }));
     }
     server.close(); server.closeAllConnections();
   }
