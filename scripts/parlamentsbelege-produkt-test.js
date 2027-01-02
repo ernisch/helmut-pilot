@@ -773,13 +773,20 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
         ...["Absage der Sitzung des Rates der EU und Folgen", "„Die Sitzung des Beirats wurde abgesagt“", "Die Sitzung des Beirats wurde abgesagt.", "Die Sitzung des Ausschusses für Gesundheit entfällt.",
           "Die Sitzung ist nicht öffentlich, eine Anmeldung entfällt."].flatMap(satz => [{ kopf: satz }, { fuss: satz }]),
         { fuss: "Die Sitzung entfällt." },
-        // Zweite Abnahme: Teilabsagen und umbrochene Zeilen. Freier Text im Kopf zählt deshalb nie, auch keine ganze Absage.
-        { kopf: "Der öffentliche Teil der\nSitzung entfällt." }, { kopf: "Die gemeinsame\nSitzung entfällt." }, { kopf: "Die Sitzung entfällt." }, { kopf: "– ABGESAGT –" },
+        // Zweite Abnahme: Teilabsagen und umbrochene Zeilen.
+        { kopf: "Der öffentliche Teil der\nSitzung entfällt." }, { kopf: "Die gemeinsame\nSitzung entfällt." },
         { zusatz: " – Anhörung: entfällt" }, { zusatz: " – öffentlicher Teil: abgesagt" }, { zusatz: " – gemeinsame Sitzung entfällt" }, { zusatz: " – nicht abgesagt" },
         { zeile: "Anhörung entfällt" }, { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" }]) {
         const { sitzung, karten } = await sitzungsradar(fall);
         A.equal(karten.length, 1, JSON.stringify(fall));
         A.equal(sitzung.stand, "geplant");
+      }
+    });
+    await test("Ein Satz im Kopf des Originals zur ganzen Sitzung entfernt den Termin", async () => {
+      for (const fall of [{ kopf: "Die Sitzung entfällt." }, { kopf: "– ABGESAGT –" }]) {
+        const { sitzung, karten } = await sitzungsradar(fall);
+        A.deepEqual(karten, [], JSON.stringify(fall));
+        A.equal(sitzung.beginn, null);
       }
     });
     await test("Kurz vor Beginn bleibt die Sitzung vor neueren Fachoriginalen, weit vorher steht sie dahinter", async () => {
