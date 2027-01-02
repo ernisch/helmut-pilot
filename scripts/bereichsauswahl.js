@@ -162,10 +162,9 @@ const BEREICHE = {
   },
   "landesmodule-pardok": {
     quelle: [/(^|\/)lib\/helmut\/landes/i, /(^|\/)landesparser/i, /(^|\/)pardok/i,
-      /(^|\/)lib\/helmut\/berlin/i, /(^|\/)lib\/helmut\/brandenburg/i,
-      /(^|\/)lib\/helmut\/bb-quellen-cutover/i],
+      /(^|\/)lib\/helmut\/berlin/i, /(^|\/)lib\/helmut\/brandenburg/i],
     suiten: [/^landes/i, /^pardok/i, /^berlin/i, /^brandenburg/i, /^parlamentszusammensetzung/i,
-      /^profilpaket-berlin/i, /^bb-quellen-cutover/i]
+      /^profilpaket-berlin/i]
   },
   "warteschlange-pipeline": {
     quelle: [/(^|\/)lib\/helmut\/job-dispatch/i, /(^|\/)lib\/helmut\/jobqueue/i,

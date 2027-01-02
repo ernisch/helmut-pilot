@@ -423,27 +423,6 @@ check("C9 wiederholte Verarbeitung ist stabil und erzeugt keine Duplikate", (() 
     && letzte.classification_confidence.geography_ermittelt_am === T0;
 })());
 
-// 10 · Kennzahl/Prüfung erhält strukturierte Geografieobjekte.
-check("C10 die Berliner Beweislauf-Kennzahl zählt Geografie-OBJEKTE korrekt", (() => {
-  const quelle = fs.readFileSync(path.join(__dirname, "berlin-beweislauf-auswertung.js"), "utf8");
-  // Der alte Fehler: Regex auf String(<Geografie-Objekt>) ergibt immer
-  // "[object Object]" und trifft nie -> die Kennzahl war strukturell 0.
-  // Kommentarzeilen ausblenden: die Fundstelle wird dort BEWUSST zitiert.
-  const code = quelle.split("\n").filter((z) => !/^\s*\/\//.test(z)).join("\n");
-  const altFehlerWeg = !/test\(String\(g\)\)/.test(code);
-  const helferDa = /function geografieTrifft\(/.test(quelle) && /geografieTrifft\(k\.affected_geographies/.test(quelle);
-  // Verhalten des Helfers gegenprüfen (gleiche Implementierung, isoliert nachgebaut).
-  const trifft = (liste, id, muster) => Array.isArray(liste) && liste.some((g) => {
-    if (!g || typeof g !== "object") return false;
-    if (id && String(g.geography_id || "") === id) return true;
-    return !!(muster && g.name && muster.test(String(g.name)));
-  });
-  return altFehlerWeg && helferDa
-    && trifft([BERLIN], "geo-land-berlin", /berlin/i) === true
-    && trifft([BRANDENBURG], "geo-land-berlin", /berlin/i) === false
-    && trifft([{ name: "Berlin", geography_id: null }], "geo-land-berlin", /berlin/i) === true;
-})());
-
 check("C10b Klassifikationsabdeckung zählt die NICHT-LEERE Geografie (kein 'not.is.null'-Grün)", (() => {
   const quelle = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "storage.js"), "utf8");
   return /affected_geographies=neq\.%5B%5D/.test(quelle)

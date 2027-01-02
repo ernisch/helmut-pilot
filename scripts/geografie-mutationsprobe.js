@@ -22,7 +22,7 @@ const { spawnSync } = require("child_process");
 const ROOT = path.join(__dirname, "..");
 const SUITE = "geografie-gedaechtnis-test.js";
 // Die Suite liest diese Dateien als Beleg mit — sie muessen im Abzug liegen.
-const MIT_KOPIEREN = ["berlin-beweislauf-auswertung.js"];
+const MIT_KOPIEREN = [];
 
 const GEO = "lib/helmut/quellenarchitektur/geografie-gedaechtnis.js";
 const CLS = "lib/helmut/quellenarchitektur/classification.js";

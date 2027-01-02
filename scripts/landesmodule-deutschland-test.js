@@ -2,6 +2,7 @@
 
 // Offline: gleiche Länderanforderungen, mandatsgebundene Gates und echte Parserausschnitte.
 // Keine Aktivierung, kein Netz, keine Datenbank-/Modellaufrufe.
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");

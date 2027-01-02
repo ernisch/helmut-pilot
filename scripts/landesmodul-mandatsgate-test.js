@@ -28,7 +28,7 @@ const fs = require("fs");
 const path = require("path");
 const SM = require("../lib/helmut/quellenarchitektur/source-mode");
 const PP = require("../lib/helmut/quellenarchitektur/profile-packages");
-const B = require("../lib/helmut/quellenarchitektur/seeds/berlin-aktivierung");
+const B = require("./fixtures/berlin-plan-altkonstanten");
 const { PACKAGE_DEFINITIONS } = require("../lib/helmut/quellenarchitektur/seeds/packages");
 const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
 const scheduler = require("../lib/helmut/scheduler");
@@ -347,7 +347,6 @@ function weiter() {
 const gelesen = (rel) => fs.readFileSync(path.join(__dirname, "..", rel), "utf8");
 const geaendert14A = [
   "lib/helmut/quellenarchitektur/source-mode.js",
-  "lib/helmut/quellenarchitektur/seeds/berlin-aktivierung.js",
   "lib/helmut/scheduler.js"
 ];
 check("7a Keine 14A-Datei importiert das Kostenmodell oder schreibt llm_usage (Punkt 17 unberührt)",
@@ -370,8 +369,6 @@ check("7d Die Störungsklassifikation aus Punkt 16 ist unverändert lauffähig",
 check("7e 14A ändert keine Datei aus dem Gebiet von Punkt 16 (source-failure) oder 17 (cost-model)",
   !geaendert14A.includes("lib/helmut/quellenarchitektur/source-failure.js")
   && !geaendert14A.includes("lib/helmut/cost-model.js"));
-check("7f Der Crawl löst weiterhin 0 LLM-Aufrufe aus (Landesmodule ändern die Kostenbasis nicht)",
-  B.lastprognose().llmCallsDurchCrawl === 0 && B.LAST_ANNAHMEN.llmCallsJeWeg === 0);
 
 // ══ 8) Ehrlichkeit der Dokumentation ══════════════════════════════════════════════════════════
 // Adversarial 14: die Doku darf keine Profilisolation behaupten, die es auf Crawl-/Korpusebene
@@ -383,9 +380,6 @@ check("8b Das Runbook trennt globalen Crawl von mandatsbezogener Ausspielung",
   /mandatsbezogen/i.test(runbook) && /global/i.test(runbook));
 check("8c Das Runbook nennt die Mandatsbindung des Gates",
   /berechtigte[ns]? (Landesmandat|Berliner Mandat)/i.test(runbook));
-check("8d Das Runbook nennt alle 8 Ausführungsschritte namentlich",
-  B.ausfuehrungsschritte().every((s) => runbook.includes(s.datei)),
-  B.ausfuehrungsschritte().filter((s) => !runbook.includes(s.datei)).map((s) => s.datei).join(","));
 check("8e Der Plan bleibt ehrlich über den zweiländrigen Weg (mehrlaendrig wird ausgewiesen)",
   (() => {
     const p = plan({ profiles: [P_BE], env: FLAG_BE });

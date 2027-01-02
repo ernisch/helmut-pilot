@@ -279,11 +279,21 @@ check("fehlende Lieferhistorie wird als Grenze benannt",
   check("…Datengrundlage meldet die Historie als vorhanden", i.datengrundlage.lieferhistorieUnbeschraenkt.verfuegbar === true);
 }
 
-// Paket ohne jeden Abrufweg, aber technisch aktiviert -> Ausfall, nie „inaktiv".
+// Paket ohne jeden Abrufweg: Führt der Katalog keine erlaubte Quelle dafür (Die Linke im Bund), ist das bewusst und
+// weder Störung noch Abdeckung. Führt er eine, fehlt der Weg wirklich: Ausfall.
 const pLinke = byKey.get("die-linke-bund");
-check("aktiviertes Paket ohne Abrufwege ist ausgefallen", pLinke.zustand === Z.AUSGEFALLEN);
-check("…und trägt das Kennzeichen 'ohne Abrufwege'", pLinke.flags.ohneAbrufwege === true);
-check("…die Begründung sagt, dass es nichts liefern kann", /keinen einzigen Abrufweg/.test(pLinke.zustandGrund));
+check("aktiviertes Paket ohne erlaubte Quelle ist inaktiv, weder ausgefallen noch gesund", pLinke.zustand === Z.INAKTIV, pLinke.zustand);
+check("…und trägt beide Kennzeichen", pLinke.flags.ohneAbrufwege === true && pLinke.flags.keineErlaubteQuelle === true);
+check("…die Begründung behauptet keine Abdeckung", /Keine erlaubte Quelle/.test(pLinke.zustandGrund) && /nicht abgedeckt/.test(pLinke.zustandGrund));
+{
+  const f = hauptfixtur();
+  const id = f.packages.find((p) => p.key === "arbeit-und-soziales").id;
+  const i = inv.buildPaketInventur({ ...f, packagePaths: f.packagePaths.filter((l) => l.package_id !== id), now: NOW, env: {} });
+  const p = i.pakete.find((x) => x.key === "arbeit-und-soziales");
+  check("aktiviertes Paket mit erlaubter Quelle, aber ohne Abrufwege, bleibt ausgefallen", p.zustand === Z.AUSGEFALLEN, p.zustand);
+  check("…die Begründung sagt, dass es nichts liefern kann", /keinen einzigen Abrufweg/.test(p.zustandGrund));
+  check("…ohne das Kennzeichen 'keine erlaubte Quelle'", p.flags.ohneAbrufwege === true && p.flags.keineErlaubteQuelle === false);
+}
 
 // ════════════════════════════════════════════════════════════════════════════
 gruppe("5 · Fehler und Einschränkungen werden verständlich klassifiziert");

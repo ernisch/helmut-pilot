@@ -28,3 +28,26 @@ function imKatalog() {
 }
 
 module.exports = { altquellen, imKatalog };
+
+// Die Landeswege, die Schritt E aus den Kandidaten nahm (Berliner Feeds, brandenburgischer Parlamentsexport). Tests von
+// Gate, Dedup und Parser setzen sie wieder ein. Danach liefert buildLandesmodulSeed() für diesen Prozess den alten Stand.
+function landeswegeImKandidatenstand() {
+  const { LANDESMODUL_KANDIDATEN } = require("../../lib/helmut/quellenarchitektur/seeds/landesmodule-kandidaten");
+  const { PUBLISHER_META } = require("../../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
+  const land = require("./abbau-e-altbestand-land.json");
+  const vorher = Object.values(LANDESMODUL_KANDIDATEN).map(liste => [liste, [...liste]]);
+  Object.assign(PUBLISHER_META, klon(land.herausgeber));
+  for (const [name, alte] of Object.entries(klon(land.kandidaten))) {
+    const liste = LANDESMODUL_KANDIDATEN[name];
+    for (const kandidat of alte) {
+      const i = liste.findIndex(k => k.klasse === kandidat.klasse);
+      if (liste[i].url !== kandidat.url) liste.splice(i, 1, kandidat);
+    }
+  }
+  return () => {
+    for (const [liste, alt] of vorher) liste.splice(0, liste.length, ...alt);
+    for (const domain of Object.keys(land.herausgeber)) delete PUBLISHER_META[domain];
+  };
+}
+
+module.exports.landeswegeImKandidatenstand = landeswegeImKandidatenstand;

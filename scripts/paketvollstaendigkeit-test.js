@@ -15,6 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const heutigerKatalog = require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
+const heutigeLandeswege = require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Ebenso die Landeswege.
 const {
   BUND_CLASSES, PACKAGE_REQUIREMENTS, ZULAESSIGE_UEBERSCHNEIDUNGEN, MIN_NICHT_AGGREGATOR_WEGE,
   catalogPathClasses, buildCompletenessModel, assessPackageCompleteness,
@@ -435,7 +436,7 @@ check("Negativkontrolle: eine geleerte Pflichtklassenliste macht das Paket nicht
   return p.ergebnis === "blockiert" && p.maengel.includes("keine-fachliche-anforderung-definiert");
 })());
 
-heutigerKatalog(); // Ab hier zählen Seed und Katalog so, wie sie heute sind.
+heutigerKatalog(); heutigeLandeswege(); // Ab hier zählen Seed und Katalog so, wie sie heute sind.
 
 // ============ 12 · Paketdefinition == generierter Seed ============
 console.log("== 12 · Definition == Seed ==");
@@ -477,7 +478,7 @@ check("Vorbereitete Erweiterungen erzeugen keine zusätzlichen automatischen Que
 })());
 check("Der Google-Abbau nimmt nur Google-Bindungen weg: jeder Katalogweg behaelt ein Paket", (() => {
   const m = buildFullModel(), gebunden = new Set(m.packagePaths.map((pp) => pp.retrieval_path_id));
-  return m.packagePaths.length === 45 && m.retrievalPaths.every((p) => gebunden.has(p.id));
+  return m.packagePaths.length === 43 && m.retrievalPaths.every((p) => gebunden.has(p.id));
 })());
 check("kein Katalogweg laeuft ueber Google News", CM.paths.every((p) => p.method !== "googlenews_search" && !/news\.google\.com/.test(p.url || "")));
 check("Nur DIP ist als bestätigter Weg healthy", (() => {
@@ -510,7 +511,7 @@ console.log("== 14 · Reproduzierbarkeit ==");
 check("zwei Bewertungslaeufe liefern dasselbe Ergebnis",
   JSON.stringify(assessPackageCompleteness()) === JSON.stringify(assessPackageCompleteness()));
 check("Vereinigtes Modell enthält beide Kataloge ohne doppelte IDs",
-  buildCompletenessModel().herkunft.bundWege === buildFullModel().retrievalPaths.length && CM.herkunft.landWege === buildLandesmodulSeed().retrievalPaths.length && new Set(CM.paths.map((p) => p.id)).size === CM.paths.length);
+  buildCompletenessModel().herkunft.bundWege === buildFullModel().retrievalPaths.length && buildCompletenessModel().herkunft.landWege === buildLandesmodulSeed().retrievalPaths.length && new Set(CM.paths.map((p) => p.id)).size === CM.paths.length);
 check("Vereinigte Paketbindungen sind eindeutig", new Set(CM.packagePaths.map((p) => p.package_id + "|" + p.retrieval_path_id)).size === CM.packagePaths.length);
 check("Neue Lücken bleiben sichtbar und Summe enthält jedes Paket genau einmal",
   A.summary.vollstaendig + A.summary.vollstaendigMitAusnahmen + A.summary.teilweise + A.summary.blockiert === A.pakete.length && A.summary.teilweise > 0);

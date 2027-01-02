@@ -35,6 +35,10 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 
 ## Aktueller Arbeitsstand / Übergabe
 
+- **02.01.2027, Abbau E2 (teilweise abgeschlossen: gebaut, Abnahme und Merge offen, erst nach [#1998](https://github.com/ernisch/helmut-pilot/pull/1998)).** Branch
+  `claude/abbau-e2-restwege-20270102`. Die neun restlichen Wege ohne Erlaubnis, der Berliner Aktivierungsplan und der
+  BE/BB-Cutover-Operator sind entfernt; erlaubte Wege unverändert (68 Einträge vorher und nachher). Keine Production-Änderung.
+  Einzelheiten: [Plan, Stand Schritt E2](betrieb/quellenabbau-plan-20261231.md). Nächster Schritt: Abnahme.
 - **02.01.2027, Abbau D (teilweise abgeschlossen: gebaut, Abnahme und Merge offen, erst nach [#1991](https://github.com/ernisch/helmut-pilot/pull/1991)).**
   [#1998](https://github.com/ernisch/helmut-pilot/pull/1998), Branch `claude/abbau-d-google-abruf-20270102`. Der ungenutzte Google-News-Abruf ist aus dem Code entfernt, Altaufträge enden
   weiter ohne Abruf, GDELT und die Abrufabstände laufen unverändert. Bereichstests 583/583, `live-plan` und `live-woche` bestanden. Kein Serverschalter muss geändert werden. Was für Schritt I

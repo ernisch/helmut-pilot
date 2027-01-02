@@ -1,0 +1,227 @@
+{
+ "kandidaten": {
+  "berlin": [
+   {
+    "klasse": "landesparlament",
+    "publisher": "Abgeordnetenhaus von Berlin",
+    "domain": "parlament-berlin.de",
+    "url": "https://www.parlament-berlin.de/rss/meldungen",
+    "method": "rss",
+    "parserEffort": "niedrig",
+    "duplicateRisk": "niedrig",
+    "evidenceRole": "official_primary",
+    "produktnutzen": "hoch",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "empfohlen",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "Amtlicher AGH-Meldungsfeed (robots: /rss/ nicht gesperrt; belegt 08.12.2026: HTTP 200, 7 Items mit pubDate, juengstes 03.12.2026). Nur Titel = Beschreibung, kein Body -> Radar, keine Tagesaussage. [Paket C, freigegeben 08.12.2026; ersetzt Google-News-Suche. Ausschuss-Termin-Feeds /rss/committee/<nr>-<name>: Feed-Hub /rss liefert HTTP 500, Liste nicht belegt -> offen]"
+   },
+   {
+    "klasse": "regionale_leitmedien",
+    "publisher": "Tagesspiegel",
+    "domain": "tagesspiegel.de",
+    "url": "https://www.tagesspiegel.de/contentexport/feed/berlin",
+    "method": "rss",
+    "parserEffort": "niedrig",
+    "duplicateRisk": "mittel",
+    "evidenceRole": "journalistic",
+    "produktnutzen": "mittel",
+    "stabileAdresse": true,
+    "cost": "paywall_volltext",
+    "recommendation": "mit_einschraenkung",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "RSS-Metadaten frei; „Tagesspiegel Plus\" (9,99€/Monat) -> nur Teaser fuer Plus-Artikel. Fuer Erkennung ausreichend, Volltext eingeschraenkt."
+   },
+   {
+    "klasse": "oer_landesberichterstattung",
+    "publisher": "rbb24 (Rundfunk Berlin-Brandenburg)",
+    "domain": "rbb24.de",
+    "url": "https://www.rbb24.de/politik/index.xml/feed=rss.xml",
+    "method": "rss",
+    "parserEffort": "niedrig",
+    "duplicateRisk": "hoch",
+    "evidenceRole": "journalistic",
+    "produktnutzen": "mittel",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "mit_einschraenkung",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "/politik mischt Berlin UND Brandenburg (rbb = Zwei-Laender-Sender) -> IDENTISCH mit Brandenburg, cross-modul deduplizieren + ggf. geo-filtern."
+   },
+   {
+    "klasse": "partei_pilot",
+    "publisher": "Die Linke Berlin",
+    "domain": "dielinke.berlin",
+    "url": "https://www.dielinke.berlin/presse/feed.rss",
+    "method": "rss",
+    "parserEffort": "niedrig",
+    "duplicateRisk": "mittel",
+    "evidenceRole": "direct_interest",
+    "produktnutzen": "mittel",
+    "stabileAdresse": false,
+    "cost": "offen",
+    "recommendation": "mit_einschraenkung",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "Domain dielinke.berlin (ohne www). Presseseite aktiv (PM bis Jan 2026); /presse/feed.rss aus CMS-Muster abgeleitet, unbestaetigt."
+   },
+   {
+    "klasse": "fraktion_pilot",
+    "publisher": "Linksfraktion Berlin (Abgeordnetenhaus)",
+    "domain": "linksfraktion.berlin",
+    "url": "https://www.linksfraktion.berlin/aktuelles/presse/feed.rss",
+    "method": "rss",
+    "parserEffort": "niedrig",
+    "duplicateRisk": "mittel",
+    "evidenceRole": "direct_interest",
+    "produktnutzen": "hoch",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "empfohlen",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "CMS unterstuetzt /feed.rss an Sektionspfaden (belegt) -> Deep-Link statt Landing. Aktiv (Maerz 2026)."
+   }
+  ],
+  "brandenburg": [
+   {
+    "klasse": "plenum",
+    "publisher": "Landtag Brandenburg (parldok)",
+    "domain": "parlamentsdokumentation.brandenburg.de",
+    "url": "https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP8.xml",
+    "method": "opendata_xml",
+    "parserEffort": "mittel",
+    "duplicateRisk": "hoch",
+    "evidenceRole": "official_primary",
+    "produktnutzen": "hoch",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "mit_einschraenkung",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "Plenarprotokolle als Typfilter der parldok-XML (Seite 25212 ist nur HTML-Uebersicht). EINE Rohquelle fuer 2/4/5/6."
+   },
+   {
+    "klasse": "drucksachen",
+    "publisher": "Landtag Brandenburg (parldok)",
+    "domain": "parlamentsdokumentation.brandenburg.de",
+    "url": "https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP8.xml",
+    "method": "opendata_xml",
+    "parserEffort": "mittel",
+    "duplicateRisk": "hoch",
+    "evidenceRole": "official_primary",
+    "produktnutzen": "hoch",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "empfohlen",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "KORRIGIERT: exportWP8.xml = 8. WP (2024-2029). exportWP1.xml waere die 1. WP (1990-1994)! Kern-Rohquelle, taegliche Aktualisierung."
+   },
+   {
+    "klasse": "schriftliche_anfragen",
+    "publisher": "Landtag Brandenburg (parldok)",
+    "domain": "parlamentsdokumentation.brandenburg.de",
+    "url": "https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP8.xml",
+    "method": "opendata_xml",
+    "parserEffort": "mittel",
+    "duplicateRisk": "hoch",
+    "evidenceRole": "official_primary",
+    "produktnutzen": "hoch",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "empfohlen",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "Kleine/Große Anfragen als Typfilter der EINEN exportWP8.xml — nicht doppelt crawlen."
+   },
+   {
+    "klasse": "gesetzgebung",
+    "publisher": "Landtag Brandenburg (parldok)",
+    "domain": "parlamentsdokumentation.brandenburg.de",
+    "url": "https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP8.xml",
+    "method": "opendata_xml",
+    "parserEffort": "mittel",
+    "duplicateRisk": "hoch",
+    "evidenceRole": "official_primary",
+    "produktnutzen": "hoch",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "empfohlen",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "Gesetzentwuerfe als Vorgangstyp-Filter der exportWP8.xml; Verkuendung BRAVORS nur ergaenzend."
+   },
+   {
+    "klasse": "oer_landesberichterstattung",
+    "publisher": "rbb24 (Rundfunk Berlin-Brandenburg)",
+    "domain": "rbb24.de",
+    "url": "https://www.rbb24.de/politik/index.xml/feed=rss.xml",
+    "method": "rss",
+    "parserEffort": "niedrig",
+    "duplicateRisk": "hoch",
+    "evidenceRole": "journalistic",
+    "produktnutzen": "mittel",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "mit_einschraenkung",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "GLEICHER Feed wie Berlin (rbb = Zwei-Laender-Sender) -> cross-modul deduplizieren (eine Fundstelle, zwei Paketreferenzen)."
+   },
+   {
+    "klasse": "partei_pilot",
+    "publisher": "Die Linke Brandenburg",
+    "domain": "dielinke-brandenburg.de",
+    "url": "https://www.dielinke-brandenburg.de/nc/politik/aktuell/feed.rss",
+    "method": "rss",
+    "parserEffort": "niedrig",
+    "duplicateRisk": "niedrig",
+    "evidenceRole": "direct_interest",
+    "produktnutzen": "mittel",
+    "stabileAdresse": true,
+    "cost": "offen",
+    "recommendation": "empfohlen",
+    "readiness": "kandidat",
+    "verifyBeforeActivation": true,
+    "note": "feed.rss belegt; Partei-Pilot Die Linke (existiert als Partei, aber 8. WP unter 5% -> KEINE Landtagsfraktion)."
+   }
+  ]
+ },
+ "herausgeber": {
+  "tagesspiegel.de": {
+   "name": "Der Tagesspiegel",
+   "type": "media",
+   "entity_id": null
+  },
+  "rbb24.de": {
+   "name": "rbb24 (Rundfunk Berlin-Brandenburg)",
+   "type": "media",
+   "entity_id": null
+  },
+  "dielinke.berlin": {
+   "name": "Die Linke Berlin",
+   "type": "party",
+   "entity_id": "party-linke-berlin"
+  },
+  "linksfraktion.berlin": {
+   "name": "Linksfraktion Berlin (Abgeordnetenhaus)",
+   "type": "parliamentary_group",
+   "entity_id": "group-agh-linke"
+  },
+  "parlamentsdokumentation.brandenburg.de": {
+   "name": "Landtag Brandenburg — Parlamentsdokumentation (parldok)",
+   "type": "parliament",
+   "entity_id": "parliament-brandenburg-landtag"
+  },
+  "dielinke-brandenburg.de": {
+   "name": "Die Linke Brandenburg",
+   "type": "party",
+   "entity_id": "party-linke-brandenburg"
+  }
+ }
+}
