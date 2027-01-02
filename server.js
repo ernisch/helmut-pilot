@@ -15,7 +15,7 @@ const sourceSafety = require("./lib/helmut/sourceSafety");
 const mandatsklasse = require("./lib/helmut/mandatsklasse");
 const { runLageCheck, runSourceCrawl, runGlobaleErfassung, runMandatsProjektion, runGeteilteLageErfassung } = require("./lib/helmut/scheduler");
 const { buildLearningProfile } = require("./lib/helmut/learning");
-const { deleteProfileData, exportProfileData, getInteractions, getLatestCrawlRun, getLatestCrawlActivityAt, listCrawlRuns, getLatestLageCheck, getLatestPipelineDebugReport, getProfile, listProfiles, listFullProfiles, getStorageStatus, getStoreSummary, getTasks, getUserNotes, removePushSubscription, saveInteraction, saveProfile, saveFeedback, listFeedback, setFeedbackDone, savePushSubscription, saveTask, saveUserNote, updateTaskStatus, listPushEvents, saveKnowledgeObject, getKnowledgeObjectByVorgang, listPendingKnowledgeObjects, savePendingKnowledgeObject, listFailedKnowledgeObjects, resetUnderstandingToPending, markUnderstandingTerminal, getUnderstandingRetries, saveUnderstandingRetries, readAuthStore, writeAuthStore, getLlmUsage, getLlmUsageToday, getLlmUsageBreakdownToday, getRunCostReport, recordLlmUsage, canSpendLlm, getAdminStatsCosts, getAdminStatsCrawl, getAdminStatsOverview, getAdminStatsCrawlReport, getKnowledgeObjectCount, getClassificationCoverage, getAdminPeriodStats, listRecentRawDocuments, listKnowledgeObjects, getSources, getSourcesForVorgang, v3StoreReady, releasePipelineLock, understandingLockEnabled, bulkResetUnderstandingFailed, saveAdminRecoveryLastRun, getAdminRecoveryLastRun, getLatestCompleteKnowledgeObjectAt, saveWatchdogState, getLatestWatchdogState, tenantJwtModeEnabled, saveKnowledgeObjectEnrichment, profileDbModeEnabled, profileDbExclusiveEnabled, getProfileTelemetry, getProfileFromDb, diagnoseTenantJwt, recordProcessRun, recordProcessRunStart, listProcessRuns, saveMonitoringDeliveryState, getMonitoringDeliveryState, getLlmCostSince, getAdminCostsPerUser, listSourceArchitectureRows, getSourceModeShadowLastRun, listSourceCrawlTelemetry, readCronFairnessState, saveCronFairnessState } = require("./lib/helmut/storage");
+const { deleteProfileData, exportProfileData, getInteractions, getLatestCrawlRun, getLatestCrawlActivityAt, listCrawlRuns, getLatestLageCheck, getLatestPipelineDebugReport, getProfile, listProfiles, listFullProfiles, getStorageStatus, getStoreSummary, getTasks, getUserNotes, removePushSubscription, saveInteraction, saveProfile, saveFeedback, listFeedback, setFeedbackDone, savePushSubscription, saveTask, saveUserNote, updateTaskStatus, listPushEvents, saveKnowledgeObject, getKnowledgeObjectByVorgang, listPendingKnowledgeObjects, savePendingKnowledgeObject, listFailedKnowledgeObjects, resetUnderstandingToPending, markUnderstandingTerminal, getUnderstandingRetries, saveUnderstandingRetries, readAuthStore, mutateAuthStore, getLlmUsage, getLlmUsageToday, getLlmUsageBreakdownToday, getRunCostReport, recordLlmUsage, canSpendLlm, getAdminStatsCosts, getAdminStatsCrawl, getAdminStatsOverview, getAdminStatsCrawlReport, getKnowledgeObjectCount, getClassificationCoverage, getAdminPeriodStats, listRecentRawDocuments, listKnowledgeObjects, getSources, getSourcesForVorgang, v3StoreReady, releasePipelineLock, understandingLockEnabled, bulkResetUnderstandingFailed, saveAdminRecoveryLastRun, getAdminRecoveryLastRun, getLatestCompleteKnowledgeObjectAt, saveWatchdogState, getLatestWatchdogState, tenantJwtModeEnabled, saveKnowledgeObjectEnrichment, profileDbModeEnabled, profileDbExclusiveEnabled, getProfileTelemetry, getProfileFromDb, diagnoseTenantJwt, recordProcessRun, recordProcessRunStart, listProcessRuns, saveMonitoringDeliveryState, getMonitoringDeliveryState, getLlmCostSince, getAdminCostsPerUser, listSourceArchitectureRows, getSourceModeShadowLastRun, listSourceCrawlTelemetry, readCronFairnessState, saveCronFairnessState } = require("./lib/helmut/storage");
 const llmBudgetLib = require("./lib/helmut/llm-budget");
 // OP-25: faire Mandantenreihenfolge der Mehrmandanten-Crons (Rotation nach aeltestem
 // Versuch statt alphabetisch). Reine Planung + Ausfuehrungsschleife, offline testbar.
@@ -3270,7 +3270,7 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/admin/recovery/release-lock" && request.method === "POST") {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
     return handleJson(request, response, async () => {
-      const readLock = async () => readAuthStore().then((s) => (s.pipelineLocks || {})["global-understanding"] || null).catch(() => null);
+      const readLock = async () => readAuthStore({ fields: ["pipelineLocks"] }).then((s) => (s.pipelineLocks || {})["global-understanding"] || null).catch(() => null);
       const before = await readLock();
       await releasePipelineLock("global-understanding").catch(() => {});
       const after = await readLock();
@@ -3316,7 +3316,7 @@ async function handleRequest(request, response) {
       // Eintrag, NICHT starten (kein KI-Call, keine Pipeline) und ehrlich melden:
       // aktiv -> 'understanding-locked', abgelaufen/haengend -> 'understanding-lock-stale'.
       // KEIN Auto-Loesen: der Admin muss bewusst 'Lock loesen' klicken.
-      const lockEntry = await readAuthStore()
+      const lockEntry = await readAuthStore({ fields: ["pipelineLocks"] })
         .then((s) => (s.pipelineLocks || {})["global-understanding"] || null)
         .catch(() => null);
       if (lockEntry) {
@@ -3359,7 +3359,7 @@ async function handleRequest(request, response) {
       // verarbeitet / Fehler). Ein fremder/vorbestehender Lock (lockedAt < startTs) wird NIE
       // angefasst; releasePipelineLock ist idempotent.
       try {
-        const lockNach = await readAuthStore()
+        const lockNach = await readAuthStore({ fields: ["pipelineLocks"] })
           .then((s) => (s.pipelineLocks || {})["global-understanding"] || null)
           .catch(() => null);
         if (lockNach && typeof lockNach.lockedAt === "number" && lockNach.lockedAt >= startTs) {
@@ -4123,10 +4123,12 @@ function paketKandidateneingang(userId) {
   async function leseQuellen(mandat, kos, policy, vorgangsweise = false, teilstand = false, leseParlamentsStaende = undefined) {
     await leseKandidaten(mandat, policy);
     if (vorgangsweise) {
+      const vorhanden = kos.map(ko => rohbelege.get(version(ko))).filter(Boolean);
+      const dip = vorhanden.length ? storageModul.gemeinsameDipStaende?.(vorhanden) : undefined;
       const belege = await Promise.all(kos.map(async ko => {
         const docs = rohbelege.get(version(ko));
         if (!docs) return null;
-        return [ko.vorgang_id, await storageModul.bereiteVorgangsquellenAuf(docs, leseParlamentsStaende)];
+        return [ko.vorgang_id, await storageModul.bereiteVorgangsquellenAuf(docs, leseParlamentsStaende, dip)];
       }));
       regel.assertSame(policy);
       return Object.fromEntries(belege.filter(Boolean));
@@ -8323,7 +8325,7 @@ async function buildPipelineRecoveryStatus() {
   // aber nicht aufgeräumt (Kandidat zum Lösen). Struktur: { lockedAt, expiresAt }.
   let lock = { aktiv: false, verdaechtig: false, gesetztVorSek: null };
   try {
-    const store = await readAuthStore();
+    const store = await readAuthStore({ fields: ["pipelineLocks"] });
     const l = (store.pipelineLocks || {})["global-understanding"] || null;
     if (l) {
       const now = Date.now();
@@ -9938,20 +9940,17 @@ async function handleDebugRequest(request, response, url) {
     }
     return handleAsync(response, async () => {
       const today = new Date().toISOString().slice(0, 10);
-      const store = await readAuthStore();
-      const all = Array.isArray(store.llmUsage) ? store.llmUsage : [];
-      const kept = all.filter((e) => {
-        const d = String(e.createdAt || "").slice(0, 10);
-        return d !== today;
-      });
-      const removed = all.length - kept.length;
-      await writeAuthStore({ ...store, llmUsage: kept });
+      const { removed, remaining } = await mutateAuthStore((store) => {
+        const all = store.llmUsage || [];
+        store.llmUsage = all.filter((e) => String(e.createdAt || "").slice(0, 10) !== today);
+        return { removed: all.length - store.llmUsage.length, remaining: store.llmUsage.length };
+      }, { fields: ["llmUsage", "testKostenAuftrag"] });
       console.log(`[debug/reset-llm-budget] removed=${removed} today=${today}`);
       return {
         debug: true,
         today,
         removedEntries: removed,
-        remainingTotal: kept.length,
+        remainingTotal: remaining,
         message: removed > 0
           ? `${removed} heutige LLM-Eintraege entfernt (llmUsage-Log). Die Pre-Gates sind wieder frei; der atomare Reservierungszaehler (llm_budget_counters, nach Migration 20260717) bleibt davon UNBERUEHRT — der harte Tagesdeckel gilt weiter.`
           : "Keine heutigen Eintraege gefunden — Log war bereits leer."
@@ -10511,7 +10510,7 @@ async function handleDebugRequest(request, response, url) {
   // TEMP: nach erstem stabilen Cron-Lauf entfernen.
   if (url.pathname === "/api/debug/release-understanding-lock") {
     return handleAsync(response, async () => {
-      const store = await readAuthStore().catch(() => ({}));
+      const store = await readAuthStore({ fields: ["pipelineLocks"] }).catch(() => ({}));
       const locks = store.pipelineLocks || {};
       const lockBefore = locks["global-understanding"] || null;
 
@@ -10519,7 +10518,7 @@ async function handleDebugRequest(request, response, url) {
         console.error("[debug/release-understanding-lock] release fehlgeschlagen:", protokollFehler(e))
       );
 
-      const storeAfter = await readAuthStore().catch(() => ({}));
+      const storeAfter = await readAuthStore({ fields: ["pipelineLocks"] }).catch(() => ({}));
       const lockAfter = (storeAfter.pipelineLocks || {})["global-understanding"] || null;
 
       const released = lockBefore !== null && lockAfter === null;

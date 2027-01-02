@@ -1,7 +1,8 @@
 "use strict";
 // Anlass (02.01.2027): Fristen und nahe Termine fielen an vier Stellen nacheinander heraus (Vorauswahl, Platzwahl, Kontext, Kurztextfilter).
 // Deshalb prüft diese Probe keine Einzelstelle, sondern 500 gemischte Bestände im echten Lagepfad: Was heute oder morgen beraten wird,
-// eine laufende Frist hat oder neu ist, fehlt nie, solange Plätze frei sind, und steht immer vor Vorgängen ohne Anlass.
+// eine laufende Frist hat oder neu ist, fehlt nie, solange Plätze frei sind, und steht vor Vorgängen ohne Anlass. Zwei Grenzen gelten:
+// Warten ältere Vorgänge mit Text, bekommt Neues höchstens fünf Plätze. Füllen Termine und Fristen alles, bleiben zwei für Neues.
 // Der Terminstand kommt wie im Betrieb aus der Ablage: Die Drucksachen sind sechs Wochen alt, ihre Quellen also nicht mehr frisch.
 // Alle Inhalte sind erfunden. Kein Netz, kein Modell. Fester Startwert, damit ein Fehler wiederholbar ist.
 require("./fixtures/quellenrechte-offen")();
@@ -11,7 +12,7 @@ mock.timers.enable({ apis: ["Date"], now: JETZT });
 const L = require("../lib/helmut/lage"), storage = require("../lib/helmut/storage"), ai = require("../lib/helmut/ai");
 const E = require("../lib/helmut/quellen-bundestag-termine"), T = require("../lib/helmut/parlamentsbelege-produkt"), D = require("../lib/helmut/dedup");
 const DIP = require("../lib/helmut/dip"), S = require("../lib/helmut/scheduler");
-const PROBEN = 500, PLAETZE = 12, TAG = 86400000;
+const PROBEN = 500, PLAETZE = 12, LADEGRENZE = 16, TAG = 86400000;
 const vor = tage => new Date(JETZT - tage * TAG).toISOString(), tagIn = n => new Date(JETZT + n * TAG).toISOString().slice(0, 10);
 const MANDAT = { id: "lokal-digital", fullName: "Mara Muster", parliamentType: "Bundestag", state: "Niedersachsen",
   committees: ["Digitales und Staatsmodernisierung"], deputyCommittees: ["Gesundheit"], focusTopics: [] };
@@ -93,13 +94,19 @@ async function lage(liste) {
   const fehler = [], ladungen = [], dringendJe = [];
   for (let p = 0; p < PROBEN; p++) {
     const liste = await mischung(), { karten, geladen } = await lage(liste), raenge = new Map(liste.map(x => [x.ko.vorgang_id, x.rang]));
-    const dringend = liste.filter(x => x.rang !== null), gezeigt = karten.map(k => raenge.get(k.vorgangId)), soll = dringend.map(x => x.rang).sort((a, b) => a - b).slice(0, PLAETZE);
-    const ist = gezeigt.filter(r => r !== null);
+    const dringend = liste.filter(x => x.rang !== null), gezeigt = karten.map(k => raenge.get(k.vorgangId));
+    const nah = dringend.map(x => x.rang).filter(r => r < 15).sort((a, b) => a - b), fern = dringend.map(x => x.rang).filter(r => r > 15).sort((a, b) => a - b);
+    const neu = dringend.filter(x => x.rang === 15).length, vorn = nah.slice(0, PLAETZE - Math.min(2, neu));
+    const soll = [...vorn, ...Array(Math.min(5, neu)).fill(15), ...fern].slice(0, PLAETZE);
+    // Was danach kommt: ältere Vorgänge, dann weiteres Neues. Ohne freie Plätze steht dort nichts.
+    const rest = gezeigt.slice(soll.length), weitere = rest.filter(r => r === 15).length;
     const melde = text => fehler.push(`Probe ${p} (${liste.length} Vorgänge, ${dringend.length} mit Anlass): ${text}`);
-    if (JSON.stringify(ist) !== JSON.stringify(soll)) melde(`Ränge ${ist} statt ${soll}`);
-    else if (gezeigt.slice(0, ist.length).includes(null)) melde("Ein Vorgang ohne Anlass steht vor einem mit Anlass");
+    if (JSON.stringify(gezeigt.slice(0, soll.length)) !== JSON.stringify(soll)) melde(`Ränge ${gezeigt} statt ${soll}`);
+    else if (rest.some(r => r !== null && r !== 15) || weitere > Math.max(0, neu - 5)) melde(`Danach unerwartet ${rest}`);
+    // Bleibt Platz, fehlt weder weiteres Neues noch ein älterer Vorgang mit Text.
+    else if (karten.length < PLAETZE && weitere !== Math.max(0, neu - 5)) melde(`Nur ${weitere} von ${Math.max(0, neu - 5)} weiteren neuen trotz freier Plätze`);
     if (karten.length > PLAETZE) melde(`${karten.length} Karten`);
-    if (geladen > 2.5 * PLAETZE) melde(`${geladen} Vorgänge geladen`);
+    if (geladen > 2 * LADEGRENZE) melde(`${geladen} Vorgänge geladen`);
     if (karten.some(k => k.vorgangId.startsWith("vg-kontext"))) kontext++;
     ladungen.push(geladen); dringendJe.push(dringend.length);
   }
