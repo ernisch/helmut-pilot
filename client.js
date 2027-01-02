@@ -4529,6 +4529,7 @@ function toDecision(item) {
     bueroBegruendung: item.bueroBegruendung,
     bueroAusschuesse: item.bueroAusschuesse,
     bueroQuellenbindung: item.bueroQuellenbindung,
+    bueroVorbereitung: item.bueroVorbereitung,
     ereignisTeilrollen: item.ereignisTeilrollen,
     ereignisKontexte: item.ereignisKontexte,
     id: item.id,
@@ -6849,7 +6850,7 @@ function officeCardStatus(decision, format) {
 function officeDecisions() {
   const eligible = officeTopicPool.filter((d) =>
     typeof d.id === "string" && d.id.trim() && typeof d.title === "string" && d.title.trim()
-    && ["Sofort reagieren", "Beobachten"].includes(d.decision)
+    && (["Sofort reagieren", "Beobachten"].includes(d.decision) || d.bueroVorbereitung === true)
     && decisionEntityId(d, "knowledgeObjectId", "knowledge_object_id")
     && decisionEntityId(d, "vorgangId", "vorgang_id")
     && officeDraftSources(d).length > 0
@@ -7136,7 +7137,10 @@ function officeSourceDateLabel(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long" }).format(d);
+  // Das Jahr steht dabei, sobald es nicht das laufende ist: Am 2. Januar ist ein Dezemberdokument sonst nicht einzuordnen.
+  const jahr = (tag) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", year: "numeric" }).format(tag);
+  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long",
+    ...(jahr(d) !== jahr(new Date()) ? { year: "numeric" } : {}) }).format(d);
 }
 
 // Sichtbare, anklickbare Quellenliste des Entwurfs (Quellenpflicht-Sprint):

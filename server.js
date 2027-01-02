@@ -1256,7 +1256,7 @@ async function handleRequest(request, response) {
           ? await latestBriefingPayload({ politicianId, profile: commProfile, tagesansichten: false }) : null;
         const matches = (current?.officeTopics || []).filter(item => item.vorgangId === vorgangId
           && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung
-          && ["Sofort reagieren", "Beobachten"].includes(item.decision));
+          && require("./lib/helmut/buero-auswahl").entwurfErlaubt(item));
         if (matches.length !== 1) return anlassFehlt();
         decision = matches[0];
         if (scoped) {
@@ -1279,9 +1279,10 @@ async function handleRequest(request, response) {
         } else {
           // Ein neuer Korpusstand darf keinen Entwurf zur überholten Fassung starten.
           const frisch = await buildV3Briefing(commProfile, politicianId);
-          const aktuell = require("./lib/helmut/buero-auswahl").ansicht(frisch, new Date());
-          if (!aktuell.some(item => item.vorgangId === vorgangId && item.knowledgeObjectId === koId
-            && item.bueroQuellenbindung === requested.bueroQuellenbindung)) return anlassFehlt();
+          const aktuell = require("./lib/helmut/buero-auswahl").ansicht(frisch, new Date()).find(item => item.vorgangId === vorgangId
+            && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung);
+          if (!aktuell) return anlassFehlt();
+          if (aktuell.bueroVerfahrensstand) decision = { ...decision, bueroVerfahrensstand: aktuell.bueroVerfahrensstand };
           // Gespeicherter Text derselben Drucksache, gebunden an das eben gebaute Briefing dieses Mandats.
           grundlage = await require("./lib/helmut/buero-grundlage").lade({ decision, items: frisch.items,
             kanal: body.channel, profil: commProfile });
