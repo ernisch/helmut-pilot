@@ -7093,7 +7093,7 @@ function renderOfficeView() {
 
 function uiOfficeSelection(decision, format) {
   const cached = officeDraftEntry(decision, format);
-  return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)), weggelassen: Boolean(cached?.weggelassen) };
+  return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)), weggelassen: Boolean(cached?.weggelassen), grundlageHinweis: String(cached?.grundlageHinweis || "") };
 }
 
 function renderOfficeTopicEvidence(decision, mitHinweis = false) {
@@ -7188,7 +7188,7 @@ function officeDraftFailure(reason) {
 
 function renderOfficeDraftDetail() {
   if (!selectedOfficeDraft) return "";
-  const { decision, format, text, weggelassen } = selectedOfficeDraft;
+  const { decision, format, text, weggelassen, grundlageHinweis } = selectedOfficeDraft;
   const key = officeDraftKey(decision, format);
   if (officeDraftErrors[key] === "anlass-nicht-verfuegbar") {
     // Fuer einen entfernten Anlass nur der Verfuegbarkeitshinweis und der Rueckweg.
@@ -7216,7 +7216,8 @@ function renderOfficeDraftDetail() {
       </header>
       ${text ? `<div class="buero-detail-body"${kiMerkmal()}>${String(text).split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p)}</p>`).join("")}</div>
         <p class="buero-detail-linecheck buero-ki-hinweis">Von KI erstellt. Bitte Aussagen und politische Positionen vor der Verwendung prüfen.</p>
-        ${weggelassen ? '<p class="buero-detail-linecheck">Fragen ohne Beleg wurden weggelassen.</p>' : ""}
+        ${weggelassen ? '<p class="buero-detail-linecheck">Fragen ohne Beleg wurden weggelassen.</p>' : ""}${grundlageHinweis ? `
+        <p class="buero-detail-linecheck">${escapeHtml(grundlageHinweis)}</p>` : ""}
         <footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${typeof navigator.share === "function" ? `${uiIcon("share")} Teilen` : "Text kopieren"}</button>
         ${typeof navigator.share === "function" && officeShareFallbackKey === key ? '<p class="buero-share-note">Teilen ist hier gerade nicht möglich.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text kopieren</button>' : ""}</footer>`
         : `<div class="buero-draft-state" role="status"><p>${loading ? "Ihr Entwurf wird vorbereitet …" : failed ? escapeHtml(failure.message) : "Für dieses Format liegt noch kein Entwurf vor."}</p>
@@ -10479,7 +10480,8 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
       return;
     }
     officeDrafts[key] = { text: result.text, source: "ki", binding, createdAt: Date.now(),
-      ...(result.weggelasseneFragen ? { weggelassen: true } : {}) };
+      ...(result.weggelasseneFragen ? { weggelassen: true } : {}),
+      ...(result.grundlageHinweis ? { grundlageHinweis: String(result.grundlageHinweis).slice(0, 900) } : {}) };
     delete officeDraftErrors[key];
     delete officeDraftErrorBindings[key];
     try { localStorage.setItem(cacheKey, JSON.stringify(officeDrafts)); } catch (_) {}
