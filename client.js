@@ -487,7 +487,9 @@ const constituencyOptionsByState = {
     "Osnabrück-Land",
     "Osnabrück-Stadt"
   ],
-  "Berlin": ["Berlin-Mitte", "Berlin-Pankow", "Berlin-Charlottenburg-Wilmersdorf", "Berlin-Friedrichshain-Kreuzberg-Prenzlauer Berg Ost", "Berlin-Neukölln"],
+  // Alle zwölf Berliner und zehn Brandenburger Bundestagswahlkreise in amtlicher Schreibweise.
+  "Berlin": ["Berlin-Mitte", "Berlin-Pankow", "Berlin-Reinickendorf", "Berlin-Spandau – Charlottenburg Nord", "Berlin-Steglitz-Zehlendorf", "Berlin-Charlottenburg-Wilmersdorf",
+    "Berlin-Tempelhof-Schöneberg", "Berlin-Neukölln", "Berlin-Friedrichshain-Kreuzberg – Prenzlauer Berg Ost", "Berlin-Treptow-Köpenick", "Berlin-Marzahn-Hellersdorf", "Berlin-Lichtenberg"],
   "Hamburg": ["Hamburg-Mitte", "Hamburg-Altona", "Hamburg-Eimsbüttel", "Hamburg-Nord", "Hamburg-Wandsbek"],
   "Bremen": ["Bremen I", "Bremen II - Bremerhaven"],
   "Nordrhein-Westfalen": ["Köln I", "Köln II", "Düsseldorf I", "Dortmund I", "Essen I", "Bonn", "Münster", "Bielefeld-Gütersloh II"],
@@ -498,7 +500,9 @@ const constituencyOptionsByState = {
   "Sachsen-Anhalt": ["Magdeburg", "Halle", "Harz", "Dessau-Wittenberg"],
   "Schleswig-Holstein": ["Kiel", "Lübeck", "Flensburg-Schleswig", "Pinneberg"],
   "Thüringen": ["Erfurt-Weimar-Weimarer Land II", "Jena-Sömmerda-Weimarer Land I", "Gera-Greiz-Altenburger Land"],
-  "Brandenburg": ["Potsdam", "Cottbus-Spree-Neiße", "Uckermark-Barnim I", "Dahme-Spreewald-Teltow-Fläming III"],
+  "Brandenburg": ["Prignitz – Ostprignitz-Ruppin – Havelland I", "Uckermark – Barnim I", "Oberhavel – Havelland II", "Märkisch-Oderland – Barnim II",
+    "Brandenburg an der Havel – Potsdam-Mittelmark I – Havelland III – Teltow-Fläming I", "Potsdam – Potsdam-Mittelmark II – Teltow-Fläming II", "Dahme-Spreewald – Teltow-Fläming III",
+    "Frankfurt (Oder) – Oder-Spree", "Cottbus – Spree-Neiße", "Elbe-Elster – Oberspreewald-Lausitz"],
   "Mecklenburg-Vorpommern": ["Rostock-Landkreis Rostock II", "Schwerin-Ludwigslust-Parchim I", "Vorpommern-Rügen-Vorpommern-Greifswald I"],
   "Rheinland-Pfalz": ["Mainz", "Koblenz", "Trier", "Ludwigshafen/Frankenthal"],
   "Saarland": ["Saarbrücken", "Saarlouis", "St. Wendel"]

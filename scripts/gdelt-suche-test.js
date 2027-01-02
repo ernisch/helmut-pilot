@@ -43,6 +43,17 @@ test("Berliner Wahlkreise werden mit ihren Ortsteilen gesucht, „Mitte“ nie a
     ["Pankow: Neue Schule eröffnet", "Pankower Tor wird bebaut"]);
   assert.ok(namen.filter(n => n.startsWith("Berlin-")).every(n => orte([n]).every(ort => ort === "Berlin-Mitte" || !/Berlin|^Mitte$/.test(ort))));
 });
+test("Das Profilformular bietet jeden Wahlkreis in Berlin und Brandenburg an, und die Pressesuche findet jeden", () => {
+  const S = require("../lib/helmut/oeffentliche-suchbegriffe"), { BUND_WAHLKREISNAMEN: W } = require("../lib/helmut/quellenarchitektur/seeds/regionale-originale");
+  const quelltext = fs.readFileSync(path.join(__dirname, "../client.js"), "utf8");
+  const auswahl = new Function("return " + /const constituencyOptionsByState = (\{[\s\S]*?\n\});/.exec(quelltext)[1])();
+  for (const [land, von, bis] of [["Brandenburg", 56, 65], ["Berlin", 74, 85]]) {
+    const amtlich = Object.entries(W).filter(([nr]) => nr >= von && nr <= bis).map(([, name]) => name);
+    assert.equal(amtlich.length, bis - von + 1);
+    assert.deepEqual([...auswahl[land]].sort(), amtlich.sort(), land);
+    assert.ok(auswahl[land].every(name => S.istMandatswert("wahlkreis", name) && S.orte(S.regionen([name])).length));
+  }
+});
 test("site: gilt für das Haus und seine Unterseiten, nicht für fremde Endungen", () => {
   const l = [a("Eins", "taz.de"), a("Zwei", "blogs.taz.de"), a("Drei", "nichttaz.de")];
   assert.deepEqual(titel("site:taz.de", l).sort(), ["Eins", "Zwei"]);
