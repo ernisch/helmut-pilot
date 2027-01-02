@@ -161,3 +161,47 @@ ist hier nur als Messwert genannt, nicht als Empfehlung.
 `HELMUT_DIP_VOLLTEXT=off` schaltet den neuen Weg vollstaendig ab. Es werden keine
 neuen Tabellen, Secrets oder Ressourcen angelegt; gespeichert wird weiterhin nur
 ein begrenzter Auszug in der bestehenden Spalte `summary`.
+
+## 7. Ganze Drucksache für Büroentwürfe (02.01.2027)
+
+Gebaut, Schalter `HELMUT_DRUCKSACHEN_VOLLTEXT` **aus**. Kein echter DIP-Abruf und kein echter Modellaufruf bisher.
+
+**Was verloren ging.** `dip.js` holt den Text aus `/drucksache-text` vollständig, `dip-volltext.js` (`auszugAus`, `MAX_AUSZUG`)
+behält davon die ersten 3.000 Zeichen. Dieser Auszug steht in `raw_documents.summary` und im Belegspeicher. Er geht in
+das Verstehen und seit dem 02.01. über `buero-grundlage.js` in die Entwürfe. An ihm hängen Quellenstand, Belegschlüssel und
+Verstehensauftrag. Deshalb bleibt er unverändert; der neue Weg steht daneben.
+
+**Was jetzt geht.** Erst wenn jemand einen Entwurf zu einer Drucksache beauftragt, lädt `drucksache-volltext.js` genau dieses
+Dokument. `drucksache-gliederung.js` trennt ohne KI Forderungen, Fragen, Antworten samt Unterfragen und gemeinsamen Antworten,
+Vorblatt, Artikel, Paragrafen und Begründung. `buero-grundlage.js` wählt daraus passende Abschnitte bis zur bisherigen Obergrenze
+von 6.000 Zeichen. Jeder trägt eine Fundstelle, etwa „BT-Drs. 21/9203, Antwort auf Frage 41, Seite 27“.
+
+| Erfundenes Dokument | Zeichen | wichtige Angaben hinter Zeichen 3.000, gefunden bisher | jetzt (Rede) |
+|---|---|---|---|
+| Kurzer Antrag, 2 Seiten | 4.450 | 0 von 5 | 5 von 5 |
+| Antwort, 39 Seiten, 60 Fragen | 111.141 | 0 von 5 | 4 von 5 |
+| Gesetzentwurf, 6 Seiten | 14.738 | 0 von 5 | 5 von 5 |
+| Kleine Anfrage, 2 Seiten | 3.407 | 0 von 2 | 2 von 2 |
+
+**Prüfung.** Die Belegprüfung läuft gegen Auszug und alle gelieferten Abschnitte. Nennt der Entwurf eine Fundstelle, müssen Zahlen und
+Daten des Satzes genau dort stehen. Seiten- und Fragennummern belegen keine Mengen.
+
+**Rechte.** [DIP-Nutzungsbedingungen](https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf) vom 27.02.2023, gelesen am 02.01.2027,
+Nr. 4 b: Daten aus der API dürfen „umfassend in jeglicher Form genutzt und weiterverarbeitet werden“. Bei Weitergabe sind Quelle und
+Drucksachennummer zu nennen. Die Grenze von 3.000 Zeichen war eine eigene Entscheidung, keine Auflage.
+
+**Grenzen.** 40 Abrufe je Tag für alle Mandate zusammen (vorhandene atomare Zählung), 8 Sekunden, 8 MB, 1,5 Millionen Zeichen.
+Der Text bleibt höchstens 24 Stunden im Arbeitsspeicher, höchstens 12 Dokumente je Prozess. Die Datenbank wächst nicht, eine Migration entfällt.
+Bei Störung, fremdem, leerem, gescanntem, beschädigtem oder zu großem Dokument gilt der bisherige Auszug, und am Entwurf steht
+„Grundlage war nur ein Auszug der Drucksache, nicht das ganze Dokument.“ Tabellen entfallen ganz, weil Zahlen ohne Spalte falsche
+Belege wären; auch das steht am Entwurf. Nicht gegliedert werden Unterrichtungen, Berichte der Ausschüsse, Anlagen und Beschlussempfehlungen
+zu mehreren Vorlagen. Reden und Bundesratsdrucksachen bleiben beim bisherigen Weg.
+
+**Kosten.** Kein zusätzlicher Modellaufruf. Ein Entwurf mit vollen 6.000 Zeichen braucht geschätzt 5.000 bis 6.000 Eingabetoken statt
+rund 3.000 ohne Absätze. Zum Buchungstarif (0,50 und 4,00 USD je Million) sind das unter 0,01 USD je Entwurf, davon höchstens 0,002 USD für die
+zusätzlichen Abschnitte. Der DIP-Abruf ist kostenlos.
+
+**Vor dem Einschalten.** Prüfen, ob der App-Prozess `DIP_API_KEY` und `HELMUT_ANBIETER_STEUERUNG=on` hat. Dann einige echte Drucksachen
+gliedern und mit dem PDF vergleichen: Das Satzbild der echten DIP-Textfassung ist hier nur nachgebildet. Rückweg: Schalter leeren.
+
+Beleg: `scripts/buero-drucksachen-volltext-ui-test.js`, erfundene Dokumente in `scripts/fixtures/drucksachen-volltext.js`.

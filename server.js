@@ -1283,7 +1283,8 @@ async function handleRequest(request, response) {
           if (!aktuell.some(item => item.vorgangId === vorgangId && item.knowledgeObjectId === koId
             && item.bueroQuellenbindung === requested.bueroQuellenbindung)) return anlassFehlt();
           // Gespeicherter Text derselben Drucksache, gebunden an das eben gebaute Briefing dieses Mandats.
-          grundlage = await require("./lib/helmut/buero-grundlage").lade({ decision, items: frisch.items });
+          grundlage = await require("./lib/helmut/buero-grundlage").lade({ decision, items: frisch.items,
+            kanal: body.channel, profil: commProfile });
         }
       }
       const generate = () => generateCommunicationDraft({
