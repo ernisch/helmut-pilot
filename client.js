@@ -403,14 +403,16 @@ const officeHandoffMethods = [
   ["telegram", "Telegram"]
 ];
 
+// Reihenfolge nach Nutzen für ein Abgeordnetenbüro; sie gilt auch in der Formatwahl.
 const OFFICE_FORMATS = [
   { id: "presse",       label: "Statement",        icon: "ti-news",             channel: "press" },
-  { id: "linkedin",     label: "LinkedIn",                icon: "ti-brand-linkedin",   channel: "linkedin" },
-  { id: "x",           label: "X / Twitter",             icon: "ti-brand-x",          channel: "x" },
-  { id: "instagram",   label: "Instagram",               icon: "ti-brand-instagram",  channel: "instagram" },
+  { id: "rede",        label: "Kurze Rede",              icon: "ti-microphone",       channel: "rede" },
+  { id: "kleine_anfrage", label: "Kleine Anfrage",       icon: "ti-file-text",        channel: "kleine_anfrage" },
   { id: "anfrage",     label: "Fragen für den Ausschuss", icon: "ti-file-text",        channel: "committee_question" },
-  { id: "rede",        label: "Redestichpunkte",                    icon: "ti-microphone",       channel: "internal_line" },
   { id: "buergerbrief", label: "Bürgerbrief",            icon: "ti-mail",             channel: "citizen_dialogue" },
+  { id: "x",           label: "X / Twitter",             icon: "ti-brand-x",          channel: "x" },
+  { id: "linkedin",     label: "LinkedIn",                icon: "ti-brand-linkedin",   channel: "linkedin" },
+  { id: "instagram",   label: "Instagram",               icon: "ti-brand-instagram",  channel: "instagram" },
   { id: "intern",      label: "Büroauftrag",           icon: "ti-lock",             channel: "internal_line" },
 ];
 
@@ -6955,7 +6957,7 @@ function renderOfficeFormatSheet() {
     return "";
   }
   const formats = activeOfficeFormats(decision);
-  const primary = ["presse", "x"].map((id) => formats.find((f) => f.id === id)).filter(Boolean);
+  const primary = ["presse", "rede", "kleine_anfrage"].map((id) => formats.find((f) => f.id === id)).filter(Boolean);
   const more = formats.filter((f) => !primary.includes(f));
   const ready = officeCreationReady(decision);
   const row = (format) => {
@@ -7161,7 +7163,7 @@ function officeDraftFailure(reason) {
   const messages = {
     "quellenbasis-fehlt": "Zu diesem Thema gibt es noch zu wenig Quellentext für einen Entwurf.",
     "anlass-nicht-verfuegbar": "Dieses Thema ist nicht mehr verfügbar. Deshalb gibt es dazu keinen Entwurf.",
-    "zustaendigkeit-offen": "Für Ausschussfragen fehlt in Ihrem Profil eine bestätigte Zuständigkeit im Parlament.",
+    "zustaendigkeit-offen": "Für dieses Format fehlt in Ihrem Profil eine bestätigte Zuständigkeit im Parlament.",
     "budget-erschoepft": "Das Kontingent für KI-Entwürfe reicht derzeit nicht für einen weiteren Entwurf.",
     "entwurf-nicht-freigegeben": "Entwürfe sind für Ihr Profil oder dieses Format derzeit nicht freigeschaltet.",
     "entwurf-nicht-beauftragt": "Wählen Sie zuerst aus, was Sie erstellen möchten.",
@@ -7197,7 +7199,8 @@ function renderOfficeDraftDetail() {
         <h2 class="buero-detail-title">${escapeHtml(decision.title)}</h2>
         <div class="buero-detail-format"><p class="buero-detail-anlass">${escapeHtml(formatName)}</p>
           <button type="button" class="buero-choose-format" data-office-choose>Anderes Format wählen</button></div>
-        ${format.id === "anfrage" ? '<p class="buero-detail-linecheck">Arbeitsentwurf für den Ausschuss · keine formgerechte parlamentarische Anfrage.</p>' : ""}
+        ${format.id === "anfrage" ? '<p class="buero-detail-linecheck">Arbeitsentwurf für den Ausschuss · keine formgerechte parlamentarische Anfrage.</p>'
+          : format.id === "kleine_anfrage" ? '<p class="buero-detail-linecheck">Arbeitsentwurf · keine formgerechte parlamentarische Anfrage.</p>' : ""}
       </header>
       ${text ? `<div class="buero-detail-body"${kiMerkmal()}>${String(text).split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p)}</p>`).join("")}</div>
         <p class="buero-detail-linecheck buero-ki-hinweis">Von KI erstellt. Bitte Aussagen und politische Positionen vor der Verwendung prüfen.</p>
@@ -7425,7 +7428,7 @@ function renderGeneratedCommunicationText(text) {
 }
 
 function renderCommunicationVariants(decision) {
-  const variants = activeOfficeFormats(decision).map((f) => [f.label, channelFallbackStatement(decision, f.channel)]);
+  const variants = activeOfficeFormats(decision).filter((f) => communicationChannels.some(([id]) => id === f.channel)).map((f) => [f.label, channelFallbackStatement(decision, f.channel)]);
   return `
     <div class="statement-variants" aria-label="Statement Varianten">
       ${variants.map(([label, text]) => `
@@ -10245,9 +10248,10 @@ function activeOfficeFormats(decision) {
     .filter(v => typeof v === "string").map(v => v.trim().toLowerCase())
     .filter(v => ["bundestag", "landtag"].includes(v)));
   const parliamentType = levels.size === 1 ? (levels.has("landtag") ? "Landtag" : "Bundestag") : "";
-  return OFFICE_FORMATS.filter((f) => !["rede", "intern"].includes(f.id) && (f.id !== "anfrage" || Boolean(parliamentType
-    && (parliamentType !== "Landtag" || String(profile?.state || profile?.bundesland || "").trim())
-    && decision?.bueroAusschuesse?.length)));
+  const parlamentEindeutig = Boolean(parliamentType
+    && (parliamentType !== "Landtag" || String(profile?.state || profile?.bundesland || "").trim()));
+  return OFFICE_FORMATS.filter((f) => f.id !== "intern" && (f.id !== "kleine_anfrage" || parlamentEindeutig)
+    && (f.id !== "anfrage" || (parlamentEindeutig && Boolean(decision?.bueroAusschuesse?.length))));
 }
 
 function officeDraftCacheKey() {
