@@ -16,11 +16,11 @@ Admin-Prozess, **kein** Self-Service, **kein** Referentenzugang.
    [OP 03](../datenmotor-restliste.md#op-03--zweitmandanten-freigabepaket-sicherheits-scharfschaltung-vor-dem-ersten-zahlenden-zweitmandanten)
    brauchen eigene Belege. Bei offenen Pflichtbelegen bleibt das Mandat inaktiv.
 3. **Versorgung, Zugang und Einladung freigeben.** Nach der konkreten Freigabe
-   nacheinander **Versorgung aktivieren**, **Zugang freigeben** und **Einladung
+   nacheinander **Briefings starten**, **Zugang freigeben** und **Einladung
    senden** wählen. Die Person setzt das Passwort über den Einmallink selbst.
    [Zustellbeleg, Passwortreset und Support](systemmails.md).
-4. **Deaktivierung prüfen.** Für den Rückweg Versorgung und Zugang getrennt
-   sperren. Zugangsentzug und Bestandsversorgung anschließend lesend bestätigen.
+4. **Deaktivierung prüfen.** Für den Rückweg **Briefings pausieren** und
+   **Zugang sperren** getrennt wählen. Zugangsentzug und Bestandsversorgung anschließend lesend bestätigen.
 
 Für die Admin-API zuerst das Abgeordnetenkonto mit `active: false` anlegen.
 Dabei sind fachliche Schnellstartfelder gesperrt. Anschließend die zugeordnete

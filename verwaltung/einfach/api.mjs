@@ -1,8 +1,20 @@
 import { createAdminReader } from '../api.mjs';
 import { createAdminActions, AdminMutationError } from '../original-actions.mjs';
-import { berlinDay, validId, canManageAccess, isPreparedCustomer, profileActivationState } from './model.mjs';
+import { berlinDay, validId, canManageAccess, isPreparedCustomer, profileActivationState, topicGap, mandateId, deletionStatus, deletionUnknown } from './model.mjs';
 import { profilePartyOptions, profileFactionOptions, federalStateOptions, constituencyChoices, listConstituency } from './profil-auswahl.mjs';
 import { createQuellenlauf } from '../original-quellenlauf.mjs';
+// Länger als die Löschfrist des Servers: Eine Löschung kann bis zu einer Minute dauern.
+const DELETE_TIMEOUT_MS=90000;
+// Nur Kennungen, keine Namen. Nach einer teilweisen Löschung fehlt der Kunde schon in der Liste; ohne diese
+// Merkliste ließe sie sich nach einem Neuladen nicht fortsetzen.
+const OPEN_KEY='helmut-admin-loeschung-offen-v1';
+const committeeKeys=['committees','deputyCommittees'];
+function committeeError(input){
+ const lists=committeeKeys.map(key=>input[key]??[]);
+ if(lists.some(l=>!Array.isArray(l)||l.length>30||l.some(v=>typeof v!=='string'||!v.trim()||v.length>160||/[\x00-\x1f\x7f]/.test(v))))return 'Bitte die Ausschüsse aus der Liste wählen.';
+ const both=lists[0].filter(v=>lists[1].includes(v));
+ return both.length?`Bitte nur einmal wählen, ordentlich oder stellvertretend: ${both.join(', ')}.`:'';
+}
 export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now=()=>new Date(), origin=globalThis.location?.origin||'http://localhost', host=globalThis.window }={}) {
  const reader=createAdminReader({fetcher,timeoutMs,customerScope:'regular',sourcesUmfang:'kern'}),actions=createAdminActions({fetcher,timeoutMs});
  let disposed=false, busy=false, writesAllowed=false;
@@ -23,10 +35,20 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
   },changed:()=>{if(!disposed)sourceListener(sourceRun.state());}});
   return sourceController;
  }
- async function request(url,{method='GET',body}={}) {
+ let openMemory=[];
+ function openDeletions(){
+  try{const stored=JSON.parse(host?.localStorage?.getItem(OPEN_KEY)||'[]');if(Array.isArray(stored))return [...new Set([...stored.filter(mandateId),...openMemory])];}catch{}
+  return [...openMemory];
+ }
+ function markDeletion(id,open){
+  const next=openDeletions().filter(v=>v!==id);if(open)next.push(id);
+  openMemory=next;
+  try{if(next.length)host?.localStorage?.setItem(OPEN_KEY,JSON.stringify(next));else host?.localStorage?.removeItem(OPEN_KEY);}catch{}
+ }
+ async function request(url,{method='GET',body,limitMs=timeoutMs,serverText=false}={}) {
   if(disposed)throw new AdminMutationError();
   const controller=new AbortController();pending.add(controller);
-  const timer=setTimeout(()=>controller.abort(),timeoutMs);let sent=false;
+  const timer=setTimeout(()=>controller.abort(),limitMs);let sent=false;
   const options={credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal:controller.signal};
   try{
    const headers={Accept:'application/json'};
@@ -40,7 +62,10 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
    if(disposed||controller.signal.aborted)throw new AdminMutationError();
    sent=method!=='GET';
    const r=await fetcher(url,{...options,method,headers,...(body?{body:JSON.stringify(body)}:{})});
-   if(!r.ok)throw new AdminMutationError(r.status,sent&&r.status>=500);
+   if(!r.ok){
+    const text=serverText&&r.status<500?await r.json().then(v=>v?.error,()=>null):null;
+    throw new AdminMutationError(r.status,sent&&r.status>=500,typeof text==='string'&&text&&text.length<=300?{message:text}:{});
+   }
    const data=await r.json();if(!data||typeof data!=='object')throw new AdminMutationError(0,sent);
    return data;
   }catch(e){throw e instanceof AdminMutationError?e:new AdminMutationError(0,sent);}
@@ -83,9 +108,10 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
    return {regionNote:input.regionNote.trim()};
  }
  async function saveProfile(id,input,{requireNew=false}={}){
-   const keys=['fullName','party','faction','parliamentType','state','constituency','focusTopics','regionNote'];
+   const keys=['fullName','party','faction','parliamentType','state','constituency','focusTopics','regionNote',...committeeKeys];
    if(!validId(id)||!input||Object.keys(input).some(k=>!keys.includes(k)))return Promise.reject(new AdminMutationError(400));
-    const region=regionInput(input);
+    const region=regionInput(input),committees=committeeError(input);
+    if(committees)throw new AdminMutationError(400,false,{fieldErrors:{committees}});
     let existing;try{existing=await request(`/api/admin/profile/${encodeURIComponent(id)}`);}catch(e){if(e.status!==404)throw e;}
     if(requireNew&&existing)throw new AdminMutationError(409);
     const list=input.constituency===listConstituency;
@@ -96,6 +122,7 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     if(saved.profile?.id!==id||saved.profile?.fullName!==input.fullName||(!existing&&saved.profile.profileActive!==false))throw new AdminMutationError(0,true);
     const readback=await request(`/api/admin/profile/${encodeURIComponent(id)}`);
     if(keys.some(k=>JSON.stringify(readback.profile?.[k])!==JSON.stringify(saved.profile?.[k])))throw new AdminMutationError(0,true);
+    if(committeeKeys.some(k=>Object.hasOwn(input,k)&&JSON.stringify(readback.profile?.[k])!==JSON.stringify(input[k])))throw new AdminMutationError(0,true);
     if(Object.entries(mandate).some(([key,value])=>readback.profile?.[key]!==value))throw new AdminMutationError(0,true);
     return readback;
  }
@@ -113,7 +140,7 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
    return result;
  }
  function customerInput(input){
-   const keys=['name','email','party','faction','parliamentType','state','constituency','focusTopics','regionNote'];
+   const keys=['name','email','party','faction','parliamentType','state','constituency','focusTopics','regionNote',...committeeKeys];
    if(!input||Object.getPrototypeOf(input)!==Object.prototype||Object.keys(input).some(k=>!keys.includes(k)))throw new AdminMutationError(400);
    const fieldErrors={},text=(value,max)=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=max&&!/[\x00-\x1f\x7f]/.test(value);
    if(!text(input.name,160))fieldErrors.name='Bitte einen Namen angeben.';
@@ -124,7 +151,8 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
    if(!profileFactionOptions.includes(input.faction))fieldErrors.faction='Bitte eine Fraktion wählen.';
    if(!input.constituency||!constituencyChoices(input.parliamentType,input.state).includes(input.constituency))fieldErrors.constituency='Bitte einen passenden Wahlkreis wählen.';
    const topics=input.focusTopics??[];
-   if(!Array.isArray(topics)||topics.length>30||topics.some(t=>!text(t,160)))fieldErrors.topics='Bitte höchstens 30 Schwerpunkte mit jeweils höchstens 160 Zeichen angeben.';
+   if(!Array.isArray(topics)||topics.length>30||topics.some(t=>!text(t,160)))fieldErrors.topics='Bitte höchstens 30 Themen mit jeweils höchstens 160 Zeichen angeben.';
+   const committees=committeeError(input);if(committees)fieldErrors.committees=committees;
    if(Object.keys(fieldErrors).length)throw new AdminMutationError(400,false,{fieldErrors});
    return {...input,...regionInput(input),name:input.name.trim(),email:input.email.trim().toLowerCase(),focusTopics:topics.map(t=>t.trim())};
  }
@@ -138,7 +166,7 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     stage='profile';
     const {name,email,...fields}=dto;
     const saved=await saveProfile(account.politicianId,{fullName:name,...fields},{requireNew:true});
-    const optionalMissing=dto.focusTopics.length?[]:['mind. ein Schwerpunkt oder Ausschuss'];
+    const optionalMissing=dto.focusTopics.length||committeeKeys.some(key=>dto[key]?.length)?[]:[topicGap];
     const expected={...fields,constituency:fields.constituency===listConstituency?'':fields.constituency};
     if(saved.profile?.profileActive!==false||!Array.isArray(saved.validierung?.fehlendePflichtfelder)||saved.validierung.fehlendePflichtfelder.some(label=>!optionalMissing.includes(label))||Object.entries(expected).some(([key,value])=>JSON.stringify(saved.profile?.[key])!==JSON.stringify(value)))throw new AdminMutationError(0,true);
     stage='readback';
@@ -153,7 +181,7 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     if(account){
      known.partialAccount={id:account.id,politicianId:account.politicianId,email:account.email};known.stage=stage;
      known.message=stage==='profile'
-      ?'Das Konto wurde angelegt. Die Mandatsangaben konnten noch nicht vollständig bestätigt werden. Prüfen Sie den Kundenstand.'
+      ?'Das Konto wurde angelegt. Die Angaben zum Mandat konnten noch nicht vollständig bestätigt werden. Prüfen Sie den Kundenstand.'
       :'Die Anlage konnte noch nicht vollständig bestätigt werden. Prüfen Sie den Kundenstand vor einer weiteren Änderung.';
     }
     throw known;
@@ -174,6 +202,40 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
    if(after.profile?.id!==id||after.profile.profileActive!==true)throw new AdminMutationError(0,true);
    return after;
   });},
+  // Pausieren braucht keine vollständigen Angaben: Ein Kunde mit Lücken muss sich erst recht anhalten lassen.
+  pauseProfile(id){if(!validId(id))return Promise.reject(new AdminMutationError(400));return mutate(async()=>{
+   const url=`/api/admin/profile/${encodeURIComponent(id)}`,before=await request(url);
+   if(before.profile?.id!==id||before.profile.profileActive!==true)throw new AdminMutationError(409);
+   const result=await request(url,{method:'PATCH',body:{profileActive:false}});
+   if(result.profile?.id!==id||result.profile.profileActive!==false)throw new AdminMutationError(0,true);
+   let after;
+   try{after=await request(url);}catch(error){throw new AdminMutationError(error.status,true);}
+   if(after.profile?.id!==id||after.profile.profileActive!==false)throw new AdminMutationError(0,true);
+   return after;
+  });},
+  openDeletions,
+  // Vollständige Löschung über die Route der Datenschutzkarte. Nur { state:'done' } heißt gelöscht.
+  deleteMandate(id,accountIds=[]){return mutate(async()=>{
+   if(!mandateId(id)||!Array.isArray(accountIds))throw new AdminMutationError(400);
+   const users=await request('/api/admin/users');
+   if(!Array.isArray(users))throw new AdminMutationError();
+   if(users.some(u=>u?.politicianId===id&&(u.role!=='abgeordneter'||!accountIds.includes(u.id))))
+    throw new AdminMutationError(409,false,{message:'Zu diesem Kunden gehört noch ein anderes Konto. Es wurde nichts gelöscht. Bitte laden Sie den Stand neu.'});
+   const wasOpen=openDeletions().includes(id);
+   // Vor dem Senden merken: Auch ein geschlossenes Fenster darf keine offene Löschung verstecken.
+   markDeletion(id,true);
+   let result;
+   try{result=await request(`/api/privacy/delete?politicianId=${encodeURIComponent(id)}`,{method:'POST',body:{confirm:'DELETE'},limitMs:Math.max(timeoutMs,DELETE_TIMEOUT_MS),serverText:true});}
+   catch(error){
+    if(error.outcomeUnknown)return {state:'open',text:deletionUnknown};
+    markDeletion(id,wasOpen);
+    if([401,403].includes(error.status))throw error;
+    throw new AdminMutationError(error.status,false,{message:error.status>=400&&error.status<500?error.message:'Dieser Versuch hat nichts gelöscht. Bitte versuchen Sie es erneut.'});
+   }
+   const outcome=result.ok===true&&result.politicianId===id?{state:'done'}:deletionStatus(result);
+   markDeletion(id,outcome.state==='open'||(outcome.state==='none'&&wasOpen));
+   return outcome;
+  });},
   setAccess(id,active){return mutate(async()=>{
    if(!validId(id)||typeof active!=='boolean')throw new AdminMutationError(400);
    const users=await request('/api/admin/users'),matches=Array.isArray(users)?users.filter(u=>u.id===id):[];
@@ -183,7 +245,7 @@ export function createSimpleApi({ fetcher=globalThis.fetch, timeoutMs=12000, now
     if(!validId(before.politicianId)||users.filter(user=>user?.politicianId===before.politicianId).length!==1)throw new AdminMutationError(409);
     const detail=await request(`/api/admin/profile/${encodeURIComponent(before.politicianId)}`);
     if(detail.profile?.id!==before.politicianId||detail.profile.profileActive!==true||profileActivationState(detail)!=='ready')
-     throw new AdminMutationError(409,false,{message:'Prüfen Sie das Mandat und aktivieren Sie die Versorgung vor der Zugangsfreigabe.'});
+     throw new AdminMutationError(409,false,{message:'Starten Sie zuerst die Briefings. Danach können Sie den Zugang freigeben.'});
    }
    const consistent=u=>u?.id===id&&u.role===before.role&&u.status===before.status&&u.politicianId===before.politicianId&&u.active===active;
    const result=await actions.setAccess(id,active);

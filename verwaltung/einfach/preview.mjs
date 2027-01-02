@@ -12,7 +12,7 @@ export function createPreviewApi() {
  const profiles=Object.fromEntries(customers.map((c,i)=>[c.politicianId,{id:c.politicianId,fullName:c.name,parliamentType:'Bundestag',state:'Berlin',party:'SPD',faction:'SPD',constituency:'Fiktiver Wahlkreis',focusTopics:['Fiktives Thema'],profileActive:i<2}]));
  const result=id=>({id,positionen:{briefing:pos(),lage:pos(),zustellung:pos()},letzterErfolg:now});
  const results={'mandat-nord':{...result('mandat-nord'),positionen:{briefing:pos(0,'fehlt'),lage:pos(),zustellung:pos(0,'fehlt')}},'mandat-mitte':{...result('mandat-mitte'),versorgung:{zustand:'offen',themen:['Fiktiver Wahlkreis','Fiktives Fachgebiet'],artikel:4}}};
- const validation=p=>{const missing=p.focusTopics?.length||p.committee||p.committees?.length?[]:['mind. ein Schwerpunkt oder Ausschuss'];return {bereit:p.profileActive!==false&&!missing.length,fehlendePflichtfelder:missing,budgetProbleme:[]};};
+ const validation=p=>{const missing=p.focusTopics?.length||p.committee||p.committees?.length||p.deputyCommittees?.length?[]:['mind. ein Schwerpunkt oder Ausschuss'];return {bereit:p.profileActive!==false&&!missing.length,fehlendePflichtfelder:missing,budgetProbleme:[]};};
  const clone=value=>structuredClone(value);
  const profileDetail=p=>({profile:clone(p),validierung:validation(p),bereitschaft:{zutreffend:p.parliamentType==='Bundestag',bereit:validation(p).fehlendePflichtfelder.length===0}});
  const previewInvite=()=>({inviteUrl:(globalThis.location.origin==='null'?'https://vorschau.invalid':globalThis.location.origin)+'/passwort-setzen?token=fiktiver-vorschaulink',purpose:'invite',mail:{sent:false}});
@@ -32,13 +32,14 @@ export function createPreviewApi() {
    return {user:clone(c),...profileDetail(profiles[c.politicianId])};
   },
   async saveProfile(id,input){profiles[id]={...profiles[id],...clone(input),id,profileActive:profiles[id]?.profileActive===true};return profileDetail(profiles[id]);},
-  async activateProfile(id){if(profileActivationState(profileDetail(profiles[id]))!=='ready')throw new Error('Prüfen Sie zuerst das Mandat.');profiles[id].profileActive=true;return profileDetail(profiles[id]);},
+  async activateProfile(id){if(profileActivationState(profileDetail(profiles[id]))!=='ready')throw new Error('Prüfen Sie zuerst die Angaben.');profiles[id].profileActive=true;return profileDetail(profiles[id]);},
+  async pauseProfile(id){profiles[id].profileActive=false;return profileDetail(profiles[id]);},
   async invite(id){const c=customers.find(c=>c.userId===id);if(!c?.active)throw new Error('Geben Sie zuerst den Zugang frei.');return {...previewInvite(),purpose:c.status==='eingeladen'?'invite':'reset'};},
   async setAccess(id,active){
    const c=customers.find(c=>c.userId===id);
    if(active&&isPreparedCustomer(c)){
     const profile=profiles[c.politicianId];
-    if(!profile?.profileActive||profileActivationState(profileDetail(profile))!=='ready')throw new Error('Aktivieren Sie zuerst die Versorgung.');
+    if(!profile?.profileActive||profileActivationState(profileDetail(profile))!=='ready')throw new Error('Starten Sie zuerst die Briefings.');
    }
    c.active=active;return clone(c);
   },

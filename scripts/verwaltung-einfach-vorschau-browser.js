@@ -19,13 +19,13 @@ const dir=process.argv[2]?path.resolve(process.argv[2]):path.resolve(__dirname,'
   await page.setViewportSize({width:390,height:900});await page.screenshot({path:path.join(dir,'vorschau-uebersicht-einfach-mobil.png'),fullPage:true});await page.setViewportSize({width:1440,height:1100});
   check('Uebersicht zeigt offene Kunden einmal statt mehrfacher Zaehler und Listen',await page.locator('main > .summary-line').count()===0&&await page.locator('main [data-customer="preview-nord"]').count()===1&&await page.locator('main [data-customer="preview-mitte"]').count()===0);
   await page.locator('[data-nav="customers"]').click();await page.locator('[data-customer="preview-mitte"]').click();
-  check('Vorhandener Beispielnachweis bleibt von Fachurteil getrennt',await page.locator('main').innerText().then(t=>t.includes('Beurteilung ist offen')));
+  check('Vorhandener Beispielnachweis bleibt von Fachurteil getrennt',await page.locator('main').innerText().then(t=>t.includes('Bitte lesen Sie es selbst.')));
   check('Kundendetails sind zunaechst zugeklappt',await page.locator('#supply').evaluate(el=>!el.open));
   await page.locator('[data-action="supply"]').click();check('Briefingpruefung oeffnet die erhaltenen Nachweise',await page.locator('#supply').evaluate(el=>el.open)&&await page.getByText('In der App bereitgestellt',{exact:true}).isVisible());
   await page.locator('[data-nav="customers"]').click();await page.locator('[data-customer="preview-nord"]').click();
   check('Fehlendes Briefing wird sichtbar',await page.getByRole('heading',{name:'Das heutige Briefing fehlt.',exact:true}).isVisible());
   await page.locator('[data-nav="customers"]').click();await page.locator('[data-action="new"]').click();
-  check('Ein Formular enthaelt Name, E-Mail und die Mandatsangaben',await page.locator('#new-customer input').count()===2&&await page.locator('#new-customer select').count()===5&&await page.locator('#new-customer textarea').count()===1);
+  check('Ein Formular enthaelt Name, E-Mail und die Mandatsangaben',await page.locator('#new-customer input:not([type="checkbox"])').count()===2&&await page.locator('#new-customer select').count()===5&&await page.locator('#new-customer textarea').count()===1);
   await page.setViewportSize({width:390,height:900});await page.screenshot({path:path.join(dir,'vorschau-v2-anlegen-mobil.png'),fullPage:true});
   await page.locator('#name').fill('Fiktiver Vorschaukunde');await page.locator('#email').fill('test@example.invalid');
   check('Vorschau hat dieselben drei Dropdowns',await page.locator('#party,#faction,#constituency').evaluateAll(nodes=>nodes.length===3&&nodes.every(n=>n.tagName==='SELECT')));
@@ -40,7 +40,7 @@ const dir=process.argv[2]?path.resolve(process.argv[2]):path.resolve(__dirname,'
   await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));
   await page.screenshot({path:path.join(dir,'vorschau-kunde-komplett-mobil.png'),fullPage:true});
   await page.locator('#new-customer button[type="submit"]').click();await page.getByRole('heading',{name:'Fiktiver Vorschaukunde',exact:true}).waitFor();
-  check('Vollständiger Beispielkunde bleibt bis zur Freigabe in Vorbereitung',await page.locator('main').innerText().then(t=>t.includes('Kunde angelegt.')&&t.includes('Aufnahme in Vorbereitung.')&&t.includes('Es wurde keine Einladung verschickt.'))&&await page.locator('#invite-url').count()===0);
+  check('Vollständiger Beispielkunde bleibt bis zur Freigabe in Vorbereitung',await page.locator('main').innerText().then(t=>t.includes('Kunde angelegt.')&&t.includes('Noch nicht freigegeben.')&&t.includes('Es wurde keine Einladung verschickt.'))&&await page.locator('#invite-url').count()===0);
   await page.locator('[data-action="activate"]').click();
   await page.locator('[data-action="access-enable"]').click();
   check('Vorschau schaltet den Zugang gesondert frei und versendet keine Einladung',await page.locator('#invite-url').count()===0);
@@ -50,20 +50,20 @@ const dir=process.argv[2]?path.resolve(process.argv[2]):path.resolve(__dirname,'
   check('Mandatsangaben bleiben nach der Anlage in der Vorschau erhalten',(await page.locator('#party').inputValue())==='CDU'&&(await page.locator('#state').inputValue())==='Brandenburg'&&(await page.locator('#topics').inputValue())==='Fiktives Thema');
   for(const width of [1440,390,360,320]){await page.setViewportSize({width,height:900});check('Vorschau ohne Ueberlauf bei '+width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
   await page.locator('[data-nav="customers"]').click();await page.locator('[data-action="new"]').click();
-  check('Schwerpunkte sind als optional erklaert und mit der Wirkung beschriftet',await page.getByLabel('Politische Schwerpunkte (optional)',{exact:true}).evaluate(el=>!el.required)&&await page.locator('#topics-help').innerText().then(t=>t.includes('Damit wählt Helmut passende Nachrichten für das Briefing des Kunden aus.')&&t.includes('Kann später im Profil ergänzt werden.')));
+  check('Schwerpunkte sind als optional erklaert und mit der Wirkung beschriftet',await page.getByLabel('Themen des Kunden',{exact:true}).evaluate(el=>!el.required)&&await page.locator('#topics-help').innerText().then(t=>t.includes('Danach sucht Helmut Nachrichten aus.')&&t.includes('Sie können beides später ergänzen.')));
   await page.locator('#name').fill('Fiktiv ohne Schwerpunkte');await page.locator('#email').fill('ohne@example.invalid');await page.locator('#parliamentType').selectOption('Bundestag');await page.locator('#state').selectOption('Berlin');await page.locator('#party').selectOption('SPD');await page.locator('#faction').selectOption('SPD');await page.locator('#constituency').selectOption('Kein Wahlkreis (Landesliste)');
   await page.setViewportSize({width:390,height:900});await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));
   await page.screenshot({path:path.join(dir,'vorschau-ohne-schwerpunkte-mobil.png'),fullPage:true});
   await page.locator('#new-customer button[type="submit"]').click();await page.getByRole('heading',{name:'Fiktiv ohne Schwerpunkte',exact:true}).waitFor();
-  check('Vorschau hält Aufnahme ohne Schwerpunkte gesperrt',await page.locator('main').innerText().then(t=>t.includes('Kunde angelegt.')&&t.includes('Schwerpunkte können später ergänzt werden.'))&&await page.locator('#invite-url').count()===0&&await page.locator('[data-action="access-enable"]').count()===0);
+  check('Vorschau hält Aufnahme ohne Schwerpunkte gesperrt',await page.locator('main').innerText().then(t=>t.includes('Kunde angelegt.')&&t.includes('ein Thema oder ein Ausschuss'))&&await page.locator('#invite-url').count()===0&&await page.locator('[data-action="access-enable"]').count()===0);
   check('Vorschau bietet keine Briefingaktivierung ohne fachliche Angaben an',await page.locator('[data-action="activate"]').count()===0);
   await page.locator('[data-action="profile"]').first().click();await page.locator('#profile-form').waitFor();await page.locator('#profile-form button[type="submit"]').click();await page.getByRole('heading',{name:'Fiktiv ohne Schwerpunkte',exact:true}).waitFor();
-  check('Leere Schwerpunkte bleiben auch beim Bearbeiten speicherbar',await page.locator('.customer-tools .setting-row small').filter({hasText:'Schwerpunkte können später ergänzt werden.'}).count()===1);
+  check('Leere Schwerpunkte bleiben auch beim Bearbeiten speicherbar',await page.locator('.customer-tools .setting-row small').filter({hasText:'Thema oder Ausschuss fehlt'}).count()===1);
   await page.locator('[data-nav="settings"]').click();check('Seltene Werkzeuge sind eingeklappt und bleiben erreichbar',await page.locator('main details').evaluate(el=>!el.open)&&await page.locator('a[href="/verwaltung/#/profile"]').count()===1);await page.locator('[data-setting="sources"]').click();
   check('Zeitplan und Quellenzahlen bleiben hinter Details erreichbar',await page.locator('.source-details').evaluate(el=>!el.open)&&await page.getByText('Nächste automatische Prüfung',{exact:true}).count()===1);
-  check('Quellenstart liegt verstaendlich unter Einstellungen und Quellenversorgung',await page.getByRole('heading',{name:'Quellen & Versorgung.',exact:true}).isVisible()&&await page.getByRole('button',{name:'Quellenlauf jetzt starten',exact:true}).isVisible());
+  check('Quellenstart liegt verstaendlich unter Einstellungen und Quellenversorgung',await page.getByRole('heading',{name:'Quellen & Briefings.',exact:true}).isVisible()&&await page.getByRole('button',{name:'Quellenlauf jetzt starten',exact:true}).isVisible());
   await page.locator('[data-action="source-start"]').click();await page.getByRole('heading',{name:'Quellenlauf abgeschlossen.',exact:true}).waitFor();
-  check('Simulierter Quellenabschluss laesst fehlende Kundenbriefings offen',await page.locator('.check').filter({hasText:'Heute bereit'}).innerText().then(t=>t.includes('1 von')));
+  check('Simulierter Quellenabschluss laesst fehlende Kundenbriefings offen',await page.locator('.check').filter({hasText:'Heute in der App'}).innerText().then(t=>t.includes('1 von')));
   for(const width of [1440,390,360,320]){await page.setViewportSize({width,height:1000});check('Quellenversorgung ohne Ueberlauf bei '+width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));if(width===390||width===1440){await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(dir,'vorschau-quellen-'+(width===390?'mobil':'desktop')+'.png'),fullPage:true});}}
   await page.locator('[data-nav="overview"]').click();check('Versorgungsstand ist von der Uebersicht direkt erreichbar',await page.locator('.supply-overview [data-setting="sources"]:not([data-gaps])').count()===1);
   check('Keine JavaScriptfehler',errors.length===0);check('Keine App-/Netzwerkverbindung',external.length===0);

@@ -44,6 +44,8 @@ h3{font-size:16px;font-weight:600}
 .btn.primary{background:#e9edf5;color:#0a0f1c;border-color:#e9edf5}
 .btn:hover:not(:disabled){background:#17243a}
 .btn.primary:hover:not(:disabled){background:#fff}
+.btn.danger{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.btn.danger:hover:not(:disabled){background:var(--bad);color:#0a0f1c}
 .link{border:0;background:none;color:var(--accent);padding:12px 0;min-height:44px;font-size:14px;text-align:left}
 .back{color:var(--muted);margin-top:-12px;margin-bottom:12px}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px;margin-bottom:22px}
@@ -76,6 +78,15 @@ h3{font-size:16px;font-weight:600}
 .field input:disabled,.field select:disabled{opacity:.6}
 .field small{color:var(--muted);font-size:13px;font-weight:400;line-height:1.6}
 textarea{min-height:88px;resize:vertical}
+.pick{margin:0 0 22px;border:1px solid rgba(255,255,255,.22);border-radius:8px;padding:0}
+.pick>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:12px 14px;color:var(--ink);font-weight:550}
+.pick>summary small{flex:none;color:var(--muted);font-size:13px;font-weight:400;text-align:right}
+.pick>p{padding:0 14px 14px}
+.pick-list{display:grid;border-top:1px solid var(--line);padding:6px 14px;max-height:340px;overflow:auto}
+.pick-list label{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;line-height:1.5}
+.pick-list input{width:20px;height:20px;flex:none;accent-color:var(--accent)}
+.erase-list{margin:12px 0 0;padding-left:20px;font-size:14px;line-height:1.9}
+#erase-form .field{margin-top:22px}
 .form-foot{display:flex;justify-content:flex-end;gap:15px;border-top:1px solid var(--line);padding-top:24px;margin-top:28px}
 details{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}
 summary{cursor:pointer;min-height:44px;padding:10px 0;font-size:14px;color:var(--muted)}
