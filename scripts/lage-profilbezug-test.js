@@ -235,11 +235,11 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
     });
     await test("Vorlagen aus dem Kern des eigenen Ausschusses haben einen Fachbezug, fremde nicht", () => {
       const faelle = {
-        "Arbeit und Soziales": ["Wartezeiten in den Jobcentern", "Gesetz zur Stärkung der Betriebsrenten", "Erwerbsminderung und Zurechnungszeit",
+        "Arbeit und Soziales": ["Wartezeiten in den Jobcentern", "Mehr Personal für Jobcenter", "Gesetz zur Stärkung der Betriebsrenten", "Erwerbsminderung und Zurechnungszeit",
           "Alterssicherung der Selbstständigen", "Modernisierung der gesetzlichen Unfallversicherung", "Änderung des Betriebsverfassungsgesetzes",
           "Ausgleichsabgabe für schwerbehinderte Menschen", "Änderung des Behindertengleichstellungsgesetzes"],
         "Digitales und Staatsmodernisierung": ["Bericht zum Stand der Registermodernisierung", "Rechenzentren in kommunaler Hand", "Mobilfunkausbau auf dem Land",
-          "Änderung des Telekommunikationsgesetzes", "Änderung des Onlinezugangsgesetzes", "Viertes Bürokratieentlastungsgesetz",
+          "Änderung des Telekommunikationsgesetzes", "Änderung des Onlinezugangsgesetzes", "Viertes Bürokratieentlastungsgesetz", "Bürokratieabbau im Handwerk", "Bürokratieabbau in der Verwaltung",
           "Einsatz von Künstlicher Intelligenz in Behörden", "Marktüberwachung von Systemen der Künstlichen Intelligenz"],
         "Finanzausschuss": ["Entwurf eines Jahressteuergesetzes 2027", "Anhebung des Grundfreibetrags", "Bekämpfung der Geldwäsche", "Personal der Zollverwaltung"]
       };
@@ -253,7 +253,9 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
         // Polizei-, Gerichts- und Firmenmeldungen nennen dieselben Wörter ohne politischen Gegenstand.
         ["Finanzausschuss", "Zollfahndung findet Kokain im Hafen"], ["Finanzausschuss", "Geldwäsche-Prozess gegen Juwelier"],
         ["Arbeit und Soziales", "Schwerbehinderter Mann in Köln vermisst"], ["Digitales und Staatsmodernisierung", "Deutsche Telekommunikation AG legt Quartalszahlen vor"],
-        ["Digitales und Staatsmodernisierung", "Brand in Rechenzentrum in Frankfurt"], ["Digitales und Staatsmodernisierung", "Mobilfunkvertrag am Telefon untergeschoben"]])
+        ["Digitales und Staatsmodernisierung", "Brand in Rechenzentrum in Frankfurt"], ["Digitales und Staatsmodernisierung", "Mobilfunkvertrag am Telefon untergeschoben"],
+        ["Arbeit und Soziales", "Brand im Jobcenter"], ["Arbeit und Soziales", "Unfallversicherung für Hunde"], ["Finanzausschuss", "Zolldienststelle findet Kokain"],
+        ["Digitales und Staatsmodernisierung", "Telekommunikationsmarkt: Aktie steigt"], ["Digitales und Staatsmodernisierung", "Bürokratieabbau in Argentinien"]])
         A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).passt, false, headline);
     });
     await test("Industrieenergie wird als indirekter Bezug erhalten, private Heizkosten bleiben ohne Fachbezug", () => {

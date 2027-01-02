@@ -55,10 +55,10 @@ const nur = async (profile, x) => (await lage(profile, [x, vorgang("bund", "Bund
     A.equal(ids.length, 12, "Die Obergrenze von zwölf Vorgängen bleibt");
     A.equal(ids.filter(id => id.startsWith("alt")).length, 11, "Nur ein Platz wird für die neue Meldung gebraucht");
   });
-  await test("Viel Neues verdrängt höchstens vier Plätze, die oberen Fachvorgänge bleiben in ihrer Reihenfolge", async () => {
+  await test("Neues steht vor älteren Vorgängen ohne Anlass, deren Reihenfolge bleibt", async () => {
     const ohne = (await lage(NORD, alt(14))).ids, { ids } = await lage(NORD, [...alt(14), ...["a", "b", "c", "d", "e", "f"].map(x => klinik(x))]);
     A.equal(ids.length, 12);
-    A.deepEqual(ids.slice(0, 8), ohne.slice(0, 8)); A.equal(ids.slice(8).filter(id => !id.startsWith("alt")).length, 4);
+    A.deepEqual(ids.slice(0, 6).sort(), ["a", "b", "c", "d", "e", "f"]); A.deepEqual(ids.slice(6), ohne.slice(0, 6));
   });
   await test("Ohne freie Not ändert sich nichts: wenige Vorgänge, nichts Neues, Neues schon in der Auswahl", async () => {
     A.equal((await lage(NORD, [...alt(5), klinik("neu")])).ids.length, 6);
@@ -157,7 +157,7 @@ const nur = async (profile, x) => (await lage(profile, [x, vorgang("bund", "Bund
     const termin = vorgang("termin", "Strompreise für Haushalte senken", { docs: [doc], ebene: "bund" });
     const { ids } = await lage(profil, [...alt(11), termin, ...["a", "b", "c", "d", "e"].map(x => klinik(x))]);
     A(ids.includes("termin"), "Der heutige Termin fiel heraus: " + ids);
-    A.equal(ids.length, 12); A.equal(ids.filter(id => /^[a-e]$/.test(id)).length, 4);
+    A.equal(ids.length, 12); A.equal(ids[0], "termin"); A.equal(ids.filter(id => /^[a-e]$/.test(id)).length, 5);
   });
   // Drucksache mit echtem gespeichertem Terminstand: Ausschusstagesordnung im amtlichen Aufbau, erfundener Inhalt.
   const beraten = async (id, nummer, tag, am = vor(9)) => {
