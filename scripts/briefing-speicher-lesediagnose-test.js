@@ -72,7 +72,7 @@ async function read(endpoint) { return S.tenantRequest(endpoint, profile.id); }
       try {
         A.equal(await S.getRenderedBriefingV3(profile.id, "lage", tag), null);
         A.equal(calls.get(endpoint), 1);
-        A.deepEqual(logs, ["[v3Store] getRenderedBriefingV3 fehlgeschlagen: Supabase storage timed out after 200ms: /rest/v1/briefings"]);
+        A.deepEqual(logs, ["[v3Store] getRenderedBriefingV3 fehlgeschlagen: timeout"]);
       } finally { console.error = saved; }
     });
     await check("Ausserhalb des B2-Kontexts bleibt der Timeout ohne Abfragewerte klassifizierbar", async () => {

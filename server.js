@@ -71,7 +71,7 @@ const { runKoEnrichmentBackfill } = require("./lib/helmut/ko-enrichment");
 const { generateCommunicationDraft, isAiEnabled, activeModelName, extractKnowledgeObjectTags } = require("./lib/helmut/ai");
 // Sichere Fingerabdruecke fuer Diagnoseausgaben (nie der Rohwert).
 const azureEndpunktGuard = require("./lib/helmut/azure-endpunkt");
-const { redactSensitive } = require("./lib/helmut/redact");
+const { protokollFehler, protokollGrund, protokollKennung, protokollKennungen, redactSensitive } = require("./lib/helmut/redact");
 const { derivePolicyFields } = require("./lib/helmut/matching");
 const { afdZugehoerigkeit, gleichePartei } = require("./lib/helmut/profil-zulassung");
 const { pushStatus, sendBriefingReadyPush, sendLageChangePush, sendPushToPolitician, istPushPersistenzfehler } = require("./lib/helmut/push");
@@ -1406,9 +1406,8 @@ async function handleRequest(request, response) {
             const reason = /^Timeout nach \d+ms:/.test(meldung) ? "build-timeout"
               : (/^(?:Supabase storage failed \(\d{3}\):|Supabase storage timed out after \d+ms:|Supabase request deadline exceeded)/.test(meldung)
                 ? "store-error" : "build-error");
-            // Ohne den echten Text bleibt jede spaetere Ursachenklaerung offen. Die
-            // Meldung (max. 200 Zeichen) geht deshalb in Log UND Mandatsantwort.
-            console.error(`[cron/morning-briefing] BAUFEHLER mandat=${tenantId} reason=${reason} meldung=${meldung.slice(0, 200) || "(leer)"}`);
+            // Ins Protokoll gehen nur Fehlerklasse und Code. Der Text steht in der Mandatsantwort.
+            console.error(`[cron/morning-briefing] BAUFEHLER mandat=${protokollKennung(tenantId)} reason=${reason} fehler=${protokollFehler(error)}`);
             return { available: false, reason, error: meldung.slice(0, 300), items: [], personalizedRecommendations: [], personMentions: [] };
           });
         // P29-1: ein Timeout ist KEIN Erfolg. Der Befund wird in die Mandats-
@@ -1439,7 +1438,7 @@ async function handleRequest(request, response) {
             .catch((error) => {
               // Der echte Grund darf nicht hinter einem Sammeltext verschwinden.
               const grund = (error && error.message) || "morgenpaket-nicht-bestaetigt";
-              console.error(`[cron/morning-briefing] MORGENPAKET NICHT BESTAETIGT mandat=${tenantId} tag=${berlinTag} grund=${grund}`);
+              console.error(`[cron/morning-briefing] MORGENPAKET NICHT BESTAETIGT mandat=${protokollKennung(tenantId)} tag=${berlinTag} grund=${protokollGrund(error, tenantId)}`);
               return { beleg: { tag: berlinTag, gespeichert: false, verifiziert: false,
                 vollstaendig: false, fehler: grund } };
             })
@@ -1513,7 +1512,7 @@ async function handleRequest(request, response) {
           if (!ergebnis.verifiziert) {
             // CLAUDE.md §4.10: ein Erfolg, den die Ablage nicht traegt, wird NICHT
             // als Erfolg gemeldet — der Persistenzfehler steht ausdruecklich im Log.
-            console.error(`[cron/morning-briefing] FRISCHEBELEG NICHT PERSISTIERT mandat=${tenantId} tag=${berlinTag} fehler=${ergebnis.fehler || "unbekannt"}`);
+            console.error(`[cron/morning-briefing] FRISCHEBELEG NICHT PERSISTIERT mandat=${protokollKennung(tenantId)} tag=${berlinTag} fehler=${protokollGrund(ergebnis.fehler, tenantId)}`);
           }
         }
 
@@ -1603,7 +1602,7 @@ async function handleRequest(request, response) {
             tenantId: r.politicianId, berlinTag, status: briefingLauf.STATUS_FEHLER,
             ausloeser: briefingLauf.AUSLOESER_MORGENLAUF, erzeugtAm: new Date(), grund
           }));
-          console.error(`[cron/morning-briefing] MORGENLAUF FEHLGESCHLAGEN mandat=${r.politicianId} tag=${berlinTag} grund=${grund} fehlerquittung=${ergebnis.verifiziert ? "bestaetigt" : "nicht-bestaetigt"}`);
+          console.error(`[cron/morning-briefing] MORGENLAUF FEHLGESCHLAGEN mandat=${protokollKennung(r.politicianId)} tag=${berlinTag} grund=${protokollGrund(grund, r.politicianId)} fehlerquittung=${ergebnis.verifiziert ? "bestaetigt" : "nicht-bestaetigt"}`);
           if (ergebnis.verifiziert) r.frischeBeleg = { tag: berlinTag, status: briefingLauf.STATUS_FEHLER,
             wiederholung: false, fensterStart: null, gespeichert: true, verifiziert: true, fehler: null };
         }
@@ -1647,7 +1646,7 @@ async function handleRequest(request, response) {
           : versorgung.status !== "success" ? "morgenversorgung-unvollstaendig" : null),
         status: versorgung.status
       });
-      console.log(`[cron/morning-briefing] ${Date.now() - t0}ms tenants=${summary.tenants} reason=${summary.reason || "ok"} frischebelege=${frischeAbdeckung.belegt}/${frischeAbdeckung.mandate}${morningTelemetrie.ok ? "" : " LAUFTELEMETRIE-NICHT-GESPEICHERT"}`);
+      console.log(`[cron/morning-briefing] ${Date.now() - t0}ms tenants=${summary.tenants} reason=${protokollGrund(summary.reason || "ok")} frischebelege=${frischeAbdeckung.belegt}/${frischeAbdeckung.mandate}${morningTelemetrie.ok ? "" : " LAUFTELEMETRIE-NICHT-GESPEICHERT"}`);
       if (!morningTelemetrie.ok || !versorgung.ausgabeAbgeschlossen) {
         releaseWartung.wirkungUnklar("morgenbriefing-abschluss");
       }
@@ -1807,7 +1806,7 @@ async function handleRequest(request, response) {
         // uebernommen. Der Sender legt die Absichten zurueck (ohne Fehlversuch, ohne
         // Bestaetigung) und stellt sie kurz darauf erneut zu.
         console.log(`[cron/worker-weck] ${Date.now() - weckStart}ms verarbeitet=false`
-          + ` grund=${(lease && lease.grund) || "drain-belegt"} lauf=${laufkennung}`);
+          + ` grund=${protokollGrund((lease && lease.grund) || "drain-belegt")} lauf=${laufkennung}`);
         response.writeHead(429, jsonHeaders());
         response.end(JSON.stringify({
           verarbeitet: false,
@@ -2099,7 +2098,7 @@ async function handleRequest(request, response) {
           const bewertung = lz.assessLifecycle({ rawDocs: docs, links, kos, now: Date.now() });
           return { ...lz.watchdogVorgangsbildung(bewertung), fensterTage: 2 };
         } catch (error) {
-          console.error("[health-report] Vorgangs-Watchdog fehlgeschlagen (ignoriert):", error && error.message);
+          console.error("[health-report] Vorgangs-Watchdog fehlgeschlagen (ignoriert):", protokollFehler(error));
           return null;
         }
       })();
@@ -2541,7 +2540,7 @@ async function handleRequest(request, response) {
       // die verarbeitete Menge UNBEKANNT und wird als `null` gespeichert. Eine harte 0
       // waere erneut eine Aussage, die der Lauf nie gemacht hat.
       const processed = bilanz.gespeichert;
-      console.log(`[cron/understanding] rawDocs=${rawDocs.length} Ergebnis: ${JSON.stringify({ processed, result })}`);
+      console.log(`[cron/understanding] rawDocs=${rawDocs.length} lauf=${runId} Ergebnis: ${bilanzZeile(bilanz, result)}`);
       if (bilanz.stimmig === false) {
         // Die vier Hauptzaehler decken die Arbeitsliste nicht ab. Der Widerspruch schlaegt
         // seit dem Review vom 31.08. bereits im STATUS durch (`partial`/`failed`, Fehlerklasse
@@ -2642,7 +2641,7 @@ async function handleRequest(request, response) {
             }
           }
         });
-        console.log(`[cron/understanding-rueckstand] Vorab-Bodenprüfung: übersprungen (${vorabBoden.grund}; used=${vorabBoden.used} limit=${vorabBoden.limit} rest=${vorabBoden.remaining})`);
+        console.log(`[cron/understanding-rueckstand] Vorab-Bodenprüfung: übersprungen (${protokollGrund(vorabBoden.grund)}; used=${vorabBoden.used} limit=${vorabBoden.limit} rest=${vorabBoden.remaining})`);
         return {
           ok: true, uebersprungen: true, grund: vorabBoden.grund,
           rueckstand: { fenster, laufDeckel: waechter.laufDeckel, budgetBoden: waechter.budgetBoden, erlaubnisse: 0, vorabBoden },
@@ -2660,7 +2659,7 @@ async function handleRequest(request, response) {
       try { wiedervorlage = await pruefeGeparkteNeuBewertung({ runId }); }
       catch (e) {
         wiedervorlage = { fehler: String((e && e.message) || "unbekannt").slice(0, 160) };
-        console.error("[cron/understanding-rueckstand] Gate-Wiedervorlage fehlgeschlagen (ignoriert):", e && e.message);
+        console.error("[cron/understanding-rueckstand] Gate-Wiedervorlage fehlgeschlagen (ignoriert):", protokollFehler(e));
       }
       // Rohdokumente wie im Frischlauf: der Verknüpfungspfad (listVorgangDocuments)
       // trägt die alten Vorgänge; das Fenster dient nur dem Kennungs-Rückfall.
@@ -2675,7 +2674,7 @@ async function handleRequest(request, response) {
       const bilanz = laufBilanz(result);
       // Wie im Frischlauf (PR #283): nicht abrechenbare Mengen bleiben null, nie 0.
       const processed = bilanz.gespeichert;
-      console.log(`[cron/understanding-rueckstand] rawDocs=${rawDocs.length} fenster=${fenster} erlaubnisse=${waechter.erlaubnisse()} Ergebnis: ${JSON.stringify({ processed, result })}`);
+      console.log(`[cron/understanding-rueckstand] rawDocs=${rawDocs.length} fenster=${fenster} erlaubnisse=${waechter.erlaubnisse()} lauf=${runId} Ergebnis: ${bilanzZeile(bilanz, result)}`);
       if (bilanz.stimmig === false) {
         console.error(`[cron/understanding-rueckstand] ZAEHLERWIDERSPRUCH ${JSON.stringify({
           runId, gespeichert: bilanz.gespeichert, uebersprungen: bilanz.uebersprungen,
@@ -3462,7 +3461,7 @@ async function handleRequest(request, response) {
       });
       // Log ohne Rohtext/Secrets: nur Ausgangsklasse, Status und Aufrufzahl.
       console.log(`[admin/recovery/run-one-understanding] runId=${runId} ${JSON.stringify({
-        ok: ergebnis.ok === true, grund: ergebnis.grund || null, status: ergebnis.status || null,
+        ok: ergebnis.ok === true, grund: ergebnis.grund ? protokollGrund(ergebnis.grund) : null, status: ergebnis.status || null,
         modellaufrufe: dsNum(ergebnis.modellaufrufe)
       })}`);
       return ergebnis;
@@ -3932,7 +3931,7 @@ async function ladeFrischeKontext(tenantId, jetzt = new Date()) {
     }
     return { jetzt, berlinTag, lauf, fenster, datenstand: datenstand || null, speicherFehler: (tageslauf && tageslauf.fehler) || null };
   } catch (error) {
-    console.error("[frischevertrag] Lesekontext fehlgeschlagen:", error && error.message);
+    console.error("[frischevertrag] Lesekontext fehlgeschlagen:", protokollFehler(error));
     return { ...leer, speicherFehler: (error && error.message) || "unbekannt" };
   }
 }
@@ -4108,7 +4107,7 @@ async function loadMentionSourcesInto(profile, understood, sourcesByVorgang, les
     }
   } catch (error) {
     if (error instanceof storageModul.StorageReadError) throw error;
-    console.error("[v3-briefing] Mention-Quellen-Nachladen fehlgeschlagen (nicht kritisch):", error && error.message);
+    console.error("[v3-briefing] Mention-Quellen-Nachladen fehlgeschlagen (nicht kritisch):", protokollFehler(error));
   }
 }
 
@@ -4325,7 +4324,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
     }
   } catch (error) {
     if (error.code === "PUBLICATION_ELIGIBILITY_UNAVAILABLE") throw error;
-    console.error("[v3-briefing] listKnowledgeObjects fehlgeschlagen:", error && error.message);
+    console.error("[v3-briefing] listKnowledgeObjects fehlgeschlagen:", protokollFehler(error));
     storeFailed = true;
   }
   if (storeFailed) return empty("store-error");
@@ -5202,7 +5201,7 @@ function requestHandler(request, response) {
   const ausfuehren = () => Promise.resolve()
     .then(() => op03Runtime.withRequest(() => handleRequest(request, response)))
     .catch((error) => {
-      console.error("Unhandled request error", error);
+      console.error("Unhandled request error", protokollFehler(error));
       verfolgeSystemfehler({
         scope: "server", message: error && error.message, path: request.url
       });
@@ -5973,7 +5972,7 @@ async function leseDrainSignale({ nowMs = Date.now() } = {}) {
       const anker = motorHealth.waehleTrendAnker(trendZeile.stand.eintraege, { nowMs });
       rueckstandAnfang = anker ? anker.wert : null;
     } else {
-      console.error("[drain-bilanz] Trendzeile nicht lesbar:", trendZeile.fehler);
+      console.error("[drain-bilanz] Trendzeile nicht lesbar:", protokollGrund(trendZeile.fehler));
     }
     return {
       ankunftWuerdig,
@@ -5983,7 +5982,7 @@ async function leseDrainSignale({ nowMs = Date.now() } = {}) {
       rueckstandEnde
     };
   } catch (error) {
-    console.error("[drain-bilanz] Signale nicht erhebbar:", error && error.message);
+    console.error("[drain-bilanz] Signale nicht erhebbar:", protokollFehler(error));
     return leer;
   }
 }
@@ -6781,6 +6780,14 @@ function verfolgeSystemfehler(eintrag) {
     () => accounts.recordSystemError(eintrag)).catch(() => {}));
 }
 
+// Zahlen eines Verstehenslaufs fuers Protokoll. Vorgaenge und Fehlertexte stehen im Laufergebnis.
+function bilanzZeile(b, ergebnis) {
+  return `${b.status} gespeichert=${b.gespeichert} uebersprungen=${b.uebersprungen} fehlgeschlagen=${b.fehlgeschlagen}`
+    + ` vertagt=${b.vertagt}${b.fehlerklasse ? ` fehlerklasse=${b.fehlerklasse}` : ""}`
+    + `${ergebnis && ergebnis.reason ? ` grund=${protokollGrund(ergebnis.reason)}` : ""}`
+    + ` ergebnisse=${JSON.stringify((ergebnis && ergebnis.telemetrie && ergebnis.telemetrie.ergebnisse) || {})}`;
+}
+
 // Antwortet mit generischer Fehlermeldung nach aussen, protokolliert aber intern.
 // Beabsichtigte Client-Fehler (error.statusCode < 500) duerfen ihre publicMessage
 // zeigen; alles andere wird zu einem neutralen 500 und landet im System-Fehlerlog.
@@ -6791,7 +6798,7 @@ function respondError(response, error, context = {}) {
   }
   const status = Number(error && error.statusCode) || 500;
   if (status >= 500) {
-    console.error("Server error", error);
+    console.error("Server error", protokollFehler(error));
     verfolgeSystemfehler({
       scope: context.scope || "api",
       message: (error && error.message) || "unknown",
@@ -7348,7 +7355,7 @@ async function handleAuthSession(response, authUser, token, op03Cookie) {
         const ttlSeconds = token ? await accounts.extendSession(token) : null;
         return ttlSeconds ? { "Set-Cookie": auth.sessionCookieHeader(token, ttlSeconds) } : {};
       } catch (error) {
-        console.error("Session-Verlängerung fehlgeschlagen", error);
+        console.error("Session-Verlängerung fehlgeschlagen", protokollFehler(error));
         return {};
       }
     })(),
@@ -7979,7 +7986,7 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
       }
     };
   } catch (error) {
-    console.error("[admin] Quellenstoerungs-Bericht fehlgeschlagen (ignoriert):", error && error.message);
+    console.error("[admin] Quellenstoerungs-Bericht fehlgeschlagen (ignoriert):", protokollFehler(error));
     stoerungen = null;
   }
 
@@ -8036,7 +8043,7 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
       }))
     };
   } catch (error) {
-    console.error("[admin] Paket-Inventur fehlgeschlagen (ignoriert):", error && error.message);
+    console.error("[admin] Paket-Inventur fehlgeschlagen (ignoriert):", protokollFehler(error));
     paketInventur = null;
   }
 
@@ -8059,7 +8066,7 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
       catalog: rows, profiles: mandate, telemetrie, ...dokumentbelege, sampleLimit: 800, faelligkeiten: faelligkeitsabgleich
     });
   } catch (error) {
-    console.error("[admin] Quellenabdeckung nicht prüfbar:", error && error.message);
+    console.error("[admin] Quellenabdeckung nicht prüfbar:", protokollFehler(error));
     abdeckung = { status: "unbekannt", summary: null, findings: [], limits: ["Die Quellenprüfung konnte nicht abgeschlossen werden."] };
   }
   return {
@@ -9115,7 +9122,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
       // Mandatsphase und erhoeht es NICHT.
       fristMs: startedMs + deadlineMs
     }).catch((error) => {
-      console.error(`[cron/${cronName}/vorlauf] fehlgeschlagen (Mandate laufen einzeln weiter):`, error && error.message);
+      console.error(`[cron/${cronName}/vorlauf] fehlgeschlagen (Mandate laufen einzeln weiter):`, protokollFehler(error));
       return null;
     });
     console.log(`[cron/${cronName}/vorlauf] ${Date.now() - vorlaufStart}ms mandate=${tenantIds.length}`
@@ -9127,7 +9134,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
       // Aufrufer, die nur die Mandatskennung erwarten, ignorieren die Zeitscheibe.
       return await perTenant(tenantId, scheibe, vorlaufErgebnis);
     } catch (error) {
-      console.error(`[cron/${cronName}] Mandant ${tenantId} fehlgeschlagen (isoliert):`, error && error.message);
+      console.error(`[cron/${cronName}] Mandat ${protokollKennung(tenantId)} fehlgeschlagen (isoliert):`, protokollFehler(error));
       throw error;
     }
   }
@@ -9168,19 +9175,19 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
   // begonnen, erfolgreich, fehlgeschlagen und wer aus Zeitmangel NICHT begonnen wurde —
   // plus das voraussichtlich naechste Mandat. Ein global gruener Lauf kann damit nicht
   // mehr verbergen, dass einzelne Mandate wiederholt nicht verarbeitet wurden.
-  console.log(`[cron/${cronName}/fairness] geplant=${fairness.geplant.join(",") || "-"}`
-    + ` begonnen=${fairness.begonnen.join(",") || "-"}`
+  console.log(`[cron/${cronName}/fairness] geplant=${protokollKennungen(fairness.geplant)}`
+    + ` begonnen=${protokollKennungen(fairness.begonnen)}`
     + ` erfolgreich=${fairness.erfolgreich.length} fehlgeschlagen=${fairness.fehlgeschlagen.length}`
-    + ` zeitbudget=${fairness.zeitbudget.join(",") || "-"}`
-    + ` laeuftBereits=${fairness.laeuftBereits.join(",") || "-"}`
+    + ` zeitbudget=${protokollKennungen(fairness.zeitbudget)}`
+    + ` laeuftBereits=${protokollKennungen(fairness.laeuftBereits)}`
     // Von der SPERRE abgewiesen (ein anderer Lauf hatte das Mandat) — kein Erfolg, kein
     // Fehler, nicht in der Kapazitaet. Getrennt sichtbar, weil nur hier ein Versuchsvermerk
     // ohne Abschluss zurueckbleibt.
-    + ` sperreVerweigert=${(fairness.lockVerweigert || []).join(",") || "-"}`
+    + ` sperreVerweigert=${protokollKennungen(fairness.lockVerweigert)}`
     // Vertagte Mandate (Speicherdruck): NICHT begonnen, kein Versuch, im naechsten
     // Lauf wieder vorn. Getrennt von `zeitbudget`, weil der Grund ein anderer ist.
-    + ` vertagt=${(fairness.speicherdruck || []).join(",") || "-"}`
-    + ` naechstes=${fairness.naechstesMandat || "-"}`
+    + ` vertagt=${protokollKennungen(fairness.speicherdruck)}`
+    + ` naechstes=${protokollKennung(fairness.naechstesMandat)}`
     + ` kapazitaet=${fairness.kapazitaet}`
     + ` obergrenzeLaeufe=${fairness.obergrenzeLaeufe === null ? "keine-garantie" : fairness.obergrenzeLaeufe}`
     // R-6: Laufkennung + persistierter Laufzustand. Sie verbinden diese Zeile mit dem
@@ -9192,7 +9199,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
     // F-CAS: Gegenprobe gegen die ABLAGE. Ohne sie konnte diese Zeile `erfolgreich=6`
     // melden, waehrend die Fairnesszeile nur fuenf Abschluesse trug (2026-08-02).
     // `-` heisst: gemeldete und persistierte Wahrheit stimmen ueberein.
-    + ` abweichung=${(fairness.persistenzAbweichung || []).join(",") || "-"}`
+    + ` abweichung=${protokollKennungen(fairness.persistenzAbweichung)}`
     + ` zustand=${fairnessAn ? (fairness.zustandGeladen && !fairness.zustandFehler ? "ok" : "gestoert") : "aus"}`);
   // SICHTBARKEIT (Incident 2026-07-25): vom Zeitbudget abgeschnittene Mandate
   // standen bisher nur im Antwort-Body, den niemand liest — vier aktive Mandate
@@ -9225,8 +9232,8 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
   const speicherVertagt = results.filter((r) => r && r.skipped && r.reason === speicherSchutz.VERTAGUNGSGRUND);
   if (speicherVertagt.length) {
     console.error(`[cron/${cronName}] Speicherdruck — ${speicherVertagt.length} von ${tenantIds.length} Mandaten vertagt`
-      + ` (${speicherVertagt.map((r) => r.politicianId).join(", ")}); kein Versuch registriert,`
-      + ` Wiederaufnahme im naechsten Lauf mit ${fairness.naechstesMandat || "unbekannt"}.`);
+      + ` (${protokollKennungen(speicherVertagt.map((r) => r.politicianId))}); kein Versuch registriert,`
+      + ` Wiederaufnahme im naechsten Lauf mit ${protokollKennung(fairness.naechstesMandat)}.`);
   }
   // F-CAS: Die Protokollzeile oben behauptet einen Ausgang je Mandat. Deckt die ABLAGE
   // ihn nicht, ist genau das der Vorfall vom 2026-08-02 (`erfolgreich=6` im Log, fuenf
@@ -9234,7 +9241,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
   // allgemeine "Reihenfolge ohne Verlaufswissen", die hier sachlich falsch waere.
   const persistenzAbweichung = (fairness.persistenzAbweichung || []);
   if (fairnessAn && persistenzAbweichung.length) {
-    console.error(`[cron/${cronName}] Persistenzabweichung — die Ablage traegt NICHT, was dieser Lauf meldet: ${persistenzAbweichung.join(", ")}`);
+    console.error(`[cron/${cronName}] Persistenzabweichung — die Ablage traegt NICHT, was dieser Lauf meldet: ${protokollKennungen(persistenzAbweichung)}`);
     await accounts.recordSystemError({
       scope: `cron-${cronName}`,
       message: `Fairness-Persistenz weicht ab: gemeldete und gespeicherte Mandatsausgaenge stimmen nicht ueberein`
@@ -9249,7 +9256,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
     && fairness.zustandGeladen
     && /^persistenz-abweichung: /.test(String(fairness.zustandFehler || ""));
   if (fairnessAn && !nurAbweichung && (!fairness.zustandGeladen || fairness.zustandFehler)) {
-    console.error(`[cron/${cronName}] Fairnesszustand gestoert: ${fairness.zustandFehler || "nicht lesbar"}`);
+    console.error(`[cron/${cronName}] Fairnesszustand gestoert: ${protokollGrund(fairness.zustandFehler || "nicht-lesbar")}`);
     await accounts.recordSystemError({
       scope: `cron-${cronName}`,
       message: `Fairnesszustand nicht nutzbar (${fairness.zustandFehler || "nicht lesbar"}) — Reihenfolge ohne Verlaufswissen, keine Fairnessgarantie.`,
@@ -9411,7 +9418,7 @@ async function narrativSlotLauf({ slot = "morgen", startMs = Date.now(), runId =
   console.log(`[cron/lage-briefing/${slot}] ${Date.now() - startMs}ms`
     + ` worker=${durchlauf.worker} reserviert=${durchlauf.reserviert || 0} erledigt=${durchlauf.erledigt || 0}`
     + ` zurueckgestellt=${durchlauf.zurueckgestellt || 0}`
-    + ` verfuegbar=${warteschlangeVerfuegbar}${narrativGrund ? ` grund=${narrativGrund}` : ""}`
+    + ` verfuegbar=${warteschlangeVerfuegbar}${narrativGrund ? ` grund=${protokollGrund(narrativGrund)}` : ""}`
     + ` tagesplan=${narrativTagesplan ? "ja" : "nein"} lauf=${runId}`);
   return {
     ...durchlauf,
@@ -9443,7 +9450,7 @@ async function runQuellenArbeitsfenster(cronName, adminAuftrag = null, { operato
   } });
   console.log(`[cron/${cronName}/arbeitsfenster] ok=${result.ok === true}`
     + ` slot=${result.arbeitsfenster?.slot || "keiner"}`
-    + ` grund=${result.grund || result.reason || "zugelassen"}`
+    + ` grund=${protokollGrund(result.grund || result.reason || "zugelassen")}`
     + ` limit=${result.limit || "keines"}`);
   return result;
 }
@@ -9483,7 +9490,7 @@ async function runCronMitGlobalerPhase(cronName, { deadlineMs = 270000, runId = 
         reihenfolge = [...geordnet, ...tenantIds.filter((id) => !geordnet.includes(id))];
       }
     } catch (error) {
-      console.warn(`[cron/${cronName}/globalphase] Fairnessreihenfolge nicht lesbar (${error && error.message}) — uebergebene Reihenfolge.`);
+      console.warn(`[cron/${cronName}/globalphase] Fairnessreihenfolge nicht lesbar (${protokollFehler(error)}) — uebergebene Reihenfolge.`);
     }
   }
 
@@ -9580,14 +9587,14 @@ async function markiereAeusseresCronTimeout(cronName, laufId, startedMs) {
       `cron-${cronName}-timeoutvermerk`
     );
     if (!vermerk || !vermerk.ok) {
-      console.error(`[cron/${cronName}] Timeoutvermerk NICHT gespeichert: ${(vermerk && vermerk.fehler) || "unbekannt"}`);
+      console.error(`[cron/${cronName}] Timeoutvermerk NICHT gespeichert: ${protokollGrund(vermerk && vermerk.fehler)}`);
       return { ok: false, fehler: (vermerk && vermerk.fehler) || "unbekannt" };
     }
     console.error(`[cron/${cronName}] aeusseres Zeitlimit — Laufdatensatz ${laufId} als abgebrochen vermerkt`
       + " (der Lauf selbst kann intern weiterlaufen).");
     return { ok: true };
   } catch (error) {
-    console.error(`[cron/${cronName}] Timeoutvermerk fehlgeschlagen: ${error && error.message}`);
+    console.error(`[cron/${cronName}] Timeoutvermerk fehlgeschlagen: ${protokollFehler(error)}`);
     return { ok: false, fehler: error && error.message };
   }
 }
@@ -10262,7 +10269,7 @@ async function handleDebugRequest(request, response, url) {
         pendingKos = pending.length;
         failedKos = pending.filter((k) => k && k.understanding_status === "failed").length;
       } catch (e) {
-        console.error("[debug/diagnose] cluster-check fehlgeschlagen:", e && e.message);
+        console.error("[debug/diagnose] cluster-check fehlgeschlagen:", protokollFehler(e));
       }
 
       const errors = await accounts.listSystemErrors(100).catch(() => []);
@@ -10460,7 +10467,7 @@ async function handleDebugRequest(request, response, url) {
         out.fix = "/api/debug/cluster pruefen; ggf. /api/debug/reset-failed-kos, dann /api/debug/create-test-vorgang + /api/debug/run-understanding.";
       }
 
-      console.log(`[debug/pipeline-probe] raw=${JSON.stringify(rawProbe)} azureStatus=${out.azure.httpStatus} verdict=${out.verdict.slice(0, 60)}`);
+      console.log(`[debug/pipeline-probe] raw=${JSON.stringify({ ok: supaRawOk, count: supaRawCount, httpStatus: rawProbe && rawProbe.httpStatus })} azureStatus=${out.azure.httpStatus} verdict=${out.verdict.slice(0, 60)}`);
       return out;
     });
   }
@@ -10486,7 +10493,7 @@ async function handleDebugRequest(request, response, url) {
         skipped: true, reason: e.message
       }));
 
-      console.log(`[debug/reset-failed-kos] failedBefore=${failedCount} reset=${JSON.stringify(resetResult)} rawDocs=${rawDocs.length}`);
+      console.log(`[debug/reset-failed-kos] failedBefore=${failedCount} reset=${resetResult && resetResult.skipped ? protokollGrund(resetResult.reason) : "ok"} rawDocs=${rawDocs.length}`);
 
       return {
         debug: true,
@@ -10508,14 +10515,14 @@ async function handleDebugRequest(request, response, url) {
       const lockBefore = locks["global-understanding"] || null;
 
       await releasePipelineLock("global-understanding").catch((e) =>
-        console.error("[debug/release-understanding-lock] release fehlgeschlagen:", e.message)
+        console.error("[debug/release-understanding-lock] release fehlgeschlagen:", protokollFehler(e))
       );
 
       const storeAfter = await readAuthStore().catch(() => ({}));
       const lockAfter = (storeAfter.pipelineLocks || {})["global-understanding"] || null;
 
       const released = lockBefore !== null && lockAfter === null;
-      console.log(`[debug/release-understanding-lock] lockEnabled=${understandingLockEnabled()} released=${released} before=${JSON.stringify(lockBefore)}`);
+      console.log(`[debug/release-understanding-lock] lockEnabled=${understandingLockEnabled()} released=${released} vorherGesperrt=${lockBefore !== null}`);
 
       return {
         debug: true,

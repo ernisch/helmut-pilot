@@ -1392,7 +1392,7 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
       /kapazitaet=\$\{fairness\.kapazitaet\}/.test(serverSrc)
       && /keine-garantie/.test(serverSrc));
     check("Die Protokollzeile weist eine verweigerte Sperre getrennt aus",
-      /sperreVerweigert=\$\{\(fairness\.lockVerweigert \|\| \[\]\)\.join\(","\) \|\| "-"\}/.test(serverSrc));
+      /sperreVerweigert=\$\{protokollKennungen\(fairness\.lockVerweigert\)\}/.test(serverSrc));
     check("Begruendung dokumentiert, warum ok:true bleibt (kein Watchdog-Fehlalarm)",
       /Watchdog\s*\n?\s*\/\/ fehlalarmieren/.test(serverSrc) || /fehlalarmieren/.test(serverSrc));
   }
