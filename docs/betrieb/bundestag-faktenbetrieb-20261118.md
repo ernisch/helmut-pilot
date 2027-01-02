@@ -61,6 +61,11 @@ einen aktuellen Ausschussbeleg und passenden Mandatsbezug. Eine nicht eindeutig
 einer Drucksache zugeordnete Frist bei mehreren Drucksachen bleibt beim TOP
 und begründet keine vorgangsbezogene Frist.
 
+Nachtrag 02.01.2027: Jede Briefingkarte zeigt höchstens einen nächsten amtlichen Termin
+(`lib/helmut/briefing-amtlicher-termin.js`). Er entsteht nur aus der wörtlichen Drucksachennummer
+der Tagesordnung, wird bei jedem Lesen gegen den aktuellen Terminstand neu bestimmt und entfällt
+bei Absage, ungeklärter Änderung, Mehrdeutigkeit oder einem Stand älter als 24 Stunden.
+
 ## Gebundene Katalogaktivierung
 
 Vorwert in Helmut-Production `ddckuvvpcytqbyfmbvie` am 18.11.2026 rein lesend

@@ -6236,6 +6236,7 @@ function renderUiBriefingHero(state, details = "") {
     <div class="ui-hero-main"><span class="ui-eyebrow"><span class="ui-priority-dot" aria-hidden="true"></span>${eyebrow}</span>
       <h2>${escapeHtml(title)}</h2>
       ${action ? "" : quelleZeile}
+      ${renderNaechsterTermin(item)}
     </div>
     ${action ? `<div class="ui-hero-next"><div class="ui-arrow-action">${action}</div></div>` : ""}
     <details class="ui-hero-details"><summary class="ui-hero-more"><span class="ui-more-closed">Ausführlich lesen</span><span class="ui-more-open">Weniger anzeigen</span>${uiIcon("arrow")}</summary><div class="ui-hero-details-body">${extended}</div></details>
@@ -6380,6 +6381,14 @@ function hstandQuelleHref(item) {
   if (!url || !/^https:\/\//i.test(String(url))) return "";
   if (isGoogleArticleProxy(url) || isLikelyPublisherHomepage(url)) return "";
   return url;
+}
+
+// Nächster amtlicher Termin des Vorgangs: nur Tatsachen und Link. Ist die Sitzung begonnen oder der Stand älter als ein Tag, entfällt er.
+function renderNaechsterTermin(item) {
+  const t = item?.naechsterTermin, alter = Date.now() - Date.parse(t?.gelesenAm), text = hstandText(t?.text), beleg = hstandText(t?.beleg);
+  if (!text || !beleg || !(Date.parse(t.beginn) > Date.now()) || !(alter >= 0 && alter <= 86400000)
+    || !/^https:\/\/www\.bundestag\.de\/resource\/blob\/\d+\/[^/?#]+\.pdf$/.test(t.url || "")) return "";
+  return `<p class="hstand-stand-meta" data-naechster-termin><strong>Nächster Termin:</strong> ${escapeHtml(text)}, ${escapeHtml(beleg)} <a href="${escapeAttribute(t.url)}" target="_blank" rel="noopener noreferrer">Amtliche Tagesordnung öffnen ↗</a></p>`;
 }
 
 // Unter dem Hauptvorgang stehen Quellenhinweis und Beratungsstand schon am Originallink (`ohneQuellenhinweise`).
@@ -6616,6 +6625,7 @@ function renderHstandStandKarten(kandidaten, opts = {}) {
     return `<article class="hstand-stand-item${istHinweis(item) ? " is-hinweis" : ""}" data-hstand-stand-item><details class="hstand-stand-details">
       <summary><h3 class="hstand-primary-title">${escapeHtml(title)}</h3>${satzKurz ? `<span class="hstand-stand-satz">${escapeHtml(satzKurz)}</span>` : ""}${quelleKurz && !istHinweis(item) ? `<span class="hstand-stand-sub">${quelleKurz}</span>` : ""}</summary>
       ${verfahrenshinweis ? `<p class="hstand-stand-meta">${escapeHtml(verfahrenshinweis)}</p>` : ""}
+      ${renderNaechsterTermin(item)}
       ${absaetze.map((text, i) => `<p class="hstand-body${i ? " hstand-stand-why" : ""}"${kiMerkmal(!original.length && briefingkartenSindKi())}>${escapeHtml(text)}</p>`).join("")}
       ${why ? `<p class="hstand-body hstand-stand-why"${kiMerkmal(briefingkartenSindKi())}><span class="hstand-stand-why-label">Warum das wichtig ist</span>${escapeHtml(uiSieText(why))}</p>` : ""}
       ${schritt ? `<p class="hstand-body hstand-stand-why hstand-stand-schritt"${kiMerkmal(briefingkartenSindKi())}><span class="hstand-stand-why-label">Möglicher nächster Schritt</span>${escapeHtml(uiSieText(schritt))}</p>` : ""}
