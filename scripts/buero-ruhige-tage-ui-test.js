@@ -284,7 +284,7 @@ test("Die Bürogrundlage steht in der Ausgabe nur bei den Themen, nicht in den a
 test("Ausschlussthemen: kurze Einträge nur als ganzes Wort, längere ab Wortanfang, für Auswahl und Entwurf gleich", async () => {
   const { ausgeschlossen } = require("../lib/helmut/buero-auswahl");
   for (const [text, eintrag, treffer] of [["Deutscher Bundestag ordnet die Regeln neu", "EU", false], ["Die EU plant", "eu", true], ["EU-Kommission", "EU", true],
-    ["(EU)", "EU", true], ["Pflegeversicherung", "Pflege", true], ["die PFLEGE", "pflege", true], ["Altenpflege", "Pflege", false], ["Asylrecht", "Asyl", false],
+    ["(EU)", "EU", true], ["Pflegeversicherung", "Pflege", true], ["die PFLEGE", "pflege", true], ["Altenpflege", "Pflege", false], ["Asylrecht", "Asyl", true], ["Asylverfahren", "asyl", true], ["der ehemalige Minister", "Ehe", false], ["die Ehe für alle", "Ehe", true],
     ["Kosten (neu", "(neu", true], ["Wehrpflicht", "", false]]) assert.equal(ausgeschlossen(text, [eintrag]), treffer, `${eintrag} in ${text}`);
   const mitEu = { ...profil, noGoTopics: ["EU"] }, stand = briefing(RUHIG, mitEu), t = briefingsAusgabe(stand, SAMSTAG).officeTopics;
   assert.deepEqual(ids(t), ["vg-gesetz", "vg-anfrage", "vg-weitere"]);
