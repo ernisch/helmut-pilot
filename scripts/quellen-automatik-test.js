@@ -62,7 +62,7 @@ function welt() {
       offene: async ({ bisTag }) => { w.offeneTags.push(bisTag); return { plaene: w.alt, weitereVorhanden: false }; } },
     request: async (url, options) => {
       assert.equal(options, undefined, "Entscheidung darf ausschliesslich lesen"); w.reads.push(url);
-      if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) return w.konten || (w.verbraucht ? [
+      if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) return (typeof w.konten === "function" ? w.konten(url) : w.konten) || (w.verbraucht ? [
         { schluessel: "quellenarbeit|fenster", verbraucht: w.verbraucht },
         ...(url.includes("reservierte-sekunden") ? [{ schluessel: "quellenarbeit|reservierte-sekunden",
           verbraucht: w.sekunden ?? w.verbraucht * 300 }] : []),
@@ -920,6 +920,68 @@ async function main() {
     for (const suffix of ["03:00", "admin|2026-11-11|nonce"]) {
       const w = welt(); w.konten = [{ schluessel: "quellenarbeit|slot|" + suffix, verbraucht: 1 }];
       assert.equal((await w.pruefe()).grund, "automatik-unbekannt");
+    }
+  });
+  // Vorfall 02.01.2027: Der Slot war gebucht, die Fensterbuchung scheiterte am Neustart der Datenbank.
+  const KONTO = "quellenarbeit|", SEKUNDEN = KONTO + "reservierte-sekunden";
+  const kontenAus = zaehler => url => [...zaehler].filter(([k]) => (k === SEKUNDEN) === url.includes("reservierte-sekunden"))
+    .map(([schluessel, verbraucht]) => ({ schluessel, verbraucht }));
+  const stoerfall = ({ slots = ["00:00", "00:15", "00:30"], fenster = 2, sekunden = 600, laeufe, jetzt = "00:45:05" } = {}) => {
+    const w = welt(); w.setze(`2026-11-11T${jetzt}Z`);
+    w.plaene = new Map([["2026-11-11", planOffen()]]);
+    w.laeufe = laeufe || [tagesLauf("cron-crawl-a", Date.parse("2026-11-11T00:00:05Z")), tagesLauf("cron-crawl-b", Date.parse("2026-11-11T00:15:05Z"))];
+    w.konten = kontenAus(new Map([...slots.map(s => [KONTO + "slot|" + s, 1]), [KONTO + "fenster", fenster],
+      ...(sekunden === null ? [] : [[SEKUNDEN, sekunden]])]));
+    return w;
+  };
+  await check("Ein Slot ohne gestartete Arbeit gilt als verloren, der nächste reguläre Slot läuft", async () => {
+    for (const extra of [{}, { fenster: 3 }]) for (const ganztags of [true, false])
+      assert.equal((await stoerfall(extra).pruefe(ENV, ganztags)).grund, "automatik-restarbeit", JSON.stringify(extra));
+    const erster = stoerfall({ slots: ["00:00"], fenster: 0, sekunden: null, laeufe: [], jetzt: "00:15:05" }); erster.plaene = new Map();
+    assert.equal((await erster.pruefe(ENV, true)).grund, "automatik-erster-start");
+    const admin = stoerfall({ slots: ["admin|2026-11-11|nonce", "00:15", "00:30"] });
+    admin.laeufe[0] = tagesLauf("admin-quellen-2026-11-11-nonce", Date.parse("2026-11-11T00:05:00Z"));
+    assert.equal((await admin.pruefe(ENV, true)).grund, "automatik-restarbeit");
+  });
+  await check("Jede andere Unstimmigkeit hält weiter an", async () => {
+    const lauf = (id, zeit, ...rest) => tagesLauf(id, Date.parse(`2026-11-11T${zeit}Z`), ...rest);
+    const a = lauf("cron-crawl-a", "00:00:05"), b = lauf("cron-crawl-b", "00:15:05");
+    for (const [name, extra] of Object.entries({
+      "Fenster größer als Slots": { fenster: 4 }, "Fenster kleiner als Läufe": { fenster: 1 },
+      "Absturz nach voller Buchung ohne Startquittung": { fenster: 3, sekunden: 900 },
+      "Sekunden ohne Fenster": { sekunden: 900 }, "Läufe ohne Sekunden": { sekunden: 300 }, "Sekundenkonto fehlt": { sekunden: null },
+      "Viertelstunde des Slots läuft noch": { jetzt: "00:44:00" }, "offener Betreiberslot": { slots: ["00:00", "00:15", "admin|2026-11-11|nonce"] },
+      "Lauf ohne eigenen Slot": { laeufe: [a, lauf("cron-crawl-c", "00:45:01", "success", { finishedAt: "2026-11-11T00:45:02Z" })] },
+      "zwei Läufe im selben Slot": { laeufe: [a, lauf("cron-crawl-c", "00:01:05")] }, "doppelte Kennung": { laeufe: [a, { ...b, runId: a.runId }] },
+      "laufender Lauf": { laeufe: [a, { ...lauf("cron-crawl-c", "00:30:05"), startedAt: "2026-11-11T00:40:00Z", status: "running", finishedAt: null }], slots: ["00:00", "00:15", "00:30"] }
+    })) assert.equal((await stoerfall(extra).pruefe(ENV, true)).grund, "automatik-unbekannt", name);
+    const fehler = stoerfall({ laeufe: [a, { ...b, status: "failed", fehlerklasse: "unbekannt" }] });
+    assert.equal((await fehler.pruefe(ENV, true)).grund, "automatik-startfehler", "Der letzte Lauf zählt weiter");
+  });
+  await check("Ausfall an jeder Buchung: kein Slot arbeitet doppelt, kein Deckel wird überschritten", async () => {
+    for (let stelle = 0; stelle < 3; stelle++) for (const gebucht of [false, true]) {
+      const w = welt(), zaehler = new Map(), gearbeitet = []; w.setze("2026-11-11T00:00:05Z");
+      w.plaene = new Map(); w.konten = kontenAus(zaehler);
+      let slot = 0, aufruf;
+      w.reserviere = async ({ schluessel, menge, grenzeTag }) => {
+        const gestoert = slot % 3 === 1 && aufruf++ === stelle, neu = (zaehler.get(schluessel) || 0) + menge;
+        if (gestoert && !gebucht) return { verfuegbar: false, erlaubt: false };
+        if (neu > grenzeTag) return { verfuegbar: true, erlaubt: false, grund: "tagesgrenze" };
+        zaehler.set(schluessel, neu);
+        return gestoert ? { verfuegbar: false, erlaubt: false } : { verfuegbar: true, erlaubt: true };
+      };
+      for (; slot < 30; slot++) for (let tick = 0; tick < 2; tick++) {
+        w.setze(Date.parse("2026-11-11T00:00:05Z") + slot * 900000 + tick * 30000); aufruf = 0;
+        await w.gate(async () => { gearbeitet.push(slot); w.plaene.set("2026-11-11", planOffen());
+          w.laeufe.push(tagesLauf("cron-crawl-" + slot, w.now(), "success", { finishedAt: new Date(w.now()).toISOString() })); return { ok: true }; }, null, true);
+      }
+      const name = `Stelle ${stelle}, gebucht ${gebucht}`, erholt = !(stelle === 2 && gebucht);
+      assert.equal(new Set(gearbeitet).size, gearbeitet.length, name);
+      assert.ok(zaehler.get(KONTO + "fenster") <= 96 && zaehler.get(SEKUNDEN) <= 28800, name);
+      assert.ok(zaehler.get(SEKUNDEN) >= gearbeitet.length * 300 && zaehler.get(KONTO + "fenster") >= gearbeitet.length, name);
+      assert.ok([...zaehler].filter(([k]) => k.startsWith(KONTO + "slot|")).every(([, n]) => n === 1), name);
+      // Ist die dritte Buchung ohne Antwort angekommen, fehlt jeder Beleg, dass keine Arbeit begann.
+      assert.ok(erholt ? gearbeitet.length >= 15 : gearbeitet.length === 1, `${name}: ${gearbeitet}`);
     }
   });
   await check("Claimfaehigkeit: ausgeschaltete Abruftypen und erschoepfte Versuche starten keine Arbeit", async () => {

@@ -61,6 +61,13 @@ function deps(extras = {}, storage = {}) {
   };
 }
 
+test("Ein alter Marker ist ein eigener Befund, ein unlesbarer Stand keine Entwarnung", async () => {
+  const befunde = async leseAltenMarker => (await lese(deps({ leseAltenMarker }))).befunde;
+  assert.deepEqual(await befunde(async () => null), []);
+  assert.deepEqual(await befunde(async () => "2026-12-12T05:00:00Z"), ["release-wartet-auf-klaerung"]);
+  assert.deepEqual(await befunde(async () => { throw Error("synthetisch"); }), ["quellenlauf-unbestimmt"]);
+});
+
 test("Technikprüfung und zu früher Morgentakt lesen keine Profile oder Pakete", async () => {
   let profileGelesen = 0;
   let paketeGelesen = 0;

@@ -93,10 +93,10 @@ async function check(name, run) {
         assert.equal(calls.filter(c => c.method !== "GET").length, 1);
       } finally { globalThis.fetch = transport; }
     });
-    await check("Lesestoerung: dauerhafter 521 bleibt unbekannt und schreibt keine Ersatzdaten", async () => {
+    await check("Lesestoerung: dauerhafter 522 bleibt unbekannt und schreibt keine Ersatzdaten", async () => {
       const transport = globalThis.fetch;
       let reads = 0;
-      globalThis.fetch = async () => { reads++; return response(521, { message: "unavailable" }); };
+      globalThis.fetch = async () => { reads++; return response(522, { message: "unavailable" }); };
       try {
         const receipt = await storage.recordLlmUsage({ model: "gpt-5-mini", callType: "understanding",
           runId: "offline-nutzung", success: true }, { relationalAktiv: false });
@@ -122,10 +122,10 @@ async function check(name, run) {
       globalThis.fetch = async () => {
         reads++;
         Date.now = () => clock() + 60000;
-        return response(521, { message: "unavailable" });
+        return response(522, { message: "unavailable" });
       };
       try {
-        await assert.rejects(storage.readAuthStore(), /521/);
+        await assert.rejects(storage.readAuthStore(), /522/);
         assert.equal(reads, 1);
         assert.equal(calls.length, 0);
       } finally { globalThis.fetch = transport; Date.now = clock; }
@@ -279,7 +279,7 @@ async function check(name, run) {
       assert.deepEqual(calls.map(call => call.method), ["GET", "POST", "GET", "PATCH"]);
     });
     await check("Erstanlage: anderer Konflikt oder unvollständiger DB-Beleg bleibt ohne Wiederholung", async () => {
-      for (const [status, payload] of [[409, { code: "23503" }], [409, {}], [521, { message: "409" }]]) {
+      for (const [status, payload] of [[409, { code: "23503" }], [409, {}], [522, { message: "409" }]]) {
         blob = null;
         calls = [];
         beforeInsert = () => response(status, payload);
