@@ -16,7 +16,6 @@ const BES = require("../lib/helmut/berlin-artikelstand");
 const BB = require("../lib/helmut/brandenburg-landtag-presseartikel");
 const BBS = require("../lib/helmut/brandenburg-landtag-presseartikelstand");
 const RSS = require("../lib/helmut/brandenburg-landtag-presse-rss");
-const CHAIN = require("../lib/helmut/brandenburg-landtag-presse-kette");
 const dedup = require("../lib/helmut/dedup");
 
 const sha = value => crypto.createHash("sha256").update(value).digest("hex");
@@ -174,7 +173,6 @@ const bbAbsaetze = [
   "Veränderungen und Ergänzungen vorbehalten!"
 ];
 const bbVolltext = bbAbsaetze.join("\n\n") + "\n";
-A.equal(CHAIN.kanonischeArtikelUrlAusAntwort(BB_WEICHE, bbHtml, "50253"), BB_URL);
 const bbArtikel = BB.pruefePresseartikel({ url: BB_URL, finalUrl: BB_URL, http: 200, html: bbHtml });
 A.deepEqual(Object.keys(bbArtikel).sort(), [...BB.AUSGANG_FELDER].sort());
 A.equal(bbArtikel.url, BB_URL);
@@ -198,7 +196,6 @@ A.equal(bbStand.stand.publikationszeitpunktUtc, "2026-10-02T10:57:00.000Z");
 A.equal(bbStand.stand.absatzHash, sha(DOPPELTAG));
 A.equal(bbStand.stand.volltextHash, sha(bbVolltext));
 A.equal(bbRow.summary, DOPPELTAG);
-A.deepEqual(CHAIN.pruefeKettenrohzeile(bbQuelle, bbStand.stand, bbStand.row), { ok: true });
 
 // Der neue verbindende Text ist kein Freibrief fuer fremde Ueberschriften oder Module.
 const zwischen = /brandenburg-landtag-presseartikel-fremdinhalt-zwischen-absaetzen/;

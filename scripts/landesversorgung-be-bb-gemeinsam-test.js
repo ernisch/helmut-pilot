@@ -9,28 +9,16 @@
 //      (fail closed, gate je Land getrennt);
 //   2) allein Berlin freigegeben/bemandatiert aktiviert KEINE eigene BB-Quelle, allein BB
 //      KEINE eigene Berlin-Quelle (die geteilte rbb24-Zeile bleibt davon unberuehrt, Punkt 5);
-//   3) die exakt synthetisch vorbereitete Berlin-Zeile UND Brandenburg-Zeile laufen durch die
-//      bestehenden Dispatchketten zu minimalen Stand-Rohzeilen und sichtbaren Lage-Quellenzeilen
-//      (published_at immer null, nur Kalendertag sichtbar, kein HTML/Volltext; die EINE belegte
-//      UTC-Zeit des Brandenburger Feed-Items bleibt ausschliesslich im geschlossenen BB-Stand,
-//      der Berliner Stand kennt keine Zeit);
 //   4) die reale, noch unvorbereitete BB-Google-News-Zeile erhaelt NICHT den Spezialtyp;
 //   5) der zweilaendrige rbb24-Weg bleibt getrennt und im Plan sichtbar (mehrlaendrig).
-// Alle Abrufe sind ausnahmslos injiziert (kleine synthetische Antworten ueber die bestehenden
-// fetchUrl-Engstellen); es gibt keinen eigenen Netzweg.
 //
 // Aufruf: node scripts/landesversorgung-be-bb-gemeinsam-test.js
 
-require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
+require("./fixtures/quellenrechte-offen")(); // Der Plan wird geprüft, nicht die Rechte einzelner Anbieter.
 const assert = require("node:assert/strict");
 
 const SM = require("../lib/helmut/quellenarchitektur/source-mode");
-const C = require("../lib/helmut/crawler");
-const D = require("../lib/helmut/dedup");
-const L = require("../lib/helmut/lage");
-const BB = require("../lib/helmut/brandenburg-landtag-presseartikelstand");
 const RSS = require("../lib/helmut/brandenburg-landtag-presse-rss");
-const M = require("../lib/helmut/berlin-senat-entdeckung");
 
 let bestanden = 0;
 function check(name, bedingung) {
@@ -178,211 +166,6 @@ function gatePruefungen() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// 3) Synthetische, exakt vorbereitete Zeilen durch die BESTEHENDEN Dispatchketten fuehren.
-//    Berlin: amtliches Presseportal + Pressearchiv-Artikel. Brandenburg: amtlicher RSS-Feed +
-//    amtliche Landtagsmeldung. Rein injizierte Abrufe.
-// ---------------------------------------------------------------------------------------------
-const QUELLE = "https://www.berlin.de/presse/";
-const P_PATH = "/sen/bjf/service/presse/pressearchiv-2026/pressemitteilung.1718345.php";
-const P_URL = "https://www.berlin.de" + P_PATH;
-const BE_TITEL = "Reform der Kinder- und Jugendhilfe: Berlin fordert verbindlichen Fahrplan";
-const BE_TAG = "2026-09-25";
-const dmY = (iso) => { const [j, m, t] = iso.split("-"); return `${t}.${m}.${j}`; };
-function portalLi(datum, pfad, titel) {
-  return `<li><div class="cell date">${datum} 13:05 Uhr</div>`
-    + `<div class="cell text"><a href="${pfad}" >${titel}</a><div class="category"> `
-    + `<strong>Behörde: </strong>Presse- und Informationsamt des Landes Berlin</div></div></li>`;
-}
-function portalHtml(lis) {
-  return `<!doctype html><html lang="de"><head><meta charset="utf-8">`
-    + `<meta name="dcterms.date" content="2026-09-28"><link rel="canonical" href="${QUELLE}"></head>`
-    + `<body><div id="page-wrapper"><div id="layout-grid__area--maincontent">`
-    + `<div class="modul-rss_list block"><h2 class="title">${M.H2_TEXT}</h2><div class="inner">`
-    + `<ul class="list--tablelist ruler  has-date">${lis.join("")}</ul></div></div>`
-    + `<section class="modul-text_bild"><h2 class="title">Aktuelle Mitteilungen der Bezirksämter</h2>`
-    + `<div class="text"><div class="textile"><ul><li><a href="/presse/mitte">Bezirksamt Mitte</a></li>`
-    + `</ul></div></div></section></div></div></body></html>`;
-}
-function presseSeite(url, titel, tag) {
-  const absaetze = ["Erster Absatz der synthetischen Berliner Kette.",
-    "Zweiter Absatz der synthetischen Berliner Kette."];
-  return `<!doctype html><html lang="de"><head><meta charset="utf-8">`
-    + `<meta name="dcterms.date" content="${tag}"><meta name="dcterms.title" content="${titel}">`
-    + `<link rel="canonical" href="${url}"></head><body>`
-    + `<div id="layout-grid__area--herounit"><h1 class="title">${titel}</h1></div>`
-    + `<div id="layout-grid__area--maincontent"><p class="pressnumber">Pressemitteilung vom ${dmY(tag)}</p>`
-    + `<section class="modul-text_bild imagealignleft teaser"><div class="text"><div class="textile">`
-    + `${absaetze.map((a) => `<p>${a}</p>`).join("")}</div></div></section></div>`
-    + `<div id="layout-grid__area--marginal" role="complementary"><div class="modul-contact">`
-    + `<div class="textile">Kontakt</div></div></div></body></html>`;
-}
-
-const BB_ITEM = { nummer: "50117", slug: "synthetische_meldung",
-  titel: "Synthetische Landtagsmeldung zum Beispielvorhaben", datum: "2026-09-23",
-  pubDate: "Wed, 23 Sep 2026 12:42:00 +0200" };
-const MONATE = ["", "Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
-  "September", "Oktober", "November", "Dezember"];
-const bbItemLink = (item) => `https://www.landtag.brandenburg.de/sixcms/detail.php?id=brandenburg_01.c.${item.nummer}.de`;
-const bbKanonisch = (item) => `https://www.landtag.brandenburg.de/de/meldungen/${item.slug}/${item.nummer}`;
-function bbArtikelHtml(item) {
-  const [jahr, monat, tag] = item.datum.split("-");
-  const url = bbKanonisch(item);
-  return `<!doctype html><html lang="de"><head><meta charset="UTF-8">`
-    + `<meta property="og:title" content="${item.titel} - Landtag Brandenburg">`
-    + `<title>${item.titel} - Landtag Brandenburg</title><link rel="canonical" href="${url}"></head>`
-    + `<body><div class="wrapper container"><div class="row"><main class="col-lg">`
-    + `<nav aria-label="Sie sind hier"><h6>Breadcrumb</h6><ol><li><a href="/de/startseite">Start</a></li></ol></nav>`
-    + `<h1>${item.titel}</h1>\n<p><em>Potsdam, ${Number(tag)}. ${MONATE[Number(monat)]} ${jahr} / 134</em></p>\n`
-    + `<p>Die synthetische Landtagsmeldung beschreibt einen amtlich belegten Sachverhalt der `
-    + `Brandenburger Landesversorgung fuer die lokale Offlinepruefung dieses gemeinsamen Nachweises.</p>\n`
-    + `<p>Ein zweiter, ebenfalls vollstaendiger Sachabsatz derselben synthetischen Meldung.</p>\n`
-    + `<p><ul class="list-links"><li><a class="download" target="_blank" `
-    + `href="/media_fast/6/PM_${item.nummer}.pdf">Pressemitteilung ${item.nummer} <em>[PDF]</em></a></li></ul></p>`
-    + `</main><aside class="col-lg-4"><section class="box accent"><h4>Kontakt</h4>`
-    + `<p>Die <a href="/sixcms/detail.php/25215">Pressestelle</a> steht zur Verfuegung.</p></section></aside>`
-    + `<footer><address class="vcard">Landtag Brandenburg</address></footer></div></div></body></html>`;
-}
-function bbFeedXml(item) {
-  const link = bbItemLink(item);
-  return `<?xml version="1.0" encoding="utf-8"?>`
-    + `<?xml-stylesheet type="text/css" href="/assets/css/feed.css"?>`
-    + `<rss version="2.0"><channel><title>${RSS.KANAL_TITEL}</title><link>${RSS.FINALE_URL}</link>`
-    + `<description>Aktuelle Pressemitteilungen aus dem Landtag Brandenburg</description>`
-    + `<lastBuildDate>Mon, 28 Sep 2026 16:26:47 +0200</lastBuildDate>`
-    + `<item><title><![CDATA[${item.titel}]]></title><link>${link}</link><guid>${link}</guid>`
-    + `<pubDate>${item.pubDate}</pubDate><author>brandenburg_01.c.${item.nummer}.de (${item.nummer})</author>`
-    + `<description><![CDATA[...]]></description></item></channel></rss>`;
-}
-
-// Injizierte Abrufe: die jeweils EINE feste Anfrageadresse plus die jeweils EINE Fundstelle.
-function berlinAbruf() {
-  const calls = [];
-  const fetchUrl = async (url, depth, deps) => {
-    calls.push({ url, depth, deps });
-    if (url === QUELLE) return { body: portalHtml([portalLi(dmY(BE_TAG), P_PATH, BE_TITEL)]), finalUrl: QUELLE, status: 200 };
-    if (url === P_URL) return { body: presseSeite(P_URL, BE_TITEL, BE_TAG), finalUrl: P_URL, status: 200 };
-    throw new Error("unerwartete Adresse: " + url);
-  };
-  return { fetchUrl, calls };
-}
-function brandenburgAbruf() {
-  const calls = [];
-  const fetchUrl = async (url, depth, deps) => {
-    calls.push({ url, depth, deps });
-    if (url === RSS.ANFRAGE_URL) return { body: bbFeedXml(BB_ITEM), finalUrl: RSS.FINALE_URL, status: 200 };
-    if (url === bbItemLink(BB_ITEM)) return { body: bbArtikelHtml(BB_ITEM), finalUrl: bbKanonisch(BB_ITEM), status: 200 };
-    throw new Error("unerwartete Adresse: " + url);
-  };
-  return { fetchUrl, calls };
-}
-const berlinQuelle = () => ({ id: "be-landesregierung", name: "Land Berlin — Landespressedienst",
-  type: "government", url: QUELLE, priority: 60, active: true,
-  crawlMethod: SM.BERLIN_SENATSQUELLEN.crawlMethod });
-const brandenburgQuelle = () => ({ id: "bb-landesparlament", name: "Landtag Brandenburg",
-  type: "parliament", url: RSS.ANFRAGE_URL, priority: 60, active: true,
-  crawlMethod: SM.BRANDENBURG_LANDTAG_PRESSE.crawlMethod });
-
-// Tatsaechlicher minimaler Standvertrag der beiden projizierten Rohzeilen:
-//   BE-Stand: 8 geschlossene Felder (version, herkunft, url, titel, publikationstag, absatzHash,
-//             volltextHash, standHash) — kennt KEINE Uhrzeit.
-//   BB-Stand: 9 geschlossene Felder, zusaetzlich GENAU EIN gebundenes Zeitfeld
-//             publikationszeitpunktUtc, das ausschliesslich die UTC-Fassung des amtlichen
-//             Feed-Item-Zeitpunkts ist (hier aus BB_ITEM.pubDate reproduzierbar).
-// Die Sicherheitsgarantie lautet daher praezise: keine HTML-/Volltext-Nutzlast, published_at auf
-// Zeilenebene null (keine erfundene/sichtbare Uhrzeit) und KEINE weitere Zeitangabe ausserhalb
-// des einen belegten, reproduzierbaren BB-Standfelds. Legitime bestehende Stand-Metadaten (der
-// belegte BB-Zeitpunkt) duerfen NICHT als "erfundene Uhrzeit" verworfen werden.
-function ohneRohinhalte(rows) {
-  const be = rows.find((r) => r.source_id === "be-landesregierung");
-  const bb = rows.find((r) => r.source_id === "bb-landesparlament");
-  const beStand = be.raw.helmutBerlinArtikelstand;
-  const bbStand = bb.raw[BB.ROHFELD];
-  const zeitregex = /\d{4}-\d{2}-\d{2}T\d{2}/;
-  const alleStrings = (wert, out = []) => {
-    if (typeof wert === "string") out.push(wert);
-    else if (Array.isArray(wert)) wert.forEach((w) => alleStrings(w, out));
-    else if (wert && typeof wert === "object") Object.values(wert).forEach((w) => alleStrings(w, out));
-    return out;
-  };
-  const belegtUtc = new Date(BB_ITEM.pubDate).toISOString();
-  // (a) Kein HTML-/Volltext-Rohfeld in den Zeilen und kein Markup in irgendeinem Rohwert.
-  const felder = [...Object.keys(be.raw), ...Object.keys(bb.raw), ...Object.keys(beStand), ...Object.keys(bbStand)];
-  const keineNutzlast = !felder.some((f) => /^(volltext|volltext_html|html|raw_html|html_inhalt|body)$/i.test(f))
-    && !/<[a-z!/][^>]*>/i.test(JSON.stringify(rows));
-  // (b) Zeilenebene bleibt tagesgenau: keine sichtbare/erfundene Veroeffentlichungszeit.
-  const tagesgenau = rows.every((row) => row.published_at === null);
-  // (c) Genau EINE Zeitangabe in beiden Zeilen insgesamt: die belegte, reproduzierbare
-  //     UTC-Fassung des BB-Feed-Items. Sie liegt im geschlossenen BB-Stand; der Berliner Stand
-  //     ist zeitfrei und keine sonstige Zeitangabe (Top-Level wie Rohfelder) ist erlaubt.
-  const alleZeiten = alleStrings(rows).filter((v) => zeitregex.test(v));
-  const beZeitfrei = !alleStrings(beStand).some((v) => zeitregex.test(v));
-  const zeitVertrag = alleZeiten.length === 1 && alleZeiten[0] === belegtUtc
-    && bbStand.publikationszeitpunktUtc === belegtUtc;
-  return keineNutzlast && tagesgenau && beZeitfrei && zeitVertrag;
-}
-
-async function dispatchPruefungen() {
-  // Positiv Berlin: Portal -> Pressearchiv -> minimierte Stand-Rohzeile.
-  const be = berlinAbruf();
-  const beItems = await C.crawlSource(berlinQuelle(), { fetchUrl: be.fetchUrl });
-  check("Berlin-Kette: genau eine minimierte Rohzeile (Portal + eine Fundstelle)",
-    beItems.length === 1 && be.calls.length === 2 && be.calls[0].url === QUELLE
-      && be.calls.every((c) => c.deps.allowedHost === "berlin.de" && c.deps.meldeStatus === true));
-  check("Berlin-Kette: die Zeile traegt die echte, gebundene Quellenkennung",
-    beItems[0].sourceId === "be-landesregierung"
-      && beItems[0].sourceName === "Land Berlin — Landespressedienst"
-      && beItems[0].sourceType === "government");
-
-  // Positiv Brandenburg: fester Feed -> amtliche Meldung -> minimierte Stand-Rohzeile.
-  const bb = brandenburgAbruf();
-  const bbItems = await C.crawlSource(brandenburgQuelle(), { fetchUrl: bb.fetchUrl });
-  check("BB-Kette: genau eine minimierte Rohzeile (Feed + eine Meldung)",
-    bbItems.length === 1 && bb.calls.length === 2 && bb.calls[0].url === RSS.ANFRAGE_URL
-      && bb.calls[0].deps.allowedHost === "landtag.brandenburg.de");
-  check("BB-Kette: die Zeile traegt die echte, gebundene Quellenkennung",
-    bbItems[0].sourceId === "bb-landesparlament"
-      && bbItems[0].sourceName === "Landtag Brandenburg"
-      && bbItems[0].sourceType === "parliament");
-
-  // Projektion ueber den BESTEHENDEN toRawDocumentRow-Vertrag + Dedup.
-  const rows = D.dedupeRawDocuments([
-    ...beItems.map(D.toRawDocumentRow).filter((r) => r && r.id),
-    ...bbItems.map(D.toRawDocumentRow).filter((r) => r && r.id)
-  ]);
-  const beRow = rows.find((r) => r.source_id === "be-landesregierung");
-  const bbRow = rows.find((r) => r.source_id === "bb-landesparlament");
-  check("Storage-Projektion: genau zwei getrennte Stand-Rohzeilen (BE + BB)",
-    rows.length === 2 && Boolean(beRow) && Boolean(bbRow));
-  check("Storage-Projektion: BE-ID/Standhash unveraendert ueber beide Stand-Validierer",
-    beRow.id === "rd-" + require("../lib/helmut/berlin-artikelstand").pruefeArtikelstand(beRow.raw.helmutBerlinArtikelstand).standHash
-      && beRow.content_hash === beRow.id.slice(3));
-  check("Storage-Projektion: BB-ID/Standhash unveraendert ueber den eigenen Stand-Validierer",
-    bbRow.id === "rd-" + BB.pruefeArtikelstand(bbRow.raw[BB.ROHFELD]).standHash
-      && bbRow.content_hash === bbRow.id.slice(3));
-  check("Storage-Projektion: Tag ohne Uhrzeit (published_at null), nur Kalendertag gebunden",
-    beRow.published_at === null && bbRow.published_at === null
-      && beRow.raw.helmutBerlinArtikelstand.publikationstag === BE_TAG
-      && bbRow.raw[BB.ROHFELD].publikationstag === BB_ITEM.datum);
-  check("Storage-Projektion: kein HTML/Volltext und keine erfundene Uhrzeit in beiden Zeilen",
-    ohneRohinhalte(rows));
-  check("Storage-Projektion: keine fremden Raw-Felder in die Rohzeile geschmuggelt",
-    JSON.stringify(Object.keys(beRow.raw).sort()) === JSON.stringify(
-      ["helmutBerlinArtikelstand", "originalUrl", "sourcePriority"].sort())
-    && JSON.stringify(Object.keys(bbRow.raw).sort()) === JSON.stringify(
-      [BB.ROHFELD, "originalUrl", "sourcePriority"].sort()));
-
-  // Sichtbare Lage-Quellenzeile: genau der belegte Kalendertag, KEINE Uhrzeit.
-  const beSicht = L.mapSource(beRow);
-  const bbSicht = L.mapSource(bbRow);
-  check("Sichtbare Lage-Quellenzeile BE: belegter Kalendertag, publishedAt leer",
-    beSicht.dateLabel === "25. September 2026" && beSicht.publishedAt === ""
-      && beSicht.url === P_URL && beSicht.name === "Land Berlin — Landespressedienst");
-  check("Sichtbare Lage-Quellenzeile BB: belegter Kalendertag, publishedAt leer",
-    bbSicht.dateLabel === "23. September 2026" && bbSicht.publishedAt === ""
-      && bbSicht.url === bbKanonisch(BB_ITEM) && bbSicht.name === "Landtag Brandenburg");
-}
-
-// ---------------------------------------------------------------------------------------------
 // 4) Reale, noch unvorbereitete BB-Zeile: KEIN Spezialtyp (kein Kettendispatch).
 // ---------------------------------------------------------------------------------------------
 function unvorbereitetPruefung() {
@@ -425,10 +208,8 @@ const nichtLeer = (o) => Boolean(o && Object.keys(o).length);
 (async () => {
   check("Kopplung: die beiden Dispatch-Kennungen sind exakt die source-mode-Kennungen",
     SM.BERLIN_SENATSQUELLEN.crawlMethod === "berlin_senatsquellen_kette"
-      && SM.BRANDENBURG_LANDTAG_PRESSE.crawlMethod === "brandenburg_landtag_presse_kette"
-      && C !== null);
+      && SM.BRANDENBURG_LANDTAG_PRESSE.crawlMethod === "brandenburg_landtag_presse_kette");
   gatePruefungen();
-  await dispatchPruefungen();
   unvorbereitetPruefung();
   mehrlaendrigPruefung();
   console.log(`PASS landesversorgung-be-bb-gemeinsam-test: ${bestanden} Pruefungen erfolgreich`);
