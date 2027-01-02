@@ -241,7 +241,8 @@ async function main() {
     const ui=client();for(const [render,serverDto] of [[ui.lageSourceRow,L.mapSource(d)],
       [ui.vsheetSourceRow,C.buildSources(ko,[d])[0]],[ui.renderRadarArticleRow,radar]]){
       const html=render(serverDto);assert(html.includes("data-dip-beratungsstand"));assert(html.includes("Spätere Änderungen sind nicht bestätigt"));
-      assert(html.includes("2026-09-08"));assert(html.includes("mit Federführung"));assert(html.includes("ohne Federführung"));
+      assert(html.includes("08.09.2026"));
+      assert(!/\d{4}-\d{2}-\d{2}/.test(html.replace(/<[^>]+>/g," ")),"Kein Datum in Rohform im sichtbaren Text");assert(html.includes("mit Federführung"));assert(html.includes("ohne Federführung"));
       assert(html.includes("Beschluss: Überweisung"));assert(html.includes("Originalbeleg"));
       assert(html.includes("Deutscher Bundestag · Plenarprotokoll"));
       assert(html.includes("Deutscher Bundestag/Bundesrat – DIP"));assert(html.includes("Originaldaten kostenlos"));
