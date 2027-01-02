@@ -371,7 +371,7 @@ async function main() {
   await check("8.7 Standardgrenzen sind konservativ und ohne erfundene Anbieterzusagen", () => {
     // Der KI-Tagesdeckel bleibt bei helmut_reserve_llm_call: hier steht bewusst 0.
     assert.strictEqual(anbieter.STANDARD_GRENZEN["openai"].tag, 0);
-    assert.ok(anbieter.STANDARD_GRENZEN["google"].minute > 0);
+    assert.ok(anbieter.STANDARD_GRENZEN["quelle"].minute > 0);
   });
 
   console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);

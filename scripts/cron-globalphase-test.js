@@ -36,9 +36,9 @@ const ROOT = path.join(__dirname, "..");
 process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "on";
 const G = require(path.join(ROOT, "lib", "helmut", "cron-globalphase.js"));
 const F = require(path.join(ROOT, "lib", "helmut", "cron-fairness.js"));
-const GN = require(path.join(ROOT, "lib", "helmut", "google-news-hardening.js"));
+const GN = require(path.join(ROOT, "lib", "helmut", "quellen-abrufgrenze.js"));
 const { istGdeltQuelle } = require(path.join(ROOT, "lib", "helmut", "gdelt-suche.js"));
-const suchweg = (s) => GN.isGoogleNewsSource(s) || istGdeltQuelle(s);
+const suchweg = istGdeltQuelle;
 
 let pass = 0;
 let fail = 0;
@@ -273,8 +273,8 @@ function baueWelt({ profile, uhr, dokumenteJeQuelle = 2, defekteQuellen = [], de
         return {
           results, rawItems,
           checkedSources: checked, successfulSources: ok, failedSources: failed,
-          newCandidateItems: rawItems.length, skippedSources: 0, circuitOpenSources: 0,
-          sharedSkippedSources: sharedSkipped, retriesTotal: 0, googleGate: null, googleUrlResolution: null
+          newCandidateItems: rawItems.length, skippedSources: 0,
+          sharedSkippedSources: sharedSkipped, retriesTotal: 0
         };
       }
     },
@@ -353,7 +353,6 @@ function baueWelt({ profile, uhr, dokumenteJeQuelle = 2, defekteQuellen = [], de
       },
       persistRawDocumentsDeduped: async () => ({ skipped: true }),
       v3StoreEnabled: () => true,
-      listCrawlRuns: async () => welt.crawlRuns.slice(0, 20),
       saveCrawlRun: async (run) => {
         uhr.vor(K.telemetrieMs);
         const gespeichert = { ...run, createdAt: new Date(uhr.jetzt()).toISOString() };

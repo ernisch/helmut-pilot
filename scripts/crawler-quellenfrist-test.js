@@ -42,7 +42,7 @@ test("vorab", async () => {
   try {
     await mitHttp(() => { throw new Error("Vorab-Abbruch hat HTTP gestartet"); }, async calls => {
       const deps = { abbruchSignal: controller.signal, env: { HELMUT_ANBIETER_STEUERUNG: "on" } };
-      for (const invoke of [() => crawler.fetchUrl("https://example.invalid/", 0, deps), () => crawler.postForm("https://example.invalid/", "x=1", deps), () => crawler.fetchPardokText("https://example.invalid/", {}, 0, deps)]) {
+      for (const invoke of [() => crawler.fetchUrl("https://example.invalid/", 0, deps), () => crawler.fetchPardokText("https://example.invalid/", {}, 0, deps)]) {
         await assert.rejects(invoke());
       }
       assert.equal(calls.length, 0); assert.equal(reservations, 0);
@@ -52,7 +52,7 @@ test("vorab", async () => {
 
 test("transport", async () => {
   for (const phase of ["vor-header", "body", "truncated"]) {
-    for (const kind of ["get", "post", "pardok"]) {
+    for (const kind of ["get", "pardok"]) {
       const controller = new AbortController();
       await mitHttp(({ antwort }) => {
         if (phase === "vor-header") { controller.abort(); return; }
@@ -62,7 +62,6 @@ test("transport", async () => {
       }, async calls => {
         const deps = { abbruchSignal: controller.signal, env: {} };
         const promise = kind === "get" ? crawler.fetchUrl("https://example.invalid/", 0, deps)
-          : kind === "post" ? crawler.postForm("https://example.invalid/", "x=1", deps)
           : crawler.fetchPardokText("https://example.invalid/", {}, 0, deps);
         await assert.rejects(begrenzt(promise), error => error.code !== "TEST_TIMEOUT"); assert.equal(calls.length, 1);
       });
@@ -93,51 +92,40 @@ test("kein-fallback", async () => {
   assert.equal(calls, 1); assert.equal(result.results[0].ok, false);
 });
 
-test("retry-schlaf", async () => {
-  const controller = new AbortController(); let calls = 0, sleeps = 0;
-  const gate = { schedule: fn => fn(), isOpen: () => false, consumeRetry: () => true, report: () => {}, state: () => ({}) };
-  const result = await crawler.crawlAllSources([{ ...direct, url: "https://news.google.com/rss/search?q=synthetisch" }], {
-    abbruchSignal: controller.signal, googleGate: gate,
-    sleep: async () => { sleeps++; controller.abort(); throw new Error("Schlaf abgebrochen"); },
-    fetchUrl: async () => { calls++; const error = new Error("HTTP 503"); error.statusCode = 503; throw error; }
+test("kein-zweitversuch", async () => {
+  // Der Abruf wiederholt nichts selbst, auch nicht bei einer Drosselung. Die Wiederholung gehört der Warteschlange.
+  let calls = 0;
+  const result = await crawler.crawlAllSources([{ ...direct, url: "https://example.invalid/", rssUrl: direct.url }], {
+    sleep: async () => { throw new Error("darf nicht warten"); },
+    fetchUrl: async url => { if (url === direct.url) calls++; throw Object.assign(new Error("HTTP 503"), { statusCode: 503 }); }
   });
-  assert.equal(calls, 1); assert.equal(sleeps, 1); assert.equal(result.results[0].ok, false);
+  assert.equal(calls, 1); assert.equal(result.results[0].ok, false); assert.equal(result.results[0].retryCount, 0);
 });
 
-test("resolver-settlement", async () => {
-  const controller = new AbortController(); let finished = 0, started = 0;
-  const result = await crawler.crawlAllSources([direct], {
-    abbruchSignal: controller.signal,
-    fetchUrl: async (url, _depth, deps) => {
-      assert.ok(deps.abbruchSignal);
-      if (url === direct.url) return { body: xml(["https://news.google.com/articles/syntheticA", "https://news.google.com/articles/syntheticB"]), finalUrl: url };
-      started++;
-      return new Promise((_, reject) => {
-        deps.abbruchSignal.addEventListener("abort", () => { setTimeout(() => { finished++; reject(new Error("Resolver abgebrochen")); }, url.endsWith("A") ? 0 : 35); }, { once: true });
-        if (started === 2) controller.abort();
-      });
-    }
-  });
-  assert.equal(started, 2); assert.equal(finished, 2); assert.equal(result.results[0].ok, false);
+test("google-link-im-feed", async () => {
+  // Ein Google-Link in einem erlaubten Feed wird nicht verfolgt und gilt nicht als direkter Artikel.
+  const rufe = [];
+  const result = await crawler.crawlAllSources([direct], { fetchUrl: async url => { rufe.push(url);
+    return { body: xml(["https://news.google.com/articles/syntheticA", "https://example.invalid/b"]), finalUrl: url }; } });
+  assert.deepEqual(rufe, [direct.url]); assert.equal(result.results[0].ok, true);
+  assert.deepEqual(result.rawItems.filter(i => i.linkType === "direct").map(i => i.url), ["https://example.invalid/b"]);
 });
 
-test("person-bild", async () => {
-  const controller = new AbortController(); let calls = 0;
-  const result = await crawler.crawlAllSources([{ ...direct, type: "person", queryTerms: ["Synthetische"] }], {
-    abbruchSignal: controller.signal,
-    fetchUrl: async (url, _depth, deps) => {
-      calls++; assert.ok(deps.abbruchSignal);
-      if (calls === 1) return { body: xml(["https://example.invalid/artikel"]), finalUrl: url };
-      controller.abort(); throw new Error("Bildabruf abgebrochen");
-    }
-  });
-  assert.equal(calls, 2); assert.equal(result.results[0].ok, false);
+test("personensuche", async () => {
+  // Nur Treffer mit dem Namen bleiben. Die Artikelseite wird nicht gelesen, auch nicht für ein Bild.
+  const rufe = [];
+  const lauf = begriffe => crawler.crawlAllSources([{ ...direct, type: "person", queryTerms: begriffe }], { fetchUrl: async url => {
+    rufe.push(url); return { body: xml(["https://example.invalid/artikel"]), finalUrl: url }; } });
+  assert.equal((await lauf(["Synthetische"])).results[0].itemCount, 1);
+  const leer = (await lauf(["Andere Person"])).results[0];
+  assert.equal(leer.ok, true); assert.equal(leer.itemCount, 0);
+  assert.deepEqual(rufe, [direct.url, direct.url]);
 });
 
 test("lease-kombination", async () => {
   const originals = [steuerung.reserviere, steuerung.starteLeaseWache, steuerung.melde];
   try {
-    for (const trigger of ["quelle", "lease"]) for (const kind of ["get", "post", "pardok"]) {
+    for (const trigger of ["quelle", "lease"]) for (const kind of ["get", "pardok"]) {
       const controller = new AbortController(), lease = new AbortController();
       const reason = Object.assign(new Error("quellenabruf-zeitbudget"), { code: "HELMUT_SOURCE_DEADLINE" });
       let ended = false, reported = false;
@@ -147,7 +135,6 @@ test("lease-kombination", async () => {
       await mitHttp(({ antwort }) => { antwort().write("Teilantwort"); (trigger === "quelle" ? controller : lease).abort(reason); }, async calls => {
         const deps = { abbruchSignal: controller.signal, env: { HELMUT_ANBIETER_STEUERUNG: "on" } };
         const promise = kind === "get" ? crawler.fetchUrl("https://example.invalid/", 0, deps)
-          : kind === "post" ? crawler.postForm("https://example.invalid/", "x=1", deps)
           : crawler.fetchPardokText("https://example.invalid/", {}, 0, deps);
         await assert.rejects(begrenzt(promise), error => trigger === "quelle" ? error === reason : error.anbieterVertagung?.grund === "klassen-lease-verloren");
         assert.equal(calls.length, 1); assert.equal(ended, true);
@@ -157,11 +144,11 @@ test("lease-kombination", async () => {
   } finally { [steuerung.reserviere, steuerung.starteLeaseWache, steuerung.melde] = originals; }
 });
 
-test("google-post-gesperrt", async () => {
-  let posts = 0;
-  await mitHttp(() => { posts++; }, async () => {
+test("google-gesperrt", async () => {
+  let anfragen = 0;
+  await mitHttp(() => { anfragen++; }, async () => {
     await assert.rejects(crawler.fetchUrl("https://news.google.com/articles/synthetisch"), /quellenrechte-gesperrt/);
-    assert.equal(posts, 0);
+    assert.equal(anfragen, 0);
   });
 });
 
@@ -190,7 +177,7 @@ test("sonderweg-kombination", async () => {
 
 test("absolute-frist-parser", async () => {
   // Die Uhr laeuft im synchronen RSS-Parser ab; der Abort-Timer konnte noch
-  // nicht zugestellt werden. Danach darf keine Google-Aufloesung starten.
+  // nicht zugestellt werden. Danach darf kein Erfolg mehr entstehen.
   const controller = new AbortController(); let now = 10, calls = 0;
   const herkunft = require("../lib/helmut/quellen-irights-text-herkunft");
   const original = herkunft.rssBeleg;
@@ -200,7 +187,7 @@ test("absolute-frist-parser", async () => {
       abbruchSignal: controller.signal, deadlineMs: 20, now: () => now,
       fetchUrl: async (url, _depth, deps) => {
         calls++; assert.equal(deps.deadlineMs, 20); assert.equal(deps.now(), 10);
-        return { body: xml(["https://news.google.com/articles/syntheticClock"]), finalUrl: url };
+        return { body: xml(["https://example.invalid/syntheticClock"]), finalUrl: url };
       }
     });
     assert.equal(controller.signal.aborted, false, "Signal-Timer wurde bewusst nicht zugestellt");
@@ -214,7 +201,7 @@ test("absolute-frist-parser", async () => {
   try {
     await mitHttp(() => { throw new Error("Abgelaufene absolute Frist hat HTTP gestartet"); }, async requests => {
       const deps = { abbruchSignal: controller.signal, deadlineMs: 20, now: () => now, env: { HELMUT_ANBIETER_STEUERUNG: "on" } };
-      for (const invoke of [() => crawler.fetchUrl("https://example.invalid/", 0, deps), () => crawler.postForm("https://example.invalid/", "x=1", deps), () => crawler.fetchPardokText("https://example.invalid/", {}, 0, deps)]) {
+      for (const invoke of [() => crawler.fetchUrl("https://example.invalid/", 0, deps), () => crawler.fetchPardokText("https://example.invalid/", {}, 0, deps)]) {
         await assert.rejects(invoke(), error => error.code === "HELMUT_SOURCE_DEADLINE");
       }
       assert.equal(requests.length, 0); assert.equal(reservations, 0);
@@ -262,12 +249,11 @@ test("antwort-dispose", async () => {
     const original = res.destroy.bind(res);
     res.destroy = error => { if (!res.destroyed && !res.complete) res.emit("aborted"); return original(error); };
   };
-  for (const kind of ["get", "post", "pardok"]) {
+  for (const kind of ["get", "pardok"]) {
     let response;
     await mitHttp(({ antwort }) => { response = antwort(503, {}, nativeDestroy); }, async calls => {
       const deps = { env: {} };
       const work = kind === "get" ? crawler.fetchUrl("https://example.invalid/", 0, deps)
-        : kind === "post" ? crawler.postForm("https://example.invalid/", "x=1", deps)
         : crawler.fetchPardokText("https://example.invalid/", {}, 0, deps);
       await assert.rejects(begrenzt(work), error => {
         assert.equal(response.destroyed, true, "Fehlerbody muss vor Rueckkehr entsorgt sein");
@@ -287,7 +273,6 @@ test("antwort-dispose", async () => {
 test("ohne-signal", async () => {
   await mitHttp(({ antwort }) => { const res = antwort(); res.complete = true; res.end("synthetisch vollstaendig"); }, async () => {
     assert.deepEqual(await crawler.fetchUrl("https://example.invalid/", 0, { env: {} }), { body: "synthetisch vollstaendig", finalUrl: "https://example.invalid/" });
-    assert.deepEqual(await crawler.postForm("https://example.invalid/", "x=1", { env: {} }), { body: "synthetisch vollstaendig", finalUrl: "https://example.invalid/" });
     assert.deepEqual(await crawler.fetchPardokText("https://example.invalid/", {}, 0, { env: {} }), { body: "synthetisch vollstaendig", truncated: false, receivedBytes: Buffer.byteLength("synthetisch vollstaendig") });
   });
 });

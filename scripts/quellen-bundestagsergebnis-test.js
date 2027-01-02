@@ -139,7 +139,7 @@ test("Der Quellenabruf reiht genau das Ergebnis zur Auswertung ein", async () =>
   leere(); await speichere(ankuendigung());
   const auftraege = [], items = [ergebnis()];
   const out = await P.HANDLER.source_fetch({ id: "abruf", freshnessWindow: "2026-12-19T00Z", payload: { art: "geteilt", quelle: { id: "fixture-bundestag" } } }, {
-    env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" }, now: () => JETZT, hardeningConfig: () => ({ enabled: false }),
+    env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" }, now: () => JETZT, 
     crawlAllSources: async () => ({ rawItems: structuredClone(items), results: [{ ok: true, items: structuredClone(items) }] }),
     persistRohdokumente: rohitems => S.persistiereRohdokumenteWarteschlange(rohitems, { tagesauswahl: true }),
     ladeRohdokumentStaende: (ids, staende) => S.ladeRohdokumentStaende(ids, staende), klassen: { belege: async () => ({ erlaubt: true, slot: "t" }), gebeFrei: async () => {} },

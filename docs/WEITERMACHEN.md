@@ -1,6 +1,6 @@
 # Hier weitermachen
 
-**Stand:** 01.01.2027. Erste Seite und zentrale Übergabequelle für jede Person und jede KI, unabhängig vom verwendeten KI-Werkzeug.
+**Stand:** 02.01.2027. Erste Seite und zentrale Übergabequelle für jede Person und jede KI, unabhängig vom verwendeten KI-Werkzeug.
 
 **Arbeitsbeginn:** Zuerst diese Datei lesen und den tatsächlichen Git-Status prüfen (Branch/HEAD, Index, Arbeitsbaum, unversionierte und ignorierte Dateien, Worktrees, relevante offene PRs, laufende Arbeit). Danach [AGENTS.md](../AGENTS.md) und [CLAUDE.md](../CLAUDE.md) sowie passend zur Aufgabe [Stand](CURRENT_STATE.md), [Architektur](ARCHITECTURE.md) oder [Produkt](START_HERE.md) lesen. `docs/betrieb/` und `docs/archive/` sind Belege: nur gezielt suchen, nicht komplett lesen. Befehle und Übergabeschritte: [Mac-Arbeitsablauf](betrieb/mac-arbeitsablauf-20261128.md).
 
@@ -35,6 +35,10 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 
 ## Aktueller Arbeitsstand / Übergabe
 
+- **02.01.2027, Abbau D (teilweise abgeschlossen: gebaut, Abnahme und Merge offen, erst nach [#1991](https://github.com/ernisch/helmut-pilot/pull/1991)).**
+  Branch `claude/abbau-d-google-abruf-20270102`. Der ungenutzte Google-News-Abruf ist aus dem Code entfernt, Altaufträge enden
+  weiter ohne Abruf, GDELT und die Abrufabstände laufen unverändert. Kein Serverschalter muss geändert werden. Was für Schritt I
+  bleibt und worauf H achten muss: [Plan, Stand Schritt D](betrieb/quellenabbau-plan-20261231.md). Nächster Schritt: Abnahme.
 - **Kleine Lücken bei Terminen und Lage (02.01., teilweise abgeschlossen: CI, Abnahme und Merge offen).** Branch `claude/kleine-luecken-termine-lage-20270102`. Absetzung, Vertagung, Verlegung, Verschiebung, Folgetag, „Kein Aufruf“, „Ausschuss tagt“, „erst ab … Uhr“ und „15h00“ verhindern den Termin, eine Listenspanne zählt mit ihrem Beginn; „neu“ in der Lage kennt bundesweite Feiertage; Gerichtssenate gelten nicht als Landeseinrichtung. Ein Satz vor dem ersten TOP zur ganzen Sitzung („Die Sitzung entfällt“, „– abgesagt –“, „tagt erst“) nimmt ihr den Termin; das kehrt die Regel vom 01.01. „freier Text im PDF zählt nie“ teilweise um. Offen: Abnahme.
 - **Ergänzungsmitteilungen im nächsten Termin (02.01., teilweise abgeschlossen: Abnahme und Merge offen).** [#1988](https://github.com/ernisch/helmut-pilot/pull/1988), Branch `claude/termin-ergaenzungsmitteilungen-20270102`. Eine Mitteilung zählt nur, wenn ihr ganzer Text bekannten Mustern entspricht; abweichende Uhrzeiten ohne ausdrücklichen Satz ergeben keinen Termin. Grenzen: [Faktenbetrieb](betrieb/bundestag-faktenbetrieb-20261118.md). Nächster Schritt: unabhängige Abnahme am PR-Kopf, nach dem Merge die Termine nach dem nächsten Quellenlauf lesend prüfen.
 - **02.01.2027, Abbau E (teilweise abgeschlossen: gebaut, Abnahme und Merge offen).** 64 Wege ohne Erlaubnis sind aus Katalog

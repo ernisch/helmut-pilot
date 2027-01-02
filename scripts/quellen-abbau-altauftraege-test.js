@@ -40,7 +40,7 @@ async function fuehreAus(q, { gestern = true, abruf = null } = {}) {
     dueAt: new Date(zeit).toISOString(), freshnessWindow: "2026-12-31T00Z", maxAttempts: 1, payload: { art: "geteilt", quelle: q } });
   zeit = JETZT;
   const deps = { env: ENV, now: () => zeit, handler: P.HANDLER, klassen: {}, leseHeutigenQuellenplan: async () => leererPlan(),
-    hardeningConfig: () => ({ enabled: false }), crawlAllSources: abruf || verboten("Quellenabruf"),
+    crawlAllSources: abruf || verboten("Quellenabruf"),
     quellenbelegSpeicher: () => ({ lesen: async () => null, sichern: verboten("Quittung") }),
     persistRohdokumente: verboten("Dokument"), runUnderstandingShadow: verboten("Modellaufruf"), enqueue: verboten("Auftrag"),
     budget: new Proxy({}, { get: () => A.fail("Budgetzugriff") }), extendLease: queue.extendLease, zurueckstellen: queue.zurueckstellen,

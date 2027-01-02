@@ -88,7 +88,7 @@ Aufträge, falsch gezählte Pflichtbereiche). Jeder PR mit unabhängiger Abnahme
 | A | Sperre und Frist ohne Katalogkennung: `scalable-pipeline.js`, `relevanz-aufraeumen.js` | +80 | Altauftrag ohne Katalogeintrag, Frist | mittel | nein |
 | B (erledigt 01.01.2027, #1950, 164 Wege entfernt) | Google-Katalog: `sources.js`, `landesmodule-kandidaten/-verifikation/-quellen.js`, `fach-parteiquellen.js:226`, `bundeswege-reparaturen.js`, `radar-veroeffentlichungen.js`, Seeds | −1.500 | Seed-Drift, Pakete, Radar | mittel | mit C |
 | C | Google-Anzeigen: `client.js`, `server.js`, `v3_logik.js` | −120 | Admin, Browser | niedrig | mit B |
-| D | Google-Abruf: Gate umbenennen; `crawler.js:959–1230`, `storage.js:1586 ff.`, `scheduler.js`, `scalable-pipeline.js`, `worker-betrieb.js:403`, `anbieter-steuerung.js`, `oeffentliche-suchbegriffe.js`, `source-mode.js`, `source-demand.js`, `crawl-run-state.js` | −1.200 | Crawler, Abrufabstand, GDELT, Queue | **hoch** | nein |
+| D (gebaut 02.01.2027) | Google-Abruf: Gate umbenennen; `crawler.js:959–1230`, `storage.js:1586 ff.`, `scheduler.js`, `scalable-pipeline.js`, `worker-betrieb.js:403`, `anbieter-steuerung.js`, `oeffentliche-suchbegriffe.js`, `source-mode.js`, `source-demand.js`, `crawl-run-state.js` | −1.200 | Crawler, Abrufabstand, GDELT, Queue | **hoch** | nein |
 | E (gebaut 02.01.2027, offene Fälle unten) | Andere Quellen aus Katalog und Seeds | −1.500 | Wege-Test, Seed-Drift | mittel | nein |
 | F (gebaut 01.01.2027, vorgezogen) | Pflichtbereiche (Abschnitt 4) und Doku | ±400 | Morgen, Pakete, Health Watch | **hoch** | nein |
 | G | Ungenutzter Lesecode: Berliner Senat, Landtagspresse BB, Sachsen; Aufrufe in `crawler.js`, `source-mode.js` | −3.000 | Import- und Dispatchtests | mittel | nein |
@@ -126,6 +126,25 @@ gespeicherter Dokumente und die Fristenliste sind unverändert. Im Code stehen n
 vorbereiteten Berliner Aktivierungsplan; ihr Entfernen ändert dessen SQL und braucht eine eigene Entscheidung.
 `be-landesregierung` und `bb-landtag-beschlossene-gesetze` sind laut Rechteliste erlaubt und bleiben.
 Die Liste der Ausnahmen prüft `scripts/quellen-abbau-e-katalog-test.js`.
+
+**Stand 02.01.2027, Schritt D:** Kein Codeweg ruft Google News mehr auf. Linkauflösung, Gate, Schutzschalter, Wiederholung,
+Cooldown, Fundstellenabgleich und die Minutenpause im Worker sind entfernt. `google-news-hardening.js` heißt jetzt
+`quellen-abrufgrenze.js` und trägt nur noch Abrufabstand, Gedächtnis geteilter GDELT-Suchen und Retry-After. GDELT ist erlaubt,
+aktiv und unverändert. Altaufträge enden wie bisher an `quelleGesperrt` als `erledigt`, vor Tagesplan und Abruf; der Crawler
+sperrt Google-Wege zusätzlich selbst. Gegenprobe: `scripts/quellen-abbau-d-google-abruf-test.js`. Wirkungslose Schalter:
+[env-inventar](env-inventar.md).
+
+Geblieben für Schritt I, nach H:
+
+- `oeffentliche-suchbegriffe.js` (`googleSuchurl`): Die Personenwege `rp-<mandat>-news` tragen den öffentlichen Namen teils
+  noch in einer Google-Adresse. **H darf diese Zeilen nicht löschen, bevor sie eine GDELT-Adresse tragen**, sonst endet die
+  erlaubte Personensuche.
+- `source-demand.js` (`archivQuelleZumVergleich`, `istArchivweg`), `quellenstand-bindung.js`, `quellen-faelligkeit.js`
+  (`gespeicherteGoogleLinks`), `quellen-auszug.js` samt `HELMUT_SUCHWEGAUSZUEGE`, Hinweise `google_proxy` in `crawler.js`.
+- Gespeicherte Läufe: `googleGate`, `googleUrlResolution`, `circuitOpenSources` in `storage.js`, `crawl-run-state.js`,
+  `blob-relational.js`, `alarm-payload.js`.
+- `googlenews_search` in `model.js`, `catalog.js`, `source-mode.js` und im CHECK-Constraint.
+- Die Messwerkzeuge `scripts/quellen-pruefstand*.js` rechnen noch mit dem früheren Google-Anteil (Testdaten, kein Betrieb).
 
 ## 4. Pflichtbereiche nach dem Abbau
 

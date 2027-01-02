@@ -127,7 +127,7 @@ async function dreiTage({ funde }) {
   db.roh.clear(); db.archiv.clear();
   let jetzt = START;
   const w = erzeugeSpeicherWarteschlange({ now: () => jetzt }), gelesen = [], abrufFehler = [];
-  const deps = { env, now: () => jetzt, handler: P.HANDLER, hardeningConfig: () => ({ enabled: false }),
+  const deps = { env, now: () => jetzt, handler: P.HANDLER, 
     persistRohdokumente: items => S.persistiereRohdokumenteWarteschlange(items, { tagesauswahl: true }),
     ladeRohdokumente: S.getRawDocumentsByIds, ladeRohdokumentStaende: (ids, staende) => S.ladeRohdokumentStaende(ids, staende),
     // Auftragssuche der Quittung: dieselben Filter wie PostgREST, gegen die lokale Warteschlange.

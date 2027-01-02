@@ -202,7 +202,7 @@ function setzeVertrag(fixture) {
     HELMUT_SOURCE_MODE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on",
     HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_SOURCE_TELEMETRY: "on",
     HELMUT_QUELLEN_FENSTER_TAG: "8", HELMUT_QUELLEN_SEKUNDEN_TAG: "2400", HELMUT_ORIGINALABRUFE_TAG: "16",
-    HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_ANBIETER_GOOGLE_MINUTE: "30",
+    HELMUT_ANBIETER_STEUERUNG: "on",
     HELMUT_KLASSEN_GRENZEN: "on", HELMUT_JOB_DISPATCH_MODE: "off", HELMUT_TESTKOHORTE_QUELLEN: "aktiv",
     ...(monat || azure || betriebstag ? { HELMUT_MAX_LLM_CALLS_PER_DAY: azure || betriebstag ? "300" : "100" } : {}),
     HELMUT_V3_STORE: "1", HELMUT_BRIEFING_FRISCHE: "on", HELMUT_VERSTEHEN_CAS: "on",
@@ -217,12 +217,13 @@ function setzeVertrag(fixture) {
     ...(livePlan ? livePlan.UMGEBUNG : {})
   });
   konfiguration.flags = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    key.startsWith("HELMUT_") && /(ARBEITSFENSTER|SCALABLE_PIPELINE|CRAWL_EXECUTOR|EXEC_LOCATION|SOURCE_TELEMETRY|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|ANBIETER_STEUERUNG|ANBIETER_GOOGLE_MINUTE|KLASSEN_GRENZEN|JOB_DISPATCH_MODE|SOURCE_MODE|V3_STORE|V3_MATCHING|BRIEFING_FRISCHE|VERSTEHEN_CAS|TESTKOHORTE_QUELLEN)$/.test(key)));
+    key.startsWith("HELMUT_") && /(ARBEITSFENSTER|SCALABLE_PIPELINE|CRAWL_EXECUTOR|EXEC_LOCATION|SOURCE_TELEMETRY|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|ANBIETER_STEUERUNG|KLASSEN_GRENZEN|JOB_DISPATCH_MODE|SOURCE_MODE|V3_STORE|V3_MATCHING|BRIEFING_FRISCHE|VERSTEHEN_CAS|TESTKOHORTE_QUELLEN)$/.test(key)));
 }
 
 function google(job) {
-  const { abrufwege, anbieterVonWegen } = require("../lib/helmut/source-demand");
-  return anbieterVonWegen(abrufwege(job.payload.quelle)) === "google-news";
+  // Nur Testdaten: Der Abruf von Google ist seit Abbauplan Schritt D entfernt, solche Aufträge enden ohne Abruf.
+  const wege = require("../lib/helmut/source-demand").abrufwege(job.payload.quelle);
+  return wege.length > 0 && wege.every(weg => /^(https?:\/\/)?news\.google\.com\//i.test(weg));
 }
 
 async function seedRueckstand(storage, profil) {

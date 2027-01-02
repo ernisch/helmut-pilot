@@ -32,7 +32,6 @@ function quellenlauf(items = [dgb, radio]) {
     } };
     if (name === "./quellenarchitektur/source-mode") return { ...sourceMode, sourceMode: () => "off" };
     if (name === "./dip") return { isDipEnabled: () => false };
-    if (name === "./google-news-hardening") return { googleHardeningConfig: () => ({ enabled: false }) };
     if (name === "./betriebskosten-budget") return { aktiv: () => true, vertrag: () => ({ profileId: s.tenant }) };
     if (name === "./matching") return { runMatchingShadow: async () => ({}) };
     if (name === "./decisions") return { runDecisionShadow: async () => ({}) };

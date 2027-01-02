@@ -130,7 +130,6 @@ function welt(now, { offsetZeitformat = false } = {}) {
     finish: w.finish, extendLease: args => q.extendLease({ ...args, id: intern(args.id) }),
     zurueckstellen: args => q.zurueckstellen({ ...args, id: intern(args.id) }),
     klassen: { belege: async () => ({ erlaubt: true, slot: "synthetischer-replay-slot" }), gebeFrei: async () => {} },
-    hardeningConfig: () => ({ enabled: false }),
     crawlAllSources: async ([source]) => {
       const items = w.items.filter(i => i.sourceId === source.id);
       const result = { ok: true, status: "ok", items: clone(items) };

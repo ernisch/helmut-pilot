@@ -136,10 +136,10 @@ test("ausdrücklich gesperrte Anbieter erscheinen auch über GDELT nicht", () =>
   assert.deepEqual(r.map(m => [m.host, m.medien]).sort(), [["klein.de", ["klein.de"]], ["ort.de", ["ort.de"]]]);
 });
 test("Eine Störung beim ersten Mandat gilt nicht als Erfolg beim zweiten", async () => {
-  const { crawlAllSources } = require("../lib/helmut/crawler"), H = require("../lib/helmut/google-news-hardening");
+  const { crawlAllSources } = require("../lib/helmut/crawler"), H = require("../lib/helmut/quellen-abrufgrenze");
   const sharedLedger = H.createSharedFetchLedger(), url = G.suchadresse("Rente"), q = id => ({ id, name: id, type: "media", active: true, crawlMethod: "rss", url, rssUrl: url, rssUrls: [url] });
   let lesungen = 0, gestoert = true;
-  const lauf = async id => (await crawlAllSources([q(id)], { sharedLedger, googleGate: H.createGoogleNewsGate(), now: () => JETZT, gdeltBestand: { lies: async () => { lesungen++; if (gestoert) throw new Error("gdelt-bestand-unvollstaendig"); return { artikel: [a("Rente steigt")] }; } } })).results[0];
+  const lauf = async id => (await crawlAllSources([q(id)], { sharedLedger, now: () => JETZT, gdeltBestand: { lies: async () => { lesungen++; if (gestoert) throw new Error("gdelt-bestand-unvollstaendig"); return { artikel: [a("Rente steigt")] }; } } })).results[0];
   assert.equal((await lauf("a")).ok, false);
   assert.equal((await lauf("b")).ok, false, "auch das zweite Mandat meldet die Störung");
   gestoert = false;

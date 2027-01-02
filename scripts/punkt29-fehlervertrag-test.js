@@ -46,7 +46,7 @@
 //     Budget-/Deadline-Logik, Vormerkung, Ergebnisklassen, Telemetrie-Gruppen)
 //   dedup.toRawDocumentRow/dedupeRawDocuments (Rohdokument-Vertrag, Deckelung)
 //   ai.parseJsonText (LLM-Antwort-Parsing)
-//   google-news-hardening.createGoogleNewsGate/evaluateCooldown/withGoogleRetry
+//   quellen-abrufgrenze.createAbrufgrenze/createSharedFetchLedger
 //   crawl-run-state.classifyCrawlRunState/buildProviderBreakdown (A-7-Zaehlung)
 //   source-telemetry.classifyCrawlError (Fehlerklassifikation)
 //   matching.runMatchingShadow + matching-audit (Sperre, Idempotenz, Publish)
@@ -68,7 +68,7 @@ const lage = require("../lib/helmut/lage");
 const dedup = require("../lib/helmut/dedup");
 const ai = require("../lib/helmut/ai");
 const fairness = require("../lib/helmut/cron-fairness");
-const hardening = require("../lib/helmut/google-news-hardening");
+const abrufgrenze = require("../lib/helmut/quellen-abrufgrenze");
 const runState = require("../lib/helmut/crawl-run-state");
 const sourceTelemetry = require("../lib/helmut/source-telemetry");
 const koRecovery = require("../lib/helmut/ko-recovery");
@@ -352,10 +352,8 @@ const langsam = (ms, fn) => async (...args) => {
   }
 
   // B15: Zeitueberschreitung einer QUELLE — Klassifikation und bewusster Nicht-Retry (A.5).
-  check("B15 Quellen-Timeout wird als 'timeout' klassifiziert und NIE wiederholt (Breaker wird trotzdem gefuettert)",
-    sourceTelemetry.classifyCrawlError("Timeout for https://quelle.example/feed") === "timeout"
-      && hardening.isRetryableGoogleError(Object.assign(new Error("Timeout for url"), {})) === false
-      && hardening.isBreakerRelevantError(new Error("Timeout for url")) === true);
+  check("B15 Quellen-Timeout wird als 'timeout' klassifiziert",
+    sourceTelemetry.classifyCrawlError("Timeout for https://quelle.example/feed") === "timeout");
 
   // ═══ C · Fehlerhafte und unvollstaendige Inhalte (Fehlerklasse B) ═══
   abschnitt("C · Fehlerhafte und unvollstaendige Inhalte (echter Understanding-Pfad)");
@@ -634,80 +632,36 @@ const langsam = (ms, fn) => async (...args) => {
       JSON.stringify({ erster: uUpdate.counts, zweiter: uWiederholung.counts }));
   }
 
-  // ═══ E · Circuit Open und Schutzschaltungen (Fehlerklasse D) ═══
-  abschnitt("E · Circuit Open und Schutzschaltungen (echtes Gate, echte Klassifikation)");
+  // ═══ E · Abrufgrenzen und Schutzschaltungen (Fehlerklasse D) ═══
+  // E3, E5, E6 und E9 bis E13 prüften Schutzschalter, Retry und Cooldown des Google-Abrufs. Er ist mit Abbauplan Schritt D
+  // entfallen. Der Schutzschalter je Quellenhost liegt in der Anbietersteuerung (anbietersteuerung-fachpfad-test.js, 4.x).
+  abschnitt("E · Abrufgrenzen und Schutzschaltungen (echte Abrufgrenze, echte Klassifikation)");
 
   {
-    const gate = hardening.createGoogleNewsGate({ breakerMinObservations: 4, breakerFailureRatio: 0.5, retryBudget: 2, concurrency: 1 });
-    let ausgefuehrt = 0;
-    check("E1 geschlossene Schutzschaltung: Aufrufe laufen normal",
-      await gate.schedule(async () => { ausgefuehrt += 1; return "ok"; }) === "ok" && ausgefuehrt === 1 && gate.isOpen() === false);
-    const fehler429 = Object.assign(new Error("HTTP 429"), { statusCode: 429 });
-    gate.report(fehler429); gate.report(fehler429); gate.report(fehler429);
-    check("E2 unter der Schwelle bleibt sie geschlossen (3 von 4 Mindestbeobachtungen)", gate.isOpen() === false);
-    gate.report(null);
-    check("E3 Schwellenwert erreicht (4 Beobachtungen, 75 % Drossel-Fehler): Schutzschaltung OEFFNET",
-      gate.isOpen() === true, JSON.stringify(gate.state()));
-    let unterbunden = null;
-    try { await gate.schedule(async () => { ausgefuehrt += 1; }); } catch (e) { unterbunden = e; }
-    check("E4 weitere Aufrufe werden kontrolliert unterbunden: kein Request, klassifizierbarer Fehler statt Erfolg",
-      ausgefuehrt === 1 && unterbunden && unterbunden.code === "google-news-circuit-open"
-        && sourceTelemetry.classifyCrawlError(unterbunden.message) === "circuit-open");
-    check("E5 kein unendlicher Wiederholungszyklus: das Lauf-Retry-Budget ist hart gedeckelt",
-      gate.consumeRetry() === true && gate.consumeRetry() === true && gate.consumeRetry() === false);
+    let uhr = 1000, zugleich = 0, hoechstens = 0;
+    const starts = [];
+    const grenze = abrufgrenze.createAbrufgrenze({ concurrency: 1, minSpacingMs: 500 }, { now: () => uhr, sleep: async (ms) => { uhr += ms; } });
+    const abruf = (fehler) => grenze.schedule(async () => {
+      starts.push(uhr); zugleich += 1; hoechstens = Math.max(hoechstens, zugleich);
+      await Promise.resolve(); zugleich -= 1;
+      if (fehler) throw fehler;
+      return "ok";
+    });
+    const ergebnis = await Promise.allSettled([abruf(), abruf(Object.assign(new Error("HTTP 429"), { statusCode: 429 })), abruf()]);
+    check("E1 Mindestabstand und Parallelitaet gelten fuer jeden Abruf, auch nach einem Fehler",
+      hoechstens === 1 && starts.join(",") === "1000,1500,2000", JSON.stringify({ starts, hoechstens }));
+    check("E2 ein gedrosselter Abruf wird weder wiederholt noch als Erfolg gemeldet, der naechste laeuft normal",
+      ergebnis.map((r) => r.status).join(",") === "fulfilled,rejected,fulfilled");
+    check("E4 gespeicherte Schutzschalter-Fehler bleiben lesbar klassifiziert",
+      sourceTelemetry.classifyCrawlError("google-news-circuit-open") === "circuit-open");
   }
 
-  // E6-E8: unterbundene Aufrufe zaehlen NICHT als Quellenfehler/-erfolg (Befund A-7, Incident-Fix B).
+  // E7-E8: gespeicherte Laeufe aus der Zeit des Google-Abrufs bleiben richtig lesbar (Befund A-7, Incident-Fix B).
   {
-    const ergebnis = [
-      { sourceId: "g1", ok: false, status: "circuit-open", error: "google-news-circuit-open", durationMs: 0 },
-      { sourceId: "g2", ok: false, status: "circuit-open", error: "google-news-circuit-open", durationMs: 0 },
-      { sourceId: "d1", ok: true, status: "ok", itemCount: 3 }
-    ];
-    const sourcesById = {
-      g1: { url: "https://news.google.com/rss/search?q=a" },
-      g2: { url: "https://news.google.com/rss/search?q=b" },
-      d1: { url: "https://landtag.example/feed.rss" }
-    };
-    const breakdown = runState.buildProviderBreakdown(ergebnis, sourcesById);
-    check("E6 unterbundene Aufrufe werden getrennt gezaehlt (circuitOpen), NICHT als failed und NICHT als ok (Befund A-7 Zaehlvertrag)",
-      breakdown.googleNews.circuitOpen === 2 && breakdown.googleNews.failed === 0 && breakdown.googleNews.ok === 0
-        && breakdown.direct.ok === 1,
-      JSON.stringify(breakdown));
     check("E7 Lauf-Klassifikation: Breaker-Abbruch ist EIN Ereignis ('aggregator-gedrosselt'), keine N Einzelfehler",
       runState.classifyCrawlRunState({ checkedSources: 144, successfulSources: 3, failedSources: 11, skippedSources: 0, circuitOpenSources: 130 }) === "aggregator-gedrosselt");
     check("E8 ein echter Totalausfall OHNE Breaker bleibt 'fehlgeschlagen' (kein falsches Beruhigen)",
       runState.classifyCrawlRunState({ checkedSources: 10, successfulSources: 0, failedSources: 10, skippedSources: 0, circuitOpenSources: 0 }) === "fehlgeschlagen");
-  }
-
-  // E9-E12: Abkuehlzeit, kontrollierte Probe, Mandanten-/Quellentrennung.
-  {
-    const jetzt = Date.parse("2026-07-30T04:00:00Z");
-    const degradierterLauf = {
-      createdAt: new Date(jetzt - 10 * 60 * 1000).toISOString(), mode: "full",
-      politicianId: "p29-mandat-a", runState: "stark-degradiert", checkedSources: 10, failedSources: 8
-    };
-    const c1 = hardening.evaluateCooldown({ lastRuns: [degradierterLauf], nowMs: jetzt, tenantId: "p29-mandat-b" });
-    check("E9 Abkuehlzeit nach Degradation wird respektiert (mandatsuebergreifend, reduzierter Betrieb statt Hammer)",
-      c1.active === true && c1.reason === "nach-degradation" && c1.skipGoogle === false, JSON.stringify(c1));
-    const c2 = hardening.evaluateCooldown({ lastRuns: [degradierterLauf], nowMs: jetzt + 61 * 60 * 1000, tenantId: "p29-mandat-b" });
-    check("E10 nach Ablauf der Abkuehlzeit ist die kontrollierte Probe erlaubt (naechster Lauf laeuft wieder normal)",
-      c2.active === false, JSON.stringify(c2));
-    const frischerLaufA = { createdAt: new Date(jetzt - 5 * 60 * 1000).toISOString(), mode: "full", politicianId: "p29-mandat-a", runState: "gesund", checkedSources: 10, failedSources: 0 };
-    const c3 = hardening.evaluateCooldown({ lastRuns: [frischerLaufA], nowMs: jetzt, tenantId: "p29-mandat-a" });
-    const c4 = hardening.evaluateCooldown({ lastRuns: [frischerLaufA], nowMs: jetzt, tenantId: "p29-mandat-b" });
-    check("E11 Zustand ist mandantenbezogen korrekt getrennt: der Abstands-Schutz des einen Mandats sperrt das andere nicht",
-      c3.active === true && c3.reason === "crawl-abstand" && c4.active === false,
-      JSON.stringify({ eigen: c3, fremd: c4 }));
-    check("E12 ein gedrosselter Aggregatorweg sperrt unabhaengige gesunde Wege nicht (nur Google-Quellen laufen durchs Gate)",
-      hardening.isGoogleNewsSource({ url: "https://news.google.com/rss/search?q=x" }) === true
-        && hardening.isGoogleNewsSource({ url: "https://landtag.example/feed.rss" }) === false);
-    // Breaker-Gedaechtnis: fehlgeschlagene Probe haelt offen, erfolgreiche schliesst.
-    const offenesGate = hardening.createGoogleNewsGate({ breakerMinObservations: 4, breakerFailureRatio: 0.5 }, { startOpen: true });
-    const frischesGate = hardening.createGoogleNewsGate({ breakerMinObservations: 4, breakerFailureRatio: 0.5 }, { startOpen: false });
-    check("E13 Breaker-Gedaechtnis: innerhalb des Fensters startet der naechste Lauf offen (fail-fast), ausserhalb geschlossen (erfolgreiche Probe schliesst)",
-      offenesGate.isOpen() === true && offenesGate.state().openedAfter.reason === "breaker-memory"
-        && frischesGate.isOpen() === false);
   }
 
   // ═══ F · Fehler ohne falsches Gruen (Fehlerklasse E) ═══

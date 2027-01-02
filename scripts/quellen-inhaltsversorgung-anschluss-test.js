@@ -79,7 +79,7 @@ function welt(items = [dgb, radio]) {
   const deps = { now: () => clock, listFullProfiles: async () => profiles,
     quellenFuerProfil: async profile => (sourceIds[profile.id] || []).map(id => ({ id, name: id, type: "media", active: true, url: "https://feeds.invalid/" + id })),
     acquireLock: async name => { assert.equal(name, S.GLOBALPHASE_LOCK); locked = true; logs.push("sperre"); return true; },
-    releaseLock: async () => { locked = false; logs.push("freigabe"); }, hardeningConfig: () => ({ enabled: false }), dipAktiv: () => false,
+    releaseLock: async () => { locked = false; logs.push("freigabe"); }, dipAktiv: () => false,
     crawlAllSources: async sources => ({ rawItems: items, results: sources.map(s => ({ sourceId: s.id, ok: true, itemCount: 1 })), checkedSources: sources.length,
       successfulSources: sources.length, failedSources: 0, newCandidateItems: items.length }),
     saveRawItems: async value => { logs.push("roh"); return value; }, persistRawDocuments: async value => { logs.push("persistenz"); return { persisted: value.length }; },

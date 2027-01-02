@@ -404,72 +404,22 @@ test("Jeder neue Claim bindet Vertagungen an einen neuen Lease-Besitzer", async 
   assert.equal(r.zurueckgestellt, 2);
 });
 
-test("Der Quellenworker nutzt eine bestätigte Minutenwiedervorlage innerhalb der laufenden Abrufphase", async () => {
-  for (const fall of [{ bestaetigt: true, budgetMs: 90000, erwartet: true },
-    { bestaetigt: false, budgetMs: 90000, erwartet: false }, { bestaetigt: true, budgetMs: 59000, erwartet: false }]) {
-    let jetzt = 20000, faellig = jetzt, abgeholt = false, aufrufe = 0;
-    const pausen = [];
-    const r = await pipeline.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" },
-      budgetMs: fall.budgetMs, types: ["source_fetch"], warteAufGoogleNews: true,
-      deps: { budget: null, klassen: {}, now: () => jetzt,
-        schlafe: async ms => { pausen.push(ms); jetzt += ms; },
-        claim: async () => {
-          const faelligJetzt = !abgeholt && faellig <= jetzt;
-          if (faelligJetzt) abgeholt = true;
-          return { verfuegbar: true, auftraege: faelligJetzt ? [auftrag] : [] };
-        },
-        handler: { source_fetch: async () => {
-          if (++aufrufe === 2) return { ok: true };
-          throw Object.assign(Error("Minutengrenze"), { anbieterVertagung: {
-            bereich: { anbieter: "google", modell: "news", klasse: "quellenabruf" },
-            grund: "anbietergrenze-minutengrenze", vorAbruf: true, wartenMs: 55000 } });
-        } },
-        zurueckstellen: async ({ delayMs }) => {
-          assert.equal(delayMs, 55000);
-          if (fall.bestaetigt) { faellig = jetzt + delayMs; abgeholt = false; }
-          return { verfuegbar: fall.bestaetigt, uebernommen: fall.bestaetigt };
-        },
-        finish: async args => { assert.equal(args.ok, true); return { verfuegbar: true, uebernommen: true, neuerStatus: "erledigt" }; }
-      } });
-    assert.deepEqual(pausen, fall.erwartet ? [55000] : []);
-    assert.equal(aufrufe, fall.erwartet ? 2 : 1);
-    assert.equal(r.erledigt, Number(fall.erwartet));
-  }
-});
-
-test("Bereits nachgeholte Google-Abrufe bestimmen die nächste Fälligkeit nicht mehr", async () => {
-  let jetzt = 1000;
-  const pausen = [], fertig = [];
-  const jobs = [0, 1, 2].map(n => ({ ...auftrag, id: id.slice(0, -1) + n, faellig: jetzt, aufrufe: 0 }));
-  const job = id => jobs.find(j => j.id === id);
-  const r = await pipeline.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" },
-    budgetMs: 90000, stapel: 1, types: ["source_fetch"], warteAufGoogleNews: true,
+test("Die Minutengrenze eines Quellenhosts vertagt den Abruf, die Abrufphase wartet nicht darauf", async () => {
+  let jetzt = 20000, abgeholt = false;
+  const pausen = [], vertagt = [];
+  const r = await pipeline.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" }, budgetMs: 90000, types: ["source_fetch"],
     deps: { budget: null, klassen: {}, now: () => jetzt,
       schlafe: async ms => { pausen.push(ms); jetzt += ms; },
-      claim: async () => {
-        const faellig = jobs.find(j => j.faellig <= jetzt);
-        if (faellig) faellig.faellig = Infinity;
-        return { verfuegbar: true, auftraege: faellig ? [faellig] : [] };
-      },
-      handler: { source_fetch: async ({ id }) => {
-        if (id === jobs[2].id) { jetzt = 60010; return { ok: true }; }
-        if (++job(id).aufrufe === 2) return { ok: true };
-        throw Object.assign(Error("Minutengrenze"), { anbieterVertagung: {
-          bereich: { anbieter: "google", modell: "news", klasse: "quellenabruf" },
-          grund: "anbietergrenze-minutengrenze", vorAbruf: true, wartenMs: id === jobs[0].id ? 59000 : 59920 } });
-      } },
-      zurueckstellen: async ({ id, delayMs }) => {
-        job(id).faellig = jetzt + delayMs;
-        return { verfuegbar: true, uebernommen: true, neueFaelligkeit: new Date(job(id).faellig).toISOString() };
-      },
-      finish: async ({ id }) => {
-        fertig.push(id);
-        return { verfuegbar: true, uebernommen: true, neuerStatus: "erledigt" };
-      }
+      claim: async () => { const auftraege = abgeholt ? [] : [auftrag]; abgeholt = true; return { verfuegbar: true, auftraege }; },
+      handler: { source_fetch: async () => { throw Object.assign(Error("Minutengrenze"), { anbieterVertagung: {
+        bereich: { anbieter: "quelle", modell: "quelle.invalid", klasse: "quellenabruf" },
+        grund: "anbietergrenze-minutengrenze", vorAbruf: true, wartenMs: 55000 } }); } },
+      zurueckstellen: async ({ delayMs }) => { vertagt.push(delayMs); return { verfuegbar: true, uebernommen: true }; },
+      finish: async () => assert.fail("Vertagung darf kein Finish schreiben")
     } });
-  assert.deepEqual(pausen, [910]);
-  assert.deepEqual(fertig, [jobs[2].id, jobs[0].id, jobs[1].id]);
-  assert.equal(r.erledigt, 3);
+  assert.deepEqual(vertagt, [pipeline.VORBEDINGUNG_WARTE_MS]);
+  assert.deepEqual(pausen, []);
+  assert.equal(r.zurueckgestellt, 1); assert.equal(r.erledigt, 0);
 });
 
 test("CAS-Absage übernimmt eine frühere Validierung nur vom identischen Fencing-Stand", async t => {
