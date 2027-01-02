@@ -981,7 +981,7 @@ Routen (alle `requireRoleOr403`). Aufbau, bewusste Entscheidungen und Risiken:
 
 ## 10 · Production-Infrastruktur
 
-- **Hetzner**: bestehender Host, 2 vCPU/4 GB laut Betriebsbericht; Apache mit TLS, öffentliche statische Website aus `website/`, Node-22-App und separater privater Briefing-Listener auf Loopback. Quellenworker bleibt im bestehenden Docker-Compose-Betrieb. Gemeinsame Kapazität anhand tatsächlicher Betriebsbelege prüfen, kein automatisches Upgrade.
+- **Hetzner**: bestehender Host, 2 vCPU/4 GB laut Betriebsbericht; Apache mit TLS, öffentliche statische Website aus `website/`, Node-26-App und separater privater Briefing-Listener auf Loopback. Quellenworker bleibt im bestehenden Docker-Compose-Betrieb. Gemeinsame Kapazität anhand tatsächlicher Betriebsbelege prüfen, kein automatisches Upgrade.
 - Private Timer: Lage 06:45/06:55, Morgenbriefing 07:10/07:20 Uhr Berlin. Persistente gemeinsame Sperre bei unklarem Ausgang; keine öffentliche Cron-Route. Quellenworker prüft alle 15 Minuten zulässige Fenster.
 - **Flags und Env:** geschützte dienstbezogene Hostkonfiguration und `helmut-flags.json` nach aktuellem Codevertrag. `HELMUT_ASSET_VERSION` bindet die Assets an das geprüfte Release. Keine alte Anbieterkennungen als aktive Konfiguration übernehmen.
 - **GitHub Actions:** `ci.yml` prüft den Merge-Commit auf `main`. Die [Hetzner-Release-Automatik](betrieb/hetzner-release-automatik-20261214.md) übernimmt betroffene Komponenten im freien Updatefenster und hält den zuletzt funktionierenden Stand als Rückweg vor.

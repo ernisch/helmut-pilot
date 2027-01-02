@@ -10,7 +10,7 @@ GitHub-Einstellung (2 Minuten, jederzeit reversibel).
 | Check | Quelle | Prüft |
 | --- | --- | --- |
 | `Syntax + Offline-Suiten` | ci.yml Job `offline-suite` | `node --check` aller JS-Dateien + komplette Offline-Suite (`run-offline-tests.js`, sammelt automatisch alle `scripts/*-test.js` ein) |
-| `Browser-/Mobile-Smoke (Chromium)` | ci.yml Job `browser-smoke` | Echter Chromium-Smoke Desktop + mobiler Viewport gegen In-Process-Server (Playwright 1.56.1 gepinnt) |
+| `Browser-/Mobile-Smoke (Chromium)` | ci.yml Job `browser-smoke` | Echter Chromium-Smoke Desktop + mobiler Viewport gegen In-Process-Server (Playwright 1.60.0 gepinnt) |
 
 Der Check „Vercel Preview Comments" gehört Vercel, ist **nicht** Teil des Gates
 und darf NICHT als Pflicht-Check gesetzt werden (er wäre bei deaktivierten

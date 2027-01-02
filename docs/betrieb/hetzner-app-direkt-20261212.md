@@ -30,7 +30,7 @@ Browser-Herkunft weiterhin mandatsbezogene Ausgaben verarbeiten.
 
 1. **Vorflug.** Freigegebenen App-Commit und bisherigen funktionierenden Stand
    sichern. Für beide die Abhängigkeiten über dieselbe Lockdatei binden.
-   Geeigneten Node-22-Laufzeitpfad, aktuell unterstützten Apache-2.4-Stand mit
+   Geeigneten Node-26-Laufzeitpfad, aktuell unterstützten Apache-2.4-Stand mit
    Proxy-/TLS-/Header-Modulen, freien Loopback-Port, öffentlichen
    VHost/TLS-Zertifikat und Reserven für Worker und App am vorhandenen Host
    bestätigen. Die Kapazitätsgrenze anhand gleichzeitig vorgesehenen
@@ -42,7 +42,7 @@ Browser-Herkunft weiterhin mandatsbezogene Ausgaben verarbeiten.
    Der vorhandene Worker-Container ist kein App-Image. Ohne Root ausführen,
    nur Loopback binden und niemals den App-Port am Firewall-Eingang oder
    an einer öffentlichen Container-Portfreigabe öffnen. Einen vorhandenen
-   Node-22-Pfad wählen und als Startbefehl
+   Node-26-Pfad wählen und als Startbefehl
    `node scripts/hetzner-app-direkt.js` verwenden. Der Prozess kann an einem
    vorhandenen Dienstmanager betrieben werden. Separate Betreiber-Env aus
    geschützter Ablage verwenden. Der Start bricht bei lokaler `.env`,
