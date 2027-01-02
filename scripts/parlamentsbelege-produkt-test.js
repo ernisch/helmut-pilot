@@ -756,7 +756,7 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
     await test("Eine abgesagte Sitzung erscheint nicht als Termin, wenn die amtliche Liste die Absage nennt", async () => {
       A.equal((await sitzungsradar()).karten.length, 1);
       for (const fall of [{ zusatz: " – abgesagt" }, { zusatz: " (entfällt)" }, { zusatz: " - aufgehoben PDF | 91 KB | Tagesordnung" },
-        { zusatz: ", abgesagt." }, { zeile: "Entfällt" }, { zeile: "abgesagt" }]) {
+        { zusatz: ", abgesagt." }, { zeile: "Entfällt" }, { zeile: "abgesagt" }, { zeile: "Anhörung entfällt" }, { zusatz: " – Sitzung entfällt" }]) {
         const { sitzung, karten } = await sitzungsradar(fall);
         A.deepEqual(karten, [], JSON.stringify(fall));
         A.equal(sitzung.stand, "ungeklaert"); A.equal(sitzung.beginn, null);
@@ -776,7 +776,7 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
         // Zweite Abnahme: Teilabsagen und umbrochene Zeilen.
         { kopf: "Der öffentliche Teil der\nSitzung entfällt." }, { kopf: "Die gemeinsame\nSitzung entfällt." },
         { zusatz: " – Anhörung: entfällt" }, { zusatz: " – öffentlicher Teil: abgesagt" }, { zusatz: " – gemeinsame Sitzung entfällt" }, { zusatz: " – nicht abgesagt" },
-        { zeile: "Anhörung entfällt" }, { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" }]) {
+        { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" }]) {
         const { sitzung, karten } = await sitzungsradar(fall);
         A.equal(karten.length, 1, JSON.stringify(fall));
         A.equal(sitzung.stand, "geplant");

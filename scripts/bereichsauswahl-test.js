@@ -97,6 +97,8 @@ function main() {
     check(`B2 Profilhash-Regression fuer ${datei} genau einmal`,
       auswahl.status === 0 && anzahl === 1, `${anzahl} Treffer, Exit ${auswahl.status}`);
   }
+  check("B2 Buero-Aenderung (office.js) fuehrt den Ehrlichkeitstest mit",
+    waehle(["lib/helmut/office.js"]).suiten.includes("buero-ehrlichkeit-test.js"));
   const bLage = waehle(["lib/helmut/lage.js"]);
   check("B3 Lage-Aenderung waehlt den Bereich lage",
     bLage.bereiche.includes("lage") && bLage.suiten.length > 0 && bLage.suiten.every((f) => /^lage/.test(f)),

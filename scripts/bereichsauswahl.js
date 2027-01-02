@@ -129,7 +129,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/accounts\.js$/i, /(^|\/)lib\/helmut\/provisioning/i,
       /(^|\/)lib\/helmut\/mandatsklasse/i, /(^|\/)lib\/helmut\/office\.js$/i],
     suiten: [/^profil/i, /^profile-/i, /^onboarding/i, /^provision/i, /^drei-profile/i,
-      /^session-profil/i, /^mandatsklasse/i, /^letzter-administrator/i]
+      /^session-profil/i, /^mandatsklasse/i, /^letzter-administrator/i, /^buero-ehrlichkeit/i]
   },
   auth: {
     quelle: [/(^|\/)lib\/helmut\/auth/i, /(^|\/)lib\/helmut\/invite-mail/i,

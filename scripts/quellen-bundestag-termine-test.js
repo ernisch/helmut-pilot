@@ -255,6 +255,48 @@ test("Ein Vermerk vor dem ersten TOP zur ganzen Sitzung nimmt ihr den Termin, ü
     A.deepEqual(lies(zeile).conflicts, [], zeile);
   A.equal(require("../lib/helmut/quellen-bundestag-mitteilung").sitzungFaellt("Die 58. Sitzung entfällt.", "59"), false, "Eine andere Sitzung zählt nicht");
 });
+const kopfMit = zeile => { const text = body().replace("Tagesordnungspunkt 1", `${zeile}\nTagesordnungspunkt 1`);
+  return B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]); };
+test("„Tagt nicht-öffentlich“ sagt weder die Sitzung noch einen Punkt ab, auch umbrochen", () => {
+  const saetze = ["Der Ausschuss tagt nicht-öffentlich.", "Der Ausschuss tagt nicht-\nöffentlich.", "Der Ausschuss tagt\nnicht -öffentlich.",
+    "Der Ausschuss tagt nichtöffentlich.", "Der Ausschuss tagt nicht öffentlich."];
+  for (const zeile of saetze) {
+    A.deepEqual(kopfMit(zeile).conflicts, [], zeile);
+    const text = body().replace("BT-Drucksache 21/8119", () => `BT-Drucksache 21/8119\n${zeile}`);
+    A.deepEqual(B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]).tops[0].references, ["21/8119"], zeile);
+  }
+  for (const zeile of ["Der Ausschuss tagt später.", "Der Ausschuss tagt nicht-öffentlich erst ab 12 Uhr", "Der Ausschuss tagt nicht öffentlich am Folgetag"]) {
+    const text = body().replace("BT-Drucksache 21/8119", () => `BT-Drucksache 21/8119\n${zeile}`);
+    A.deepEqual(B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]).tops[0].references, [], zeile);
+  }
+});
+test("Nur der Raum oder eine schon im Kopf stehende Uhrzeit ändert sich: Die Sitzung findet statt", () => {
+  for (const zeile of ["Die Sitzung wird verlegt in den Saal E.300.", "Die Sitzung wird verlegt in den Sitzungssaal PLH E.600.",
+    "Die Sitzung wird verlegt in das Paul-Löbe-Haus.", "Die Sitzung wird auf 10:30 Uhr verschoben.", "Die Sitzung wird von 9 Uhr auf 10.30 Uhr verlegt."])
+    A.deepEqual(kopfMit(zeile).conflicts, [], zeile);
+  for (const zeile of ["Die Sitzung wird auf 11 Uhr verschoben.", "Die Sitzung wird von 10.30 Uhr auf 11 Uhr verlegt.",
+    "Die Sitzung wird verlegt in den Saal E.300 und auf 11 Uhr.", "Die Sitzung wird verlegt auf den 20. November.",
+    "Die Sitzung wird auf 10:30 Uhr verschoben und entfällt.\nDie Sitzung entfällt."])
+    A(kopfMit(zeile).conflicts.includes("sitzung-nicht-eindeutig-gelesen"), zeile);
+});
+test("„Sitzung entfällt“ oder „ENTFÄLLT“ in eigener Zeile ist eine Absage, ein entfallener Punkt nicht", () => {
+  for (const zeile of ["Sitzung entfällt", "SITZUNG ENTFÄLLT", "ENTFÄLLT", "– ENTFÄLLT –", "E N T F Ä L L T", "Anhörung entfällt", "ANHÖRUNG ENTFÄLLT!"])
+    A(kopfMit(`Mitteilung\n${zeile}`).conflicts.includes("sitzung-nicht-eindeutig-gelesen"), zeile);
+  for (const zeile of ["TOP 3\nENTFÄLLT", "Tagesordnungspunkt 3:\nAnhörung entfällt", "Der öffentliche Teil der\nSitzung entfällt.",
+    "Die Anmeldung zur\nAnhörung entfällt", "Mitteilung\nAnhörung entfällt\nnur für Gäste", "Anmeldung entfällt", "TOP 3 entfällt"])
+    A.deepEqual(kopfMit(zeile).conflicts, [], zeile);
+});
+test("Die amtliche Liste: Absage der Sitzung oder Anhörung, auch bei „nicht-öffentlich“", () => {
+  const abgesagt = (angabe, zelle = "") => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`)
+    .replace("</tr>", `<td>${zelle}</td></tr>`))[0].abgesagt === true;
+  for (const angabe of [" – Sitzung entfällt", " – Anhörung entfällt", " – ENTFÄLLT"]) A(abgesagt(angabe), angabe);
+  // Bindestrich in der Angabe selbst: "nicht-öffentlich" darf die Absage nicht verdecken.
+  const mitBindestrich = B.dokumentLinks(q, row(0).replace("nicht öffentlich</a>", "nicht-öffentlich – abgesagt</a>"))[0];
+  A.equal(mitBindestrich.abgesagt, true);
+  for (const zelle of ["Sitzung entfällt", "Anhörung entfällt", "ENTFÄLLT"]) A(abgesagt("", zelle), zelle);
+  for (const angabe of [" – TOP 3 entfällt", " – gemeinsame Sitzung entfällt", " – Anhörung: entfällt", " – öffentliche Anhörung entfällt"])
+    A(!abgesagt(angabe), angabe);
+});
 test("Fehlende Zwischenfassungen/gleicher Rang/Datumskonflikt werden nicht still aufgeloest", () => {
   A(B.fasseZusammen([doc(), doc(4, "09:00")])[0].conflicts.includes("fassungskette-unvollstaendig"));
   const sameRank = B.fasseZusammen([doc(), doc(1), doc(1, "09:00", { url: url(99) })])[0];
