@@ -5742,7 +5742,8 @@ function vsheetVerfahrenSatz(source, href) {
   const staende = source.dipBeratungsstaende;
   if (!staende.length) return "Beratungsstand unbekannt.";
   const stand = staende.length === 1 ? lageField(staende[0].stand) : "";
-  return `${stand ? (stand === "unbekannt" ? "Beratungsstand unbekannt. " : `Beratungsstand: ${stand}. `) : ""}Spätere Änderungen sind nicht bestätigt.`;
+  const gelesen = stand && deutscherZeitpunkt(staende[0].gelesenAm);
+  return `${stand ? (stand === "unbekannt" ? "Beratungsstand unbekannt. " : `Beratungsstand: ${stand}${gelesen ? ` (gelesen am ${gelesen})` : ""}. `) : ""}Spätere Änderungen sind nicht bestätigt.`;
 }
 
 // „Warum für dich relevant?" (Sprint 23C) — die persönliche Relevanz.

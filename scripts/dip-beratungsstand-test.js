@@ -7,6 +7,8 @@ const H=require("../lib/helmut/quellen-hinweis"), D=require("../lib/helmut/dedup
 const fixture=require("./fixtures/dip-vorgangsfakten-amtlich.json");
 const originalPosition=fixture.documents[0], id=originalPosition.vorgang_id;
 const copy=v=>structuredClone(v), now=()=>Date.parse("2026-09-20T12:00:00.000Z");
+// Offene Stände gelten nur 14 Tage. Die Anzeige rechnet deshalb mit dem Zeitpunkt der Fixtures.
+Date.now=now;
 const original={ id:"990099",titel:"Haushalt und Soziales",datum:"2026-09-08",drucksachetyp:"Gesetzentwurf",
   dokumentart:"Drucksache",wahlperiode:21,fundstelle:{ pdf_url:"https://dserver.bundestag.de/btd/21/078/2107860.pdf" },
   vorgangsbezug:[{ id,titel:originalPosition.titel,vorgangstyp:"Gesetzgebung" }] };
@@ -169,7 +171,7 @@ async function main() {
     const [out]=await B.mitGespeichertenStaenden([d],{speicher:{lesen:async()=>{throw Error("offline");}}});
     assert.equal(out.summary,d.summary);assert.equal(B.anzeige(out)[0].stand,"unbekannt");
   });
-  await test("Gemeinsame Rohbelege halten den bisherigen DIP-Deckel je Ansicht ein", async () => {
+  await test("Gemeinsame Rohbelege: mehr als zwölf Vorgänge werden in Gruppen vollständig gelesen", async () => {
     const ids = Array.from({ length: 14 }, (_, i) => String(490100 + i));
     const staende = new Map(await Promise.all(ids.map(async id => [id, await F.lese({ vorgangId: id, tag: "2026-09-20" }, {
       env, now, deadlineMs: now() + 30000, fetch: async url => new URL(url).pathname.endsWith("/vorgangsposition")
@@ -190,8 +192,8 @@ async function main() {
     try {
       const rohbelege = Object.fromEntries(docs.map((d, i) => ["vg-" + i, [d]]));
       const briefing = await S.bereitePruefquellenAuf(rohbelege, async () => []);
-      assert.deepEqual(abrufe, [ids.slice(0, 12)]);
-      assert.deepEqual(briefing["vg-6"][0].dipBeratungsstaende, [null, null]);
+      assert.deepEqual(abrufe, [ids.slice(0, 12), ids.slice(12)]);
+      assert.deepEqual(briefing["vg-6"][0].dipBeratungsstaende, ids.slice(12).map(id => staende.get(id)));
       abrufe.length = 0;
       const lage = await Promise.all(Object.values(rohbelege).map(belege => S.bereiteVorgangsquellenAuf(belege)));
       assert.equal(abrufe.flat().length, 14);
