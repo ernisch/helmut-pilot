@@ -99,6 +99,12 @@ App wartet 10 Sekunden, eine als gescheitert gemeldete Löschung wirkt deshalb n
 die Löschung ablehnt und das Mandat bleibt. Ist die Löschsperre gesetzt, ist jedes Schreiben endgültig abgewiesen. Bis zum
 02.01.2027 schlossen sich in der noch nicht angewendeten Migration auch gewöhnliche Schreibvorgänge gegenseitig aus.
 
+Der Schutz läuft bei jedem Schreiben mit und darf deshalb nie eine ganze Tabelle lesen. Am 02.01.2027 war die Migration in
+Production 14 Minuten angewendet und wurde zurückgenommen: Mit frischer Statistik las `rohmandate` für jeden Analyseauftrag den
+ganzen Speicher (1,2 statt 0,03 Sekunden), parallele Änderungen liefen in ihre Frist. Seitdem wird jede Dokumentkennung einzeln
+über den Index nachgeschlagen. Der Datenbanktest zählt Vollscans ohne und mit Statistik. Nach dem Anwenden sofort an echten
+Aufträgen vom Typ `document_understanding` messen, der Rückweg muss vor dem nächsten Quellenlauf fertig sein.
+
 Wurde ein Mandat vorher auf dem alten Weg gelöscht, entfernt dieselbe Löschung durch die Verwaltung danach auch die Reste.
 
 ## Lokale Abnahme
