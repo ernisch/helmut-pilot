@@ -146,6 +146,14 @@ Geblieben für Schritt I, nach H:
 - `googlenews_search` in `model.js`, `catalog.js`, `source-mode.js` und im CHECK-Constraint.
 - Die Messwerkzeuge `scripts/quellen-pruefstand*.js` rechnen noch mit dem früheren Google-Anteil (Testdaten, kein Betrieb).
 
+**Stand 02.01.2027, Schritt H (gebaut, nicht angewendet):** Migration `20270102041700_google_wege_entfernen.sql` mit
+`rollback_…`. Sie löscht 165 ausgeschaltete Google-Wege samt 195 Zuordnungen, 10 Ebenen, 10 Gebieten und 146 Vorwerten der Sperre;
+die Zeilen liegen danach in `google_wege_archiv`. Jede Abweichung bricht ab; ohne Google-Weg (leere oder neu aufgebaute
+Datenbank) tut sie nichts. `rp-be-landesparlament` steht in Production noch als Google-Suche, im Code als RSS: Er wird mitgelöscht,
+`rp-bb-landesparlament` bleibt. Folgen: „Regional Niedersachsen“ hat keinen Weg mehr und gilt mit Schritt E2 als
+inaktiv („keine erlaubte Quelle“).
+Anwendung 08:00 bis 18:00 UTC, Minute 22 bis 40, nach frischer Sicherung.
+
 **Stand 02.01.2027, Schritt E2:** Die neun offenen Wege sind aus Katalog und Seed entfernt. Die betroffenen Klassen stehen
 als `unbesetzt` mit Grund. `fach-bibb-qube-21168` ist in der Rechteliste per Kennung gesperrt, weil ein gespeicherter
 Datenbankweg sonst als frei gälte; sein Eintrag in `quellen-fachpublikationen.js` bleibt nur als Leser gespeicherter Beiträge.
