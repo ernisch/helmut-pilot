@@ -1,5 +1,6 @@
 "use strict";
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const A = require("node:assert/strict");
 const { test } = require("node:test");
 const { randomUUID } = require("node:crypto");

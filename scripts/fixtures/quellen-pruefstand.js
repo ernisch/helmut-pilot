@@ -9,6 +9,7 @@ const { once } = require("node:events");
 // Die eingefrorene Planprobe enthält auch die Wege, die Abbauplan Schritt E aus dem Katalog nahm. Der Prüfstand öffnet
 // die Rechteliste und antwortet selbst.
 require("./abbau-e-altbestand").imKatalog();
+require("./abbau-e-altbestand").landeswegeImKandidatenstand();
 
 const BT = "https://www.bundestag.de";
 const GOOGLE = "https://news.google.com";

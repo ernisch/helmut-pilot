@@ -8,6 +8,7 @@
 // Reine Offline-Tests (injizierte Deps/Fixtures), kein Netz, keine KI, kein DB-Zugriff.
 // Mandats-Testdaten sind KLAR KUENSTLICH (tenant-alpha etc.), kein realer Mandant im Code.
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const fs = require("fs");
 const path = require("path");
 const model = require("../lib/helmut/quellenarchitektur/model");
@@ -162,9 +163,9 @@ check("alte site:-Suche zaehlt zum echten Herausgeber, freie Suche zum Aggregato
 
 // ============================ MIGRATION ============================
 console.log("== Migration: Katalogabbildung ==");
-// 32 statt 92 seit dem Abbau der Quellen ohne Erlaubnis (Abbauplan, Schritt E). Untergrenze als Bestandsschutz.
+// 30 statt 92 seit dem Abbau der Quellen ohne Erlaubnis (Abbauplan, Schritt E). Untergrenze als Bestandsschutz.
 check("Erweiterter kuratierter Quellenkatalog — KEINE Personenquelle (entsteht dynamisch als '<id>-news')",
-  v1Sources.length >= 32 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
+  v1Sources.length >= 30 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
 check("Alle Katalogquellen, DIP und zwei amtliche Faktenwege im Basiskatalog abgebildet", M.retrievalPaths.length === v1Sources.length + 3);
 check("Berliner Hauptausschuss-Verlauf steht ohne Erlaubnis nicht mehr im Katalog",
   !M.retrievalPaths.some(p => p.legacy_source_id === "be-hauptausschuss-verlauf"));

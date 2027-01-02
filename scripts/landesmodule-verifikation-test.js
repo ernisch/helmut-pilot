@@ -5,6 +5,7 @@
 // Nach 3 Runden: 21 geeignet + 3 mit Einschränkung, 0 ablehnen, 0 nicht_verifizierbar (24/24).
 // Seit 01.01.2027 ohne die elf Google-News-Wege (acht Land, drei Bund; Abbauplan, Schritt B).
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const V = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-verifikation");
 const { buildLandesmodulSeed } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-quellen");
 const { BUNDESWEG_REPARATUREN } = require("../lib/helmut/quellenarchitektur/seeds/bundeswege-reparaturen");

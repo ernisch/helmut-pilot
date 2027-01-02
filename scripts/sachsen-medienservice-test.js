@@ -1,6 +1,7 @@
 "use strict";
 
 // Der Abruf ist entfernt; geprüft werden Katalogzeile, gespeicherte Metadaten und beide Speicherprojektionen.
+require("./fixtures/abbau-e-altbestand").sachsenImLaenderkatalog(); // Testdaten: Quelle, die Schritt E aus dem Katalog nahm.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");

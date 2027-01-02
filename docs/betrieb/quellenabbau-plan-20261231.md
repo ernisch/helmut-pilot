@@ -150,9 +150,20 @@ Geblieben für Schritt I, nach H:
 `rollback_…`. Sie löscht 165 ausgeschaltete Google-Wege samt 195 Zuordnungen, 10 Ebenen, 10 Gebieten und 146 Vorwerten der Sperre;
 die Zeilen liegen danach in `google_wege_archiv`. Jede Abweichung bricht ab; ohne Google-Weg (leere oder neu aufgebaute
 Datenbank) tut sie nichts. `rp-be-landesparlament` steht in Production noch als Google-Suche, im Code als RSS: Er wird mitgelöscht,
-`rp-bb-landesparlament` bleibt. Folgen: „Regional Niedersachsen“ hat keinen Weg mehr und erscheint in der Paket-Inventur als
-„ausgefallen“; der Brandenburger Cutover-Operator (`bb-quellen-cutover-operator.js`) bricht wegen fehlender Wege ab.
+`rp-bb-landesparlament` bleibt. Folgen: „Regional Niedersachsen“ hat keinen Weg mehr und gilt mit Schritt E2 als
+inaktiv („keine erlaubte Quelle“).
 Anwendung 08:00 bis 18:00 UTC, Minute 22 bis 40, nach frischer Sicherung.
+
+**Stand 02.01.2027, Schritt E2:** Die neun offenen Wege sind aus Katalog und Seed entfernt. Die betroffenen Klassen stehen
+als `unbesetzt` mit Grund. `fach-bibb-qube-21168` ist in der Rechteliste per Kennung gesperrt, weil ein gespeicherter
+Datenbankweg sonst als frei gälte; sein Eintrag in `quellen-fachpublikationen.js` bleibt nur als Leser gespeicherter Beiträge.
+Entfallen sind der Berliner Aktivierungsplan samt Generator und Auswertung (ausgeführt und am 26.07.2026 zurückgerollt,
+seine Stufe 1 bestand nur aus nicht erlaubten Feeds) und der BE/BB-Cutover-Operator samt Route (laut
+[Starttor](quellen-starttor-berlin-brandenburg-20261002.md) nie freigegeben; sein Bestandsvertrag verlangt Wege, die
+Schritt H löscht). Die SQL-Dateien unter `supabase/seeds/20260726_berlin_aktivierung*` bleiben unverändert als Beleg und
+dürfen nicht mehr angewendet werden. Entfallen ist außerdem der Shadow-Pilot (Skript, Test, Workflow), der vor allem nicht
+erlaubte Feeds abrief; die PARDOK-Sonden rufen den brandenburgischen Export nicht mehr ab. Ein Paket ohne Weg, für das
+weder Datenbank noch Katalog einen erlaubten Weg kennen, führt die Paket-Inventur als inaktiv („keine erlaubte Quelle“). Prüfung: `scripts/quellen-abbau-e-katalog-test.js`.
 
 ## 4. Pflichtbereiche nach dem Abbau
 

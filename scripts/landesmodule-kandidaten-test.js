@@ -7,6 +7,7 @@
 //  - Korrektur 1: KEIN SPD-Ausweich fuer BB fraktion_pilot/person_pilot (bleiben unbesetzt),
 //  - Ehrlichkeit (verifyBeforeActivation, WebSearch-belegt), rbb-Dedup, abgelehnte Kandidaten.
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const k = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-kandidaten");
 const { LANDESMODUL_PFLICHTKLASSEN } = require("../lib/helmut/quellenarchitektur/seeds/packages");
 

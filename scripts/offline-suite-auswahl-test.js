@@ -87,7 +87,7 @@ const NICHT_PFLICHT_BEISPIELE = [
   "matching-relevanz-gate-test.js", // Matching-Domäne
   "helmut-tab-ui-test.js",      // UI
   "pardok-parser-test.js",      // PARDOK/Landesebene
-  "berlin-neutralitaet-test.js",// Berlin/Landesmodul
+  "berlin-abnahmeprofil-test.js",// Berlin/Landesmodul
   "prosa-36er-test.js"          // Prosa/Entwicklungsvertrag
 ];
 

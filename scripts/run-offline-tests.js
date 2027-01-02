@@ -161,7 +161,6 @@ const DENYLIST = new Set([
   "gate-shadow-replay.js", // braucht echte DB-Snapshots
   "relational-shadow-compare.js", // Werkzeug gegen echte DB
   "shadow-ingest.js", // Werkzeug
-  "shadow-pilot-crawl.js", // echter Crawl
   "pardok-structure-probe.js", // echte Parlaments-Endpunkte
   "pardok-shadow-test.js", // Live XML Leser; eigener PARDOK Workflow, kein Offline Nachweis
   "sprint6-migration-dryrun.js", // Werkzeug gegen DB
@@ -260,8 +259,6 @@ const STANDARD = new Set([
   "supabase-http2-abbruch-test.js",         // verlorene Antwort unter HTTP/1.1 und HTTP/2 (Node 26)
   "supabase-sperrkonflikt-test.js",         // kurzer Sperrkonflikt des Löschschutzes wird wiederholt
   "supabase-request-limit-test.js",         // echte Requestfrist <=20s, nur verkuerzbare Aufruffrist
-  "bb-quellen-cutover-operator-test.js",     // enger Landesquellen-Cutover und geschuetzter Rueckweg
-  "bb-quellen-cutover-baseline-test.js",     // Berlin erhalten, Zustandsdrift und unbekannte Writes sperren
   "realkohorte-500-runtime-test.js",         // Zwei-Phasen-Startschutz, kompakter Endweg, Deadline und Ergebnisbindung
   "befund-27a2-schreibschutz-test.js",      // Messwerkzeug kann strukturell nicht schreiben
   "nachhol-schreibgate-test.js",            // Production-Schreibgate der Nachholskripte

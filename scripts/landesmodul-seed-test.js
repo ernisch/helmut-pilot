@@ -4,6 +4,7 @@
 // Prüft die SICHERHEITSINVARIANTEN des erzeugten SQL: technisch inaktiv, idempotent,
 // method-CHECK-konform, 3 bot-gesperrte Parteiquellen nicht aktivierbar, Rollback vollständig.
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const { build, buildRollback, klassifiziere, dbMethod } = require("./generate-landesmodul-seed");
 
 let fail = 0;
