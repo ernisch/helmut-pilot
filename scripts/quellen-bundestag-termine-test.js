@@ -255,82 +255,48 @@ test("Ein Vermerk vor dem ersten TOP zur ganzen Sitzung nimmt ihr den Termin, ü
     A.deepEqual(lies(zeile).conflicts, [], zeile);
   A.equal(require("../lib/helmut/quellen-bundestag-mitteilung").sitzungFaellt("Die 58. Sitzung entfällt.", "59"), false, "Eine andere Sitzung zählt nicht");
 });
-const kopfMit = zeile => { const text = body().replace("Tagesordnungspunkt 1", `${zeile}\nTagesordnungspunkt 1`);
-  return B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]); };
-test("„Tagt nicht-öffentlich“ sagt weder die Sitzung noch einen Punkt ab, auch umbrochen", () => {
-  const saetze = ["Der Ausschuss tagt nicht-öffentlich.", "Der Ausschuss tagt nicht-\nöffentlich.", "Der Ausschuss tagt\nnicht -öffentlich.",
-    "Der Ausschuss tagt nichtöffentlich.", "Der Ausschuss tagt nicht öffentlich."];
-  for (const zeile of saetze) {
-    A.deepEqual(kopfMit(zeile).conflicts, [], zeile);
-    const text = body().replace("BT-Drucksache 21/8119", () => `BT-Drucksache 21/8119\n${zeile}`);
-    A.deepEqual(B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]).tops[0].references, ["21/8119"], zeile);
+const kopfMit = zeile => { const text = body().replace("Tagesordnungspunkt 1", () => `${zeile}\nTagesordnungspunkt 1`);
+  return B.fasseZusammen([B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text])])[0].startsAt; };
+test("Änderung oder Absage der Sitzung hält den Termin zurück, Titel, Punkte, Fristen und neue Säle nicht", () => {
+  for (const zeile of ["Die Sitzung wird verschoben", "Die Sitzung wurde vorverlegt", "Die Sitzung wird um eine Stunde verschoben.",
+    "Die Sitzung wird auf 12 Uhr in den Saal E.300 verlegt.", "Die Sitzung wird auf den 12. November in den Saal E.300 verlegt.",
+    "Die Sitzung wird auf Saal E.300 und 12 Uhr verlegt.", "Die Sit-\nzung wird ver-\nschoben.", "Der Beginn wird um eine Stunde verschoben",
+    "Beginn jetzt: 12 Uhr", "BEGINN JETZT 12 UHR", "Neuer Beginn: 12 Uhr", "Neuer Sitzungstermin: 18.11.2026", "Ersatztermin: 18. November 2026",
+    "Geänderte Uhrzeit: 12 Uhr", "SITZUNG ENTFÄLLT", "Sitzungssaal: PLH E.600\nSitzung abgesagt", "– SITZUNG ABGESAGT –", "S I T Z U N G ENTFÄLLT",
+    "Sitzung fällt aus", "Sitzung verschoben"]) A.equal(kopfMit(zeile), null, JSON.stringify(zeile));
+  for (const zeile of ["Mitteilung", "Abweichende Sitzungszeit!", "Die Sitzung wird in den Saal E.300 verlegt.", "Die Sitzung wurde in das Paul-Löbe-Haus verlegt.",
+    "Die Sitzung wird in den Raum 1.302 im Jakob-Kaiser-Haus verlegt.", "Die Sitzung wird nicht verschoben.", "TOP 3 wird auf die nächste Sitzung verschoben.",
+    "Tagesordnungspunkt 4 wird vorgezogen.", "Die Votenfrist wird verschoben.", "Livestream: ENTFÄLLT", "Livestream:\nENTFÄLLT", "Nächster Termin: 18. November 2026",
+    "Erdkabel, die im Boden verlegt werden", "Kohleausstieg wird vorgezogen", "Neuer Beginn für die Energiepolitik", "Die gemeinsame\nSitzung entfällt.",
+    "58. Sitzung, Mittwoch, 4. November 2026\nSitzung entfällt"]) A(kopfMit(zeile), JSON.stringify(zeile));
+});
+test("Eigenschaft: Wo der eingefrorene Stand keinen Termin zeigt, zeigt der Leser auch keinen", () => {
+  const neu = require("../lib/helmut/quellen-bundestag-mitteilung"), alt = require("./fixtures/bundestag-mitteilung-stand-20270102");
+  const anfang = ["", "Die Sitzung ", "Die 59. Sitzung ", "Die 58. Sitzung ", "Sitzung ", "Der Ausschuss ", "Der Beginn ", "TOP 3 ", "Mitteilung\n", "Die gemeinsame\n"];
+  const hilfe = ["", "wird ", "wurde ", "ist ", "tagt ", "wird nicht ", "wird\n"];
+  const mitte = ["", "auf 10:30 Uhr ", "auf 12 Uhr ", "in den Saal E.300 ", "um eine Stunde ", "nicht ", "auf den 12. November ", "nicht-\nöffentlich "];
+  const ende = ["entfällt", "abgesagt", "ABGESAGT", "verschoben", "verlegt", "fällt aus", "findet nicht statt", "erst", "nicht", "öffentlich"];
+  const rest = ["", ".", ".\nDie Sitzung entfällt.", " in den Saal E.300.", "\nnicht öffentlich", "\n– ABGESAGT –"];
+  let anzahl = 0, vorher = 0; const verstoesse = [];
+  for (const a of anfang) for (const h of hilfe) for (const m of mitte) for (const e of ende) for (const r of rest) {
+    const text = a + h + m + e + r; anzahl++;
+    if (!alt.sitzungFaellt(text, "59")) continue;
+    vorher++;
+    if (!neu.sitzungFaellt(text, "59")) verstoesse.push(text);
   }
-  for (const zeile of ["Der Ausschuss tagt später.", "Der Ausschuss tagt nicht-öffentlich erst ab 12 Uhr", "Der Ausschuss tagt nicht öffentlich am Folgetag"]) {
-    const text = body().replace("BT-Drucksache 21/8119", () => `BT-Drucksache 21/8119\n${zeile}`);
-    A.deepEqual(B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]).tops[0].references, [], zeile);
-  }
+  A.deepEqual(verstoesse.slice(0, 5), []);
+  A(anzahl === 33600 && vorher > 1000, `${anzahl}/${vorher}`);
 });
-test("Nur der Raum oder eine schon im Kopf stehende Uhrzeit ändert sich: Die Sitzung findet statt", () => {
-  for (const zeile of ["Die Sitzung wird verlegt in den Saal E.300.", "Die Sitzung wird verlegt in den Sitzungssaal PLH E.600.",
-    "Die Sitzung wird verlegt in das Paul-Löbe-Haus.", "Die Sitzung wird auf 10:30 Uhr verschoben.", "Die Sitzung wird von 9 Uhr auf 10.30 Uhr verlegt."])
-    A.deepEqual(kopfMit(zeile).conflicts, [], zeile);
-  for (const zeile of ["Die Sitzung wird auf 11 Uhr verschoben.", "Die Sitzung wird von 10.30 Uhr auf 11 Uhr verlegt.",
-    "Die Sitzung wird verlegt in den Saal E.300 und auf 11 Uhr.", "Die Sitzung wird verlegt auf den 20. November.",
-    "Die Sitzung wird auf 10:30 Uhr verschoben und entfällt.\nDie Sitzung entfällt."])
-    A(kopfMit(zeile).conflicts.includes("sitzung-nicht-eindeutig-gelesen"), zeile);
-});
-test("„Sitzung entfällt“ oder „ENTFÄLLT“ in eigener Zeile ist eine Absage, ein entfallener Punkt nicht", () => {
-  for (const zeile of ["Sitzung entfällt", "SITZUNG ENTFÄLLT", "ENTFÄLLT", "– ENTFÄLLT –", "E N T F Ä L L T", "Anhörung entfällt", "ANHÖRUNG ENTFÄLLT!"])
-    A(kopfMit(`Mitteilung\n${zeile}`).conflicts.includes("sitzung-nicht-eindeutig-gelesen"), zeile);
-  for (const zeile of ["TOP 3\nENTFÄLLT", "Tagesordnungspunkt 3:\nAnhörung entfällt", "Der öffentliche Teil der\nSitzung entfällt.",
-    "Die Anmeldung zur\nAnhörung entfällt", "Mitteilung\nAnhörung entfällt\nnur für Gäste", "Anmeldung entfällt", "TOP 3 entfällt"])
-    A.deepEqual(kopfMit(zeile).conflicts, [], zeile);
-});
-test("Die amtliche Liste: Absage der Sitzung oder Anhörung, auch bei „nicht-öffentlich“", () => {
+test("Terminliste: „verschoben auf“ und „Sitzung entfällt“ zählen zusätzlich, nichts anderes fällt weg", () => {
   const abgesagt = (angabe, zelle = "") => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`)
     .replace("</tr>", `<td>${zelle}</td></tr>`))[0].abgesagt === true;
-  for (const angabe of [" – Sitzung entfällt", " – Anhörung entfällt", " – Anhörung: entfällt", " – öffentliche Anhörung entfällt", " – ENTFÄLLT"]) A(abgesagt(angabe), angabe);
-  // Bindestrich in der Angabe selbst: "nicht-öffentlich" darf die Absage nicht verdecken.
-  const mitBindestrich = B.dokumentLinks(q, row(0).replace("nicht öffentlich</a>", "nicht-öffentlich – abgesagt</a>"))[0];
-  A.equal(mitBindestrich.abgesagt, true);
-  for (const zelle of ["Sitzung entfällt", "Anhörung entfällt", "ENTFÄLLT"]) A(abgesagt("", zelle), zelle);
-  for (const angabe of [" – TOP 3 entfällt", " – gemeinsame Sitzung entfällt", " – TOP 2 Anhörung entfällt", " – Sitzung nicht entfällt"])
-    A(!abgesagt(angabe), angabe);
-});
-const termin = d => B.fasseZusammen([d])[0].startsAt;
-test("Neuer Tag oder neue Uhrzeit zählt auch neben einem Saal und im Folgesatz: kein Termin, keine Absage", () => {
-  for (const zeile of ["Die Sitzung wird auf den 14. Januar 2027 verlegt in das Paul-Löbe-Haus.", "Die Sitzung wird auf 12 Uhr verschoben in den Saal E.300.",
-    "Die Sitzung wird auf den 12. November in den Saal E.300 verlegt.", "Die Sitzung wird auf 12 Uhr in den Saal E.300 verlegt.",
-    "Die Sitzung wird auf Donnerstag, 11 Uhr verschoben in den Saal E.300.", "Die Sitzung wird verlegt in den Saal E.300. Beginn 12 Uhr",
-    "Die Sitzung wird verlegt in den Saal E.300. Neuer Termin: 12. November", "Die Sitzung wird auf 10:30 Uhr verschoben. Sie findet am 12. November statt.",
-    "Die Sitzung wird auf 10:30 Uhr verschoben! Neuer Tag: Donnerstag", "Die Sitzung wird um eine Stunde verschoben.", "Die Sitzung wurde verschoben.",
-    "Die Sitzung wird auf unbestimmte Zeit verschoben.", "Die Sitzung wird vorverlegt", "Die Sitzung wird vorgezogen auf 9 Uhr", "Die Sitzung beginnt jetzt um 12 Uhr",
-    "Beginn jetzt: 12 Uhr", "Achtung: Neuer Beginn 12:00 Uhr!", "Der Sitzungsbeginn wird von 10:30 Uhr auf 12:00 Uhr geändert", "Sitzung verschoben", "VERSCHOBEN"])
-    A.equal(termin(kopfMit(zeile)), null, zeile);
-  for (const zeile of ["Die Sitzung wird auf 10:30 Uhr verschoben.", "Die Sitzung wird verschoben in den Saal E.300.", "Die Sitzung wird nicht verschoben.",
-    "Die Sitzung entfällt nicht.", "Die Sitzung entfällt nicht, sondern findet statt", "Neuer Beginn: 10:30 Uhr",
-    "Achtung: Der Sitzungsbeginn wird von 9 Uhr auf 10:30 Uhr geändert."])
-    A(termin(kopfMit(zeile)), zeile);
-});
-test("Absage in eigener Zeile in jeder Schreibung, aber nicht für eine Zeile, die anderes bezeichnet", () => {
-  for (const zeile of ["Wirtschaftsausschuss\nSitzung entfällt", "Sitzungssaal: PLH E.600\nSITZUNG ENTFÄLLT", "Sitzungssaal: PLH E.600\nENTFÄLLT",
-    "Sitzung fällt aus", "Sitzung abgesagt", "SITZUNG ABGESAGT", "Sitzung ist abgesagt", "Die Sitzung ist entfallen", "Die Sitzung muss entfallen",
-    "Sitzung findet nicht statt", "Entfällt!", "Öffentliche Anhörung entfällt", "– Anhörung: entfällt",
-    "Der Ausschuss tagt nicht - öffentliche Sitzung erst am 18. November", "Der Ausschuss tagt nicht - öffentlich erst am 18. November",
-    "59. Sitzung, Mittwoch, 11. November 2026\nSitzung entfällt"])
-    A.equal(termin(kopfMit(zeile)), null, zeile);
-  for (const zeile of ["58. Sitzung, Mittwoch, 4. November 2026\nSitzung entfällt", "Obleutegespräch um 10:00 Uhr\nENTFÄLLT", "Livestream:\nENTFÄLLT",
-    "Anmeldung:\nENTFÄLLT", "Mittagspause 12 Uhr\nENTFÄLLT", "Energiepreise (neu)\nENTFÄLLT", "Teil 1: Anhörung, 9:00 Uhr\nENTFÄLLT",
-    "Zu Punkt 3 (Energie)\nAnhörung entfällt", "ENTFÄLLT\nnicht", "ENTFÄLLT\nDer Livestream", "Sitzung entfällt\nNICHT"])
-    A(termin(kopfMit(zeile)), zeile);
-});
-test("Terminliste: ein Wandel von Tag oder Zeit nimmt den Termin, ein neuer Saal nicht", () => {
-  const abgesagt = (angabe, zelle = "") => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`)
-    .replace("</tr>", `<td>${zelle}</td></tr>`))[0].abgesagt === true;
-  for (const angabe of [" – verschoben", " – verlegt", " – um eine Stunde verschoben", " – verschoben auf Mittwoch, den 18. November 2026",
-    " – verlegt in den Saal E.300, neuer Termin 12. November"]) A(abgesagt(angabe), angabe);
-  A(abgesagt("", "verschoben"));
-  for (const angabe of [" – verlegt in den Saal E.300", " – verschoben auf 09:00 Uhr", " – TOP 3 verschoben", " – 58. Sitzung verschoben"]) A(!abgesagt(angabe), angabe);
+  // Was die Liste schon vorher zurückhielt, hält sie weiter zurück.
+  for (const angabe of [" – abgesagt", " (entfällt)", " - aufgehoben", ", abgesagt."]) A(abgesagt(angabe), angabe);
+  for (const zelle of ["Entfällt", "abgesagt", "aufgehoben."]) A(abgesagt("", zelle), zelle);
+  for (const angabe of [" – verschoben auf Mittwoch, den 18. November 2026", " – verschoben auf 12 Uhr", " – Sitzung entfällt"]) A(abgesagt(angabe), angabe);
+  for (const zelle of ["Sitzung entfällt", "SITZUNG ABGESAGT", "verschoben auf 12 Uhr"]) A(abgesagt("", zelle), zelle);
+  for (const angabe of [" – verlegt in den Saal E.300", " – TOP 2 verschoben auf morgen", " – gemeinsame Sitzung entfällt", " – Anhörung „Erdkabel richtig verlegt“",
+    " – Ersatz für die verschobene 58. Sitzung"]) A(!abgesagt(angabe), angabe);
 });
 test("Fehlende Zwischenfassungen/gleicher Rang/Datumskonflikt werden nicht still aufgeloest", () => {
   A(B.fasseZusammen([doc(), doc(4, "09:00")])[0].conflicts.includes("fassungskette-unvollstaendig"));

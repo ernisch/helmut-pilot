@@ -756,11 +756,9 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
     await test("Eine abgesagte Sitzung erscheint nicht als Termin, wenn die amtliche Liste die Absage nennt", async () => {
       A.equal((await sitzungsradar()).karten.length, 1);
       for (const fall of [{ zusatz: " – abgesagt" }, { zusatz: " (entfällt)" }, { zusatz: " - aufgehoben PDF | 91 KB | Tagesordnung" },
-        { zusatz: ", abgesagt." }, { zeile: "Entfällt" }, { zeile: "abgesagt" }, { zeile: "Anhörung entfällt" }, { zusatz: " – Sitzung entfällt" }, { zusatz: " – Anhörung: entfällt" },
-        // Früher als "bleibt geplant" erwartet. Falsch: Ein neuer Tag nimmt dem alten Termin die Grundlage.
-        { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" },
-        // Ohne genannte Uhrzeit bleibt offen, ob die Zeit im Kopf noch gilt.
-        { kopf: "Die Sitzung wurde auf den 11. November 2026 verschoben." }]) {
+        { zusatz: ", abgesagt." }, { zeile: "Entfällt" }, { zeile: "abgesagt" },
+        // Früher als "bleibt geplant" erwartet. Falsch: Ein verschobener Termin trägt den alten nicht.
+        { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" }, { kopf: "Die Sitzung wurde auf den 11. November 2026 verschoben." }]) {
         const { sitzung, karten } = await sitzungsradar(fall);
         A.deepEqual(karten, [], JSON.stringify(fall));
         A.equal(sitzung.stand, "ungeklaert"); A.equal(sitzung.beginn, null);
@@ -778,7 +776,9 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
         { fuss: "Die Sitzung entfällt." },
         // Zweite Abnahme: Teilabsagen und umbrochene Zeilen.
         { kopf: "Der öffentliche Teil der\nSitzung entfällt." }, { kopf: "Die gemeinsame\nSitzung entfällt." },
-        { zusatz: " – öffentlicher Teil: abgesagt" }, { zusatz: " – gemeinsame Sitzung entfällt" }, { zusatz: " – nicht abgesagt" }]) {
+        { zusatz: " – Anhörung: entfällt" }, { zusatz: " – öffentlicher Teil: abgesagt" }, { zusatz: " – gemeinsame Sitzung entfällt" }, { zusatz: " – nicht abgesagt" },
+        { zeile: "Anhörung entfällt" }
+        ]) {
         const { sitzung, karten } = await sitzungsradar(fall);
         A.equal(karten.length, 1, JSON.stringify(fall));
         A.equal(sitzung.stand, "geplant");
