@@ -49,7 +49,7 @@ Helmut ist ein politischer KI Stabschef für die parlamentarische Arbeit. Lage e
 
 ### Beschlossene Produktentscheidungen 18 bis 23: Büro
 
-**18. Bestehende Formate.** Büro bietet zunächst Statement, X Beitrag, LinkedIn, Instagram, Bürgerbrief und Ausschussfragen an, letztere nur bei passender parlamentarischer Zuständigkeit. Kein zusätzlicher Formatumfang vor dem ersten Verkauf. Kein selbstständiges Erstellen, Veröffentlichen oder Versenden. E Mails aus dem Kundenprodukt sind ausgeschlossen; ausschließlich administrative Einladungen und Passwortnachrichten sind zulässig.
+**18. Bestehende Formate.** Büro bietet zunächst Statement, X Beitrag, LinkedIn, Instagram, Bürgerbrief und Ausschussfragen an, letztere nur bei passender parlamentarischer Zuständigkeit. Am 02.01.2027 hat der Betreiber zusätzlich Kurze Rede und Kleine Anfrage ausdrücklich verlangt; im Berliner Abgeordnetenhaus heißt die Anfrage „Schriftliche Anfrage“. Darüber hinaus kein zusätzlicher Formatumfang vor dem ersten Verkauf. Kein selbstständiges Erstellen, Veröffentlichen oder Versenden. E Mails aus dem Kundenprodukt sind ausgeschlossen; ausschließlich administrative Einladungen und Passwortnachrichten sind zulässig.
 
 **19. Zulässige Themen.** Büro erstellt Texte ausschließlich zu vorhandenen, ausreichend belegten politischen Vorgängen aus Helmut. Der Nutzer wählt Vorgang und Format. Keine freie Recherche zu beliebigen Themen und keine Erstellung auf unzureichender Quellenbasis.
 
