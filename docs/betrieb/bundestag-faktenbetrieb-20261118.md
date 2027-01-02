@@ -73,8 +73,11 @@ gegen eine Wortliste geprüft. Ein Hinweis ohne diese Wörter fiele dort nicht a
 Eine andere Uhrzeit gilt nur mit dem Satz „Der Sitzungsbeginn wird von … Uhr auf … Uhr geändert“, der an
 die vorige Fassung anschließt, auch bei einer Neufassung. Weicht die Uhrzeit im Listeneintrag ab, entfällt
 der Termin, bis eine Mitteilung genau diese Uhrzeit erklärt. In Tagesordnungen selbst erkennt der Leser
-abgesetzte Punkte an einer Wortliste. Eine Absage der ganzen Sitzung, die nur im PDF einer Tagesordnung
-steht, und einen anderen Raum im Kopf einer Mitteilung erkennt er nicht.
+abgesetzte Punkte an einer Wortliste. Aus dem PDF einer Tagesordnung hält er den Termin zurück, wenn vor dem
+ersten TOP eindeutig die Sitzung oder ihr Beginn abgesagt oder geändert wird (bekannte Sätze, „Sitzung
+entfällt/abgesagt“ in eigener Zeile, neuer Beginn oder Termin). Andere Formulierungen erkennt er nicht,
+auch nicht „ENTFÄLLT“ oder „Anhörung entfällt“ ohne das Wort Sitzung. Einen anderen Raum im Kopf einer
+Mitteilung erkennt er nicht.
 
 ## Gebundene Katalogaktivierung
 

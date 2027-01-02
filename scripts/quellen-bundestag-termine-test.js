@@ -255,6 +255,49 @@ test("Ein Vermerk vor dem ersten TOP zur ganzen Sitzung nimmt ihr den Termin, ü
     A.deepEqual(lies(zeile).conflicts, [], zeile);
   A.equal(require("../lib/helmut/quellen-bundestag-mitteilung").sitzungFaellt("Die 58. Sitzung entfällt.", "59"), false, "Eine andere Sitzung zählt nicht");
 });
+const kopfMit = zeile => { const text = body().replace("Tagesordnungspunkt 1", () => `${zeile}\nTagesordnungspunkt 1`);
+  return B.fasseZusammen([B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text])])[0].startsAt; };
+test("Änderung oder Absage der Sitzung hält den Termin zurück, Titel, Punkte, Fristen und neue Säle nicht", () => {
+  for (const zeile of ["Die Sitzung wird verschoben", "Die Sitzung wurde vorverlegt", "Die Sitzung wird um eine Stunde verschoben.",
+    "Die Sitzung wird auf 12 Uhr in den Saal E.300 verlegt.", "Die Sitzung wird auf den 12. November in den Saal E.300 verlegt.",
+    "Die Sitzung wird auf Saal E.300 und 12 Uhr verlegt.", "Die Sit-\nzung wird ver-\nschoben.", "Der Beginn wird um eine Stunde verschoben",
+    "Beginn jetzt: 12 Uhr", "BEGINN JETZT 12 UHR", "Neuer Beginn: 12 Uhr", "Neuer Sitzungstermin: 18.11.2026", "Ersatztermin: 18. November 2026",
+    "Geänderte Uhrzeit: 12 Uhr", "SITZUNG ENTFÄLLT", "Sitzungssaal: PLH E.600\nSitzung abgesagt", "– SITZUNG ABGESAGT –", "S I T Z U N G ENTFÄLLT",
+    "Sitzung fällt aus", "Sitzung verschoben"]) A.equal(kopfMit(zeile), null, JSON.stringify(zeile));
+  for (const zeile of ["Mitteilung", "Abweichende Sitzungszeit!", "Die Sitzung wird in den Saal E.300 verlegt.", "Die Sitzung wurde in das Paul-Löbe-Haus verlegt.",
+    "Die Sitzung wird in den Raum 1.302 im Jakob-Kaiser-Haus verlegt.", "Die Sitzung wird nicht verschoben.", "TOP 3 wird auf die nächste Sitzung verschoben.",
+    "Tagesordnungspunkt 4 wird vorgezogen.", "Die Votenfrist wird verschoben.", "Livestream: ENTFÄLLT", "Livestream:\nENTFÄLLT", "Nächster Termin: 18. November 2026",
+    "Erdkabel, die im Boden verlegt werden", "Kohleausstieg wird vorgezogen", "Neuer Beginn für die Energiepolitik", "Die gemeinsame\nSitzung entfällt.",
+    "58. Sitzung, Mittwoch, 4. November 2026\nSitzung entfällt"]) A(kopfMit(zeile), JSON.stringify(zeile));
+});
+test("Eigenschaft: Wo der eingefrorene Stand keinen Termin zeigt, zeigt der Leser auch keinen", () => {
+  const neu = require("../lib/helmut/quellen-bundestag-mitteilung"), alt = require("./fixtures/bundestag-mitteilung-stand-20270102");
+  const anfang = ["", "Die Sitzung ", "Die 59. Sitzung ", "Die 58. Sitzung ", "Sitzung ", "Der Ausschuss ", "Der Beginn ", "TOP 3 ", "Mitteilung\n", "Die gemeinsame\n"];
+  const hilfe = ["", "wird ", "wurde ", "ist ", "tagt ", "wird nicht ", "wird\n"];
+  const mitte = ["", "auf 10:30 Uhr ", "auf 12 Uhr ", "in den Saal E.300 ", "um eine Stunde ", "nicht ", "auf den 12. November ", "nicht-\nöffentlich "];
+  const ende = ["entfällt", "abgesagt", "ABGESAGT", "verschoben", "verlegt", "fällt aus", "findet nicht statt", "erst", "nicht", "öffentlich"];
+  const rest = ["", ".", ".\nDie Sitzung entfällt.", " in den Saal E.300.", "\nnicht öffentlich", "\n– ABGESAGT –"];
+  let anzahl = 0, vorher = 0; const verstoesse = [];
+  for (const a of anfang) for (const h of hilfe) for (const m of mitte) for (const e of ende) for (const r of rest) {
+    const text = a + h + m + e + r; anzahl++;
+    if (!alt.sitzungFaellt(text, "59")) continue;
+    vorher++;
+    if (!neu.sitzungFaellt(text, "59")) verstoesse.push(text);
+  }
+  A.deepEqual(verstoesse.slice(0, 5), []);
+  A(anzahl === 33600 && vorher > 1000, `${anzahl}/${vorher}`);
+});
+test("Terminliste: „verschoben auf“ und „Sitzung entfällt“ zählen zusätzlich, nichts anderes fällt weg", () => {
+  const abgesagt = (angabe, zelle = "") => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`)
+    .replace("</tr>", `<td>${zelle}</td></tr>`))[0].abgesagt === true;
+  // Was die Liste schon vorher zurückhielt, hält sie weiter zurück.
+  for (const angabe of [" – abgesagt", " (entfällt)", " - aufgehoben", ", abgesagt."]) A(abgesagt(angabe), angabe);
+  for (const zelle of ["Entfällt", "abgesagt", "aufgehoben."]) A(abgesagt("", zelle), zelle);
+  for (const angabe of [" – verschoben auf Mittwoch, den 18. November 2026", " – verschoben auf 12 Uhr", " – Sitzung entfällt"]) A(abgesagt(angabe), angabe);
+  for (const zelle of ["Sitzung entfällt", "SITZUNG ABGESAGT", "verschoben auf 12 Uhr"]) A(abgesagt("", zelle), zelle);
+  for (const angabe of [" – verlegt in den Saal E.300", " – TOP 2 verschoben auf morgen", " – gemeinsame Sitzung entfällt", " – Anhörung „Erdkabel richtig verlegt“",
+    " – Ersatz für die verschobene 58. Sitzung"]) A(!abgesagt(angabe), angabe);
+});
 test("Fehlende Zwischenfassungen/gleicher Rang/Datumskonflikt werden nicht still aufgeloest", () => {
   A(B.fasseZusammen([doc(), doc(4, "09:00")])[0].conflicts.includes("fassungskette-unvollstaendig"));
   const sameRank = B.fasseZusammen([doc(), doc(1), doc(1, "09:00", { url: url(99) })])[0];
