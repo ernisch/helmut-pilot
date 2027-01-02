@@ -146,7 +146,7 @@ Geblieben für Schritt I, nach H:
 - `googlenews_search` in `model.js`, `catalog.js`, `source-mode.js` und im CHECK-Constraint.
 - Die Messwerkzeuge `scripts/quellen-pruefstand*.js` rechnen noch mit dem früheren Google-Anteil (Testdaten, kein Betrieb).
 
-**Stand 02.01.2027, Schritt H (gebaut, nicht angewendet):** Migration `20270102041700_google_wege_entfernen.sql` mit
+**Stand 02.01.2027, Schritt H (angewendet am 02.01.2027, 08:22 UTC, nachgelesen):** Migration `20270102041700_google_wege_entfernen.sql` mit
 `rollback_…`. Sie löscht 165 ausgeschaltete Google-Wege samt 195 Zuordnungen, 10 Ebenen, 10 Gebieten und 146 Vorwerten der Sperre;
 die Zeilen liegen danach in `google_wege_archiv`. Jede Abweichung bricht ab; ohne Google-Weg (leere oder neu aufgebaute
 Datenbank) tut sie nichts. `rp-be-landesparlament` steht in Production noch als Google-Suche, im Code als RSS: Er wird mitgelöscht,

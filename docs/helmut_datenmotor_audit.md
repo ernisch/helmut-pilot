@@ -35,8 +35,7 @@ Berichte (`docs/AUDIT_DATENMOTOR_2026-07.md` ist nachweislich veraltet, siehe
 
 **Zugehöriger Umsetzungsplan:** `docs/helmut_datenmotor_umsetzungsplan.md`
 (Teil II, Priorisierung P0–P3 + Gründerentscheidungen).
-**Visuelle Fassung:** `docs/visual/helmut_datenmotor_audit.pdf` /
-`docs/visual/helmut_datenmotor_audit.html`.
+**Visuelle Fassung:** `docs/visual/helmut_datenmotor_audit.html`.
 
 ---
 
