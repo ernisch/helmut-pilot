@@ -184,17 +184,29 @@ gilt für das ganze Dokument der Auszug; eine Teilübernahme gibt es nicht. Auch
 und Zusatzfragen führen zum Auszug. Anlagen gehören zu keiner Antwort: Am Ende werden sie abgeschnitten, zwischen zwei Antworten gilt der Auszug. Eine Seite nennt die Fundstelle nur, wenn jeder Seitenkopf
 eindeutig am Seitenanfang steht und die Stelle nur einmal vorkommt. In den echten Texten liegen die Köpfe meist gemischt, dann fehlt die Seite.
 
-**Tatsachen nur wörtlich (`buero-zitate.js`).** Wortregeln konnten falsche, aber ähnlich klingende Sätze nicht sicher erkennen. Deshalb
+**Tatsachen nur als Zitat (`buero-zitate.js`).** Wortregeln konnten falsche, aber ähnlich klingende Sätze nicht sicher erkennen. Deshalb
 schreibt die KI keine Tatsache aus dem Dokument mehr selbst. Sie setzt nur eine Marke (⟦B3⟧); Helmut ersetzt sie durch den Originalsatz
-mit Urheber, außerhalb der Rede auch mit Fundstelle. Im eigenen Text der KI bleiben nur offene Fragen und kurze Sätze, in denen „ich“ oder
-„wir“ etwas will, fragt oder wertet, dazu Bedarf („Familien brauchen …“) und feste Wertungen („Das reicht nicht.“). Zahlen, Anführungen,
-Aussagen über Regierung, Behörden, Fragesteller, Koalition oder Opposition und Nacherzähltes entfallen satzweise. Jahreszahlen bleiben nur
-in einfachen Mengenfragen. Bleibt zu wenig übrig oder fehlt jedes Zitat, ist der Entwurf leer. Der Hinweis am Entwurf nennt nur die
-Fundstellen der wirklich eingesetzten Zitate und immer, dass nur ausgewählte Abschnitte vorlagen.
+mit Urheber, außerhalb der Rede auch mit Fundstelle. Geändert werden am Originalsatz nur Trennstriche, Leerraum und Anführungszeichen;
+für eine Klammer mit Netzadresse steht „[…]“. Sätze, die ohne ihre Umgebung anders wirken können (Rückbezug, Aufhebung im Folgesatz,
+angekündigte Aufzählung, reiner Verweis), werden nicht angeboten oder nur mit ihrer Frage. Aus einer Beschlussempfehlung wird nur der
+Abschnitt „Beschlussempfehlung“ zitiert, nie das Vorblatt mit dem abgelehnten Antrag. In der Rede sind Zitate höchstens 160 Zeichen lang.
 
-Gemessen mit 83 falschen Sätzen zu echten Drucksachen: vorher kamen bis zu 72 durch, jetzt keiner. Mit simulierter KI blieben 24 von 25
-Entwürfen brauchbar. Nicht erkennbar ist eine falsche Voraussetzung in einer Frage ohne Zahl und ohne Zuschreibung, und ob ein Zitat ohne
-seine Umgebung anders wirkt. Wie gut die echte KI den Auftrag befolgt, ist ungeprüft.
+**Eigener Text der KI: zwei Stufen.** Stufe 1 ist eine feste Positivregel für die Form: offene Fragen und kurze Sätze, in denen „ich“ oder
+„wir“ etwas will, fragt oder wertet, dazu Bedarf („Familien brauchen …“); keine Zahlen, Namen, Hashtags, Zuschreibungen, Nacherzähltes.
+Stufe 2 (`buero-satzpruefung.js`) ist eine kurze zweite KI-Anfrage. Sie bekommt die übrigen Sätze nummeriert, mit den Zitaten als Kontext,
+und nennt nur die Nummern, die keine überprüfbare Tatsache behaupten oder unterstellen. Alles andere entfällt. Bei Fehler, Frist (12 s),
+Kostengrenze oder unlesbarer Antwort bleiben nur die Zitate und Sätze einer kleinen festen Liste („Das reicht nicht.“), sonst ist der
+Entwurf leer. Lag nur der Auszug vor, schreibt die KI frei; dort gibt Stufe 2 nur Sätze frei, deren Tatsachen ausdrücklich im Auszug stehen,
+und ohne Freigabe bleibt der Entwurf leer. Schalter aus: keine zweite Anfrage.
+
+**Gemessen ohne echte KI.** Feste Regel allein: von 83 falschen Sätzen zu echten Drucksachen kommt keiner durch (vorher bis zu 72), von den
+Angriffen der Abnahme aber noch 36 von 93 und blind 26 von 30. Sie unterstellen etwas in erlaubter Form („Wer hat die Zahlen geschönt?“)
+und sind Aufgabe der zweiten Stufe. Fällt diese aus, kommt keiner durch. **Ob die zweite Stufe sie erkennt, ist ungeprüft**; das misst
+`scripts/buero-saetze-messen.js` (höchstens 60 Anfragen und 0,30 USD), der echte Lauf braucht das Ja des Betreibers. Erst danach einschalten.
+
+**Kosten der zweiten Stufe.** Im Mittel rund 700, höchstens rund 1.300 Token Eingabe und etwa 50 bis 150 Token Ausgabe: unter 0,002 USD je
+Entwurf zur Buchungsobergrenze (0,50/4,00 USD je Million), im schlimmsten Fall 0,011 USD bei voll ausgeschöpfter Ausgabe. Jede Prüfung
+verbraucht einen weiteren Platz im Tageslimit der KI-Aufrufe.
 
 **Nachweis an echten Texten (02.01.2027, lokal vorliegende PDF-Texte, kein Abruf).** 14 von 17 Dokumenten gegliedert, 3 Auszug (zwei Listen
 Schriftlicher Fragen, eine Beschlussempfehlung). Bei vier Antworten stimmen alle 73 Zuordnungen mit dem von Hand gelesenen Text überein. Für
@@ -213,7 +225,7 @@ Bei Störung, fremdem, leerem, gescanntem, beschädigtem oder zu großem Dokumen
 Belege wären; auch das steht am Entwurf. Nicht gegliedert werden Unterrichtungen, Berichte der Ausschüsse, Anlagen und Beschlussempfehlungen
 zu mehreren Vorlagen. Reden und Bundesratsdrucksachen bleiben beim bisherigen Weg.
 
-**Kosten.** Kein zusätzlicher Modellaufruf. Der Auftrag ist im Mittel über vier Testdokumente kürzer als mit Auszug (Rede
+**Kosten.** Je Entwurf kommt die kurze Satzprüfung dazu (siehe oben). Der Auftrag für den Entwurf ist im Mittel über vier Testdokumente kürzer als mit Auszug (Rede
 7.300 statt 10.800 Zeichen). Bei einer langen Regierungsantwort ist er länger (11.700 statt 8.400 Zeichen, geschätzt unter 0,001 USD).
 Der DIP-Abruf ist kostenlos.
 

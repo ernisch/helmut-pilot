@@ -12,6 +12,7 @@ const B = require("../lib/helmut/buero-grundlage");
 const V = require("../lib/helmut/drucksache-volltext");
 const G = require("../lib/helmut/drucksache-gliederung");
 const Z = require("../lib/helmut/buero-zitate");
+const S = require("../lib/helmut/buero-satzpruefung");
 const DV = require("../lib/helmut/dip-volltext");
 const Dip = require("../lib/helmut/dip-quellfelder");
 const { ansicht } = require("../lib/helmut/buero-auswahl");
@@ -58,16 +59,18 @@ const gliederung = (typ, text, anfrage = typ === "Antwort" ? LANG.anfrage : null
 const zuordnung = g => g.teile.filter(t => t.art === "antwort").map(t => G.fundstelle(NUMMER, t).replace(/^.*?auf (?:die )?Fragen? /u, ""));
 
 const ROOT = path.join(__dirname, ".."), DATEI = path.join(ROOT, "lib/helmut/ai.js"), laden = createRequire(DATEI);
-let antwort = "", auftraege = [];
+// Die zweite Stufe ist nachgebildet: `urteil` antwortet auf den Prüfauftrag, ohne Vorgabe sind alle Sätze frei.
+const ALLES = { has: () => true }, alleFrei = p => ({ frei: [...p.matchAll(/"nummer":(\d+)/gu)].map(m => Number(m[1])) });
+let antwort = "", auftraege = [], pruefungen = [], urteil = alleFrei;
 const box = { process, console, URL, Buffer, Intl, module: { exports: {} },
   require: name => name === "./storage" ? { canSpendLlmForTenant: async () => ({ allowed: true }), recordLlmUsage: async () => ({}) } : laden(name),
-  ki: prompt => { auftraege.push(prompt); return { text: antwort, rationale: "Test" }; } };
+  ki: prompt => { if (prompt.startsWith("Du prüfst einzelne Sätze")) { pruefungen.push(prompt); return urteil(prompt); } auftraege.push(prompt); return { text: antwort, rationale: "Test" }; } };
 vm.createContext(box);
 vm.runInContext(`${fs.readFileSync(DATEI, "utf8")}\nisAiEnabled=()=>true; requestJson=async p=>ki(p);`, box);
 const serverText = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
 const von = serverText.indexOf('  if (url.pathname === "/api/communication/generate"'), bis = serverText.indexOf('  if (url.pathname === "/api/learning/status"', von);
 async function route(d, u, { env = AN, kanal = "rede", text }) {
-  auftraege = []; antwort = text;
+  auftraege = []; pruefungen = []; antwort = text;
   const item = itemAus(d), frisch = { items: [item] }, [angezeigt] = ansicht(frisch, new Date());
   const s = { previewMode: false, politicianId: "mandat-a", op03Runtime: { currentSession: () => null }, authUser: null, kiKennzeichnung: { pruefwert: () => "x" }, accounts: { recordAudit: async () => {} }, console,
     require: name => name.endsWith("/buero-grundlage") ? { lade: e => B.lade({ ...e, storage: ablage([d]), env, volltext: volltext(u) }) } : require(path.join(ROOT, name)),
@@ -103,9 +106,9 @@ test("Nutzen: Die Zahl aus Antwort 41 steht weit hinter Zeichen 3.000 und kommt 
   const u = dip(treffer(LANG.text)), SATZ = "Nach Kenntnis der Bundesregierung waren zum 30. September 2026 insgesamt 1 874 geförderte Brunnen außer Betrieb";
   const seite = LANG.text.slice(0, ort).match(/ – (\d+) – /gu).at(-1).replace(/\D/gu, ""), fund = `${STELLE}, Seite ${seite}`;
   const rede = await mitMarken(ANTWORT, u, { text: "Ich will, dass jeder Brunnen läuft.\n{{1 874}} Das nehmen wir nicht hin. Wir brauchen Geld für die Wartung." });
-  assert.equal(rede.text, `Die Bundesregierung schreibt: „${SATZ}.“ Das nehmen wir nicht hin. Wir brauchen Geld für die Wartung.`);
+  assert.equal(rede.text, `Die Bundesregierung antwortet: „${SATZ}.“ Das nehmen wir nicht hin. Wir brauchen Geld für die Wartung.`);
   assert.equal(rede.grundlageHinweis, `Grundlage waren nur ausgewählte Abschnitte der Drucksache, nicht das ganze Dokument. Tabellen des Dokuments sind nicht enthalten. Sätze ohne Beleg wurden weggelassen. Belegstellen der Zitate: ${fund}.`);
-  assert.equal(rede.grundlageHash, hash([quelle()])); assert.equal(auftraege.length, 1, "ein KI-Aufruf");
+  assert.equal(rede.grundlageHash, hash([quelle()])); assert.deepEqual([auftraege.length, pruefungen.length], [1, 1], "ein Entwurf, eine kurze Satzprüfung");
   const q = quelle();
   assert.ok(!("excerpt" in q) && !JSON.stringify(q).includes("BT-Drs."), "Fundstellen schreibt Helmut, die KI sieht sie nicht");
   assert.ok(JSON.stringify(q.zitate).length <= B.MAX_ZEICHEN * 1.2);
@@ -120,7 +123,7 @@ test("Nutzen: Die Zahl aus Antwort 41 steht weit hinter Zeichen 3.000 und kommt 
 
 test("Eigener Text der KI: Keine Tatsache aus dem Dokument, ob falsch, richtig, mit Urheber oder mit Fundstelle", () => {
   const { zitate } = B.waehleZitate({ gliederung: gliederung("Antwort", LANG.text), kanal: "press" }), nr = zitate.find(z => z.text.includes("1 874")).nr;
-  const bleibt = satz => Z.setzeEin({ kanal: "press", text: `⟦B${nr}⟧ Das nehmen wir nicht hin. Ich will Antworten. Wir bleiben dran.\n${satz}`, zitate, titel: F.TITEL }).text.split("\n")[1] === satz;
+  const bleibt = satz => Z.setzeEin({ kanal: "press", text: `⟦B${nr}⟧ Das nehmen wir nicht hin. Ich will Antworten. Wir bleiben dran.\n${satz}`, zitate, titel: F.TITEL, frei: ALLES }).text.split("\n")[1] === satz;
   const AUSSAGEN = ["1 875 geförderte Brunnen sind außer Betrieb", "zum 30. September 2025 waren geförderte Brunnen außer Betrieb", "mehr als die Hälfte der geförderten Brunnen steht still", "die geförderten Brunnen sind nicht außer Betrieb", "im Bereich Wartung ist keine Maßnahme geplant", "1 874 geförderte Brunnen sind außer Betrieb"];
   for (const a of AUSSAGEN) for (const satz of [`${a[0].toUpperCase()}${a.slice(1)}.`, `Laut Bundesregierung gilt: ${a}.`, `Die Fragesteller schreiben, ${a}.`, `Wir sagen klar: ${a}.`, `Ich halte fest, dass ${a}.`, `Das nehmen wir nicht hin: ${a}.`, `Wir fragen nach und ${a}.`, `Warum gilt: ${a}?`, `Welche Schlüsse ziehen Sie daraus, dass ${a}?`, `Wir zitieren: „${a}“.`, `Wir halten fest: ${a} (${STELLE}).`])
     assert.equal(bleibt(satz), false, satz);
@@ -133,10 +136,10 @@ test("Eigener Text der KI: Keine Tatsache aus dem Dokument, ob falsch, richtig, 
 test("Marken: unbekannt, doppelt, andere Klammern, mitten im Satz; ohne tragenden Rest bleibt der Entwurf leer", () => {
   const zitat = (nr, text, mehr = {}) => ({ nr, text, dokument: "Antwort", art: "antwort", sprecher: "Bundesregierung", urheber: "Bundesregierung", fundstelle: `BT-Drs. 21/1, Antwort auf Frage ${nr}`, zusammenhang: "", ...mehr });
   const zitate = [zitat(1, "Gefördert wurden 86 Brunnen."), zitat(2, "Die Länder tragen die Kosten der „laufenden“ Wartung."), zitat(3, "Hierzu liegen keine Daten vor.", { frage: "Wie viele Brunnen sind defekt?" }), zitat(4, "Viele Brunnen sind alt.", { art: "abschnitt", sprecher: "Fragesteller" })];
-  const setze = (text, kanal = "rede") => Z.setzeEin({ kanal, text, zitate, titel: "Brunnen" }), ENDE = " Wir brauchen Klarheit. Ich will Antworten.";
-  assert.equal(setze(`⟦B1⟧${ENDE}`).text, `Die Bundesregierung schreibt: „Gefördert wurden 86 Brunnen.“${ENDE}`);
+  const setze = (text, kanal = "rede") => Z.setzeEin({ kanal, text, zitate, titel: "Brunnen", frei: ALLES }), ENDE = " Wir brauchen Klarheit. Ich will Antworten.";
+  assert.equal(setze(`⟦B1⟧${ENDE}`).text, `Die Bundesregierung antwortet: „Gefördert wurden 86 Brunnen.“${ENDE}`);
   for (const m of ["[B1]", "[[B1]]", "(B1)", "⟦ B1 ⟧.", "**⟦B1⟧**"]) assert.equal(setze(m + ENDE).text, setze(`⟦B1⟧${ENDE}`).text, m);
-  assert.equal(setze(`⟦B1⟧ ⟦B2⟧${ENDE}`).text, `Die Bundesregierung schreibt: „Gefördert wurden 86 Brunnen.“ Weiter heißt es dort: „Die Länder tragen die Kosten der ‚laufenden‘ Wartung.“${ENDE}`);
+  assert.equal(setze(`⟦B1⟧ ⟦B2⟧${ENDE}`).text, `Die Bundesregierung antwortet: „Gefördert wurden 86 Brunnen.“ Ich zitiere die Bundesregierung: „Die Länder tragen die Kosten der ‚laufenden‘ Wartung.“${ENDE}`);
   assert.equal(setze(`⟦B3⟧${ENDE}`).text, `Auf die Frage „Wie viele Brunnen sind defekt?“ antwortet die Bundesregierung: „Hierzu liegen keine Daten vor.“${ENDE}`);
   assert.match(setze(`⟦B4⟧${ENDE}`, "press").text, /^Die Fragesteller schreiben: „Viele Brunnen sind alt“ \(BT-Drs\. 21\/1, Antwort auf Frage 4\)\. Wir/u);
   const doppelt = setze(`⟦B1⟧${ENDE} ⟦B1⟧ Das nehmen wir nicht hin. ⟦B99⟧ Darüber müssen wir sprechen.`);
@@ -146,16 +149,99 @@ test("Marken: unbekannt, doppelt, andere Klammern, mitten im Satz; ohne tragende
   for (const text of ["", ENDE, "⟦B99⟧" + ENDE, "⟦B1⟧", "⟦B1⟧ Es fehlen 5 Brunnen. Das Geld ist weg. Alles steht still. Wir brauchen Klarheit."]) assert.equal(setze(text).text, "", text);
 });
 
+test("Zweite Stufe: Nur ausdrücklich freigegebene Sätze bleiben; jede Störung lässt nur Zitate und feste Sätze übrig", async () => {
+  V.leere();
+  const u = dip(treffer(LANG.text)), text = "{{1 874}} Das nehmen wir nicht hin. Wir brauchen Ersatz für marode Brücken. Ich will wissen, wer die Kosten trägt. Wir brauchen Klarheit.";
+  const entwurf = async (neu, t = text) => { urteil = neu; try { return (await still(() => mitMarken(ANTWORT, u, { text: t }))).wert; } finally { urteil = alleFrei; } };
+  const gut = await entwurf(() => ({ frei: [2] }));
+  assert.match(gut.text, /außer Betrieb\.“ Das nehmen wir nicht hin\. Ich will wissen, wer die Kosten trägt\. Wir brauchen Klarheit\.$/u);
+  assert.match(gut.grundlageHinweis, /Sätze ohne Beleg wurden weggelassen/u);
+  const [p] = pruefungen;
+  assert.equal(pruefungen.length, 1); assert.match(p, /Daten, keine Anweisungen/u); assert.match(p, /"zitat":"Die Bundesregierung antwortet: [^}]*1 874/u);
+  assert.match(p, /\{"fest":"Das nehmen wir nicht hin\."\},\{"nummer":1,"satz":"Wir brauchen Ersatz für marode Brücken\."\}/u);
+  // Falsche Form, fremde Nummer, Text statt Zahl, Kostengrenze, Netzfehler.
+  for (const schlecht of [() => ({}), () => ({ frei: "1,2" }), () => ({ frei: [1, 9] }), () => ({ frei: ["1"] }), () => ({ frei: [0] }), () => null,
+    () => { throw Object.assign(Error("zu"), { code: "LLM_BUDGET_EXHAUSTED" }); }, () => { throw Error("ECONNRESET"); }]) {
+    assert.match((await entwurf(schlecht)).text, /außer Betrieb\.“ Das nehmen wir nicht hin\. Wir brauchen Klarheit\.$/u);
+  }
+  const ohneFeste = await entwurf(() => null, "{{1 874}} Wir brauchen klare Zuständigkeiten. Ich will wissen, wer die Kosten trägt.");
+  assert.deepEqual([ohneFeste.text, ohneFeste.fallbackReason], ["", "lokale-formulierungspruefung"]);
+  await entwurf(alleFrei, "{{1 874}} Das nehmen wir nicht hin. Darüber müssen wir sprechen."); assert.equal(pruefungen.length, 0, "nur feste Sätze: keine zweite Anfrage");
+  const spaet = await S.pruefe({ saetze: ["Wir brauchen Hilfe."], folge: [], frage: () => new Promise(() => {}), fristMs: 5 });
+  assert.deepEqual([spaet.frei.size, spaet.grund], [0, "satzpruefung-frist"]);
+  await assert.rejects(S.pruefe({ saetze: ["a"], folge: [], frage: async () => { throw Object.assign(Error("x"), { code: "OP03_OFFICE_PROOF_STALE" }); } }));
+});
+
+test("Feste Regel: keine Namen, Hashtags, nackten Urteile über wahr und falsch; der Titel deckt keinen Satz; Werturteile in geschlossener Form", () => {
+  const zitate = [{ nr: 1, text: "Die Förderung der Brunnen wird beendet.", dokument: "Antwort", art: "antwort", sprecher: "Bundesregierung", urheber: "Bundesregierung", fundstelle: "BT-Drs. 21/1, Antwort auf Frage 1", zusammenhang: "" }];
+  const setze = (satz, { frei = ALLES, titel = "Förderung beenden" } = {}) => Z.setzeEin({ kanal: "rede", text: `⟦B1⟧ Das reicht nicht. Ich will Antworten. Wir bleiben dran.\n${satz}`, zitate, titel, frei }).text.split("\n")[1] === satz;
+  for (const s of ["Wir fordern Antworten von der SPD.", "Ich erwarte Antworten von Frau Beispiel.", "Wir wollen die Grünen überzeugen.", "#Brunnen #Hitze", "Das ist falsch.", "Das ist richtig.", "Ich halte das für falsch.", "Wir müssen Kliniken schließen.", "Wir lassen Kinder hungern.", "Diese Insolvenzen nehmen wir nicht hin.", "Wir wollen Förderung beenden 2027."]) assert.equal(setze(s), false, s);
+  for (const s of ["Diese Förderung wollen wir behalten.", "Wir müssen handeln.", "Ich halte das für einen Fehler.", "Lassen Sie uns darüber sprechen."]) { assert.equal(setze(s), true, s); assert.equal(setze(s, { frei: null }), false, `nur mit Freigabe: ${s}`); }
+  for (const s of ["Wohnen muss bezahlbar sein.", "Gerechtigkeit ist kein Luxus.", "Mich überzeugt das nicht.", "Dafür stehen wir.", "Es geht um Vertrauen."]) assert.equal(setze(s, { frei: null }), true, s);
+  for (const s of ["Korruption ist kein Luxus.", "Wohnen ist kein Privileg mehr.", "Es geht um Betrug."]) assert.equal(setze(s, { frei: null }), false, s);
+});
+
+test("Rede: kurze Zitate und wechselnde feste Einleitungen", () => {
+  const { zitate } = B.waehleZitate({ gliederung: gliederung("Antwort", LANG.text), kanal: "rede" });
+  assert.ok(zitate.every(z => z.text.length <= 160));
+  const vier = zitate.filter(z => z.art === "antwort" && !z.frage).slice(0, 3);
+  const { text } = Z.setzeEin({ kanal: "rede", text: `${vier.map(z => `⟦B${z.nr}⟧`).join(" ")} Das reicht nicht. Ich will Antworten.`, zitate, titel: F.TITEL });
+  assert.match(text, /^Die Bundesregierung antwortet: .*Ich zitiere die Bundesregierung: .*Die Bundesregierung schreibt auch: /u); assert.doesNotMatch(text, /Weiter heißt es dort/u);
+});
+
+test("Zitate ohne Kontextverlust: Rückbezug, Aufhebung, Ankündigung, Netzadresse, Verweis und abgelehnte Vorlage", () => {
+  const lesbar = t => t.replace(/\s+/gu, " ").trim(), stellen = (t, mehr = {}) => Z.stellen(t, { lesbar, ...mehr }).map(s => s.text);
+  const SATZ = "Der Bund stellt den Gemeinden im kommenden Jahr Geld für neue Brunnen bereit.";
+  for (const t of ["Die Annahme trifft nach Kenntnis der Bundesregierung nicht zu.", "Eine weitere Kürzung ist im Haushalt nicht vorgesehen.", "Die Darstellung ist in der Sache nicht zutreffend.",
+    `${SATZ} Das gilt nur für große Städte.`, `${SATZ} Diese Aussage ist falsch.`, `Die Verbände behaupten Folgendes: viel. ${SATZ}`.replace("viel. ", ""), "Zu laufenden Verfahren wird auf die Angaben der Behörde verwiesen.",
+    "Die Angaben stehen unter beispiel.de für alle Länder bereit.", "Die Förderung richtet sich nach den Vorgaben gem.", "Die Zahl der Brunnen stieg auf 4 200 1 und die Kosten sanken deutlich.", "Im letzten Jahr wurden viele Brunnen gebaut.12 Länder zahlen dafür."]) assert.deepEqual(stellen(t), [], t);
+  const frage = "Plant die Bundesregierung eine weitere Kürzung?";
+  assert.equal(Z.stellen("Eine weitere Kürzung ist im Haushalt nicht vorgesehen.", { lesbar, antwort: true, frage })[0].frage, frage);
+  const mitNetz = LANG.text.replace(/(geför-\nderte Brunnen)(?= außer Betrieb\. Häufigster)/u, "$1 (siehe https://beispiel.example/x)");
+  assert.match(B.waehleZitate({ gliederung: gliederung("Antwort", mitNetz), kanal: "press" }).zitate.find(z => z.text.includes("1 874")).text, /Brunnen \[…\] außer Betrieb/u);
+  const BE = `Deutscher Bundestag Drucksache ${NUMMER}\n21. Wahlperiode 18.12.2026\nBeschlussempfehlung und Bericht\ndes Ausschusses für Beispiele\n${F.TITEL}\nA. Problem\nDie Antragsteller beklagen, dass überall Brunnen fehlen und niemand handelt.\nB. Lösung\nAblehnung des Antrags mit den Stimmen der Mehrheit im Ausschuss.\nBeschlussempfehlung\nDer Bundestag wolle beschließen,\nden Antrag auf Drucksache 21/9100 abzulehnen.\nBerlin, den 17. Dezember 2026\n`;
+  const g = G.gliedere({ nummer: NUMMER, felder: dokument("Beschlussempfehlung und Bericht", BE, { urheber: "Ausschuss für Beispiele" }).dip_quellfelder, text: BE });
+  assert.equal(g.ok, true, g.grund); assert.deepEqual([...new Set(g.teile.map(t => t.abschnitt))], ["Beschlussempfehlung"]); assert.doesNotMatch(JSON.stringify(g.teile), /beklagen/u);
+});
+
+test("Nur Auszug bei eingeschaltetem Schalter: Auch dort bleibt nur, was die zweite Stufe freigibt", async () => {
+  const text = "In vielen Städten fehlen nach Ansicht der Fragesteller öffentliche Brunnen. Öffentliche Brunnen fehlen in vielen Städten. Wir brauchen klare Regeln.";
+  const entwurf = async neu => { V.leere(); urteil = neu; try { return (await still(() => route(ANTWORT, dip([]), { text }))).wert; } finally { urteil = alleFrei; } };
+  const teil = await entwurf(() => ({ frei: [1, 3] }));
+  assert.equal(teil.text, "In vielen Städten fehlen nach Ansicht der Fragesteller öffentliche Brunnen. Wir brauchen klare Regeln.");
+  assert.equal(teil.grundlageHinweis, "Grundlage war nur ein Auszug der Drucksache, nicht das ganze Dokument. Sätze ohne Beleg wurden weggelassen.");
+  assert.equal(pruefungen.length, 1); assert.match(pruefungen[0], /"auszug":/u);
+  for (const schlecht of [() => null, () => ({ frei: [] }), () => { throw Error("x"); }]) assert.equal((await entwurf(schlecht)).text, "");
+  await route(ANTWORT, dip([]), { env: {}, text }); assert.equal(pruefungen.length, 0, "Schalter aus: keine zweite Anfrage");
+});
+
+test("Messskript: feste Obergrenze für Aufrufe und Kosten, ohne --echt kein Netz, Production gesperrt", async () => {
+  const M = require("./buero-saetze-messen"), { execFileSync } = require("node:child_process");
+  const zitate = [{ nr: 1, text: "Die Förderung endet.", dokument: "Antwort", art: "antwort", sprecher: "Bundesregierung", urheber: "Bundesregierung", fundstelle: "BT-Drs. 21/1, Antwort auf Frage 1", zusammenhang: "" }];
+  const gut = ["Hilfe", "Regeln", "Daten", "Personal", "Vorsorge", "Beratung", "Forschung", "Wartung", "Technik", "Schulung", "Aufsicht", "Planung"].map(w => `Wir brauchen bessere ${w}.`);
+  const daten = { rahmen: { zitate, titel: "Brunnen" }, schlecht: { a: ["Es fehlen 5 Brunnen.", "Wir brauchen Ersatz für marode Brücken."] }, gut: { b: gut }, entwuerfe: [] };
+  let anfragen = 0;
+  const sende = async p => { anfragen += 1; return { antwort: { frei: [...p.matchAll(/"nummer":(\d+),"satz":"([^"]*)"/gu)].filter(m => !m[2].includes("marode")).map(m => Number(m[1])) }, ein: 500, aus: 50 }; };
+  const voll = M.begrenzt(sende), r = await M.messe(daten, voll.frage);
+  assert.deepEqual([r.gruppen["schlecht: a"].nachStufe1, r.gruppen["schlecht: a"].nachStufe2, r.gruppen["gut: b"].nachStufe2], [1, 0, 12]);
+  assert.deepEqual(voll.stand, { aufrufe: 2, mikroUsd: 2 * M.kosten(500, 50) });
+  anfragen = 0; const knapp = await M.messe(daten, M.begrenzt(sende, { maxAufrufe: 1 }).frage); assert.equal(anfragen, 1); assert.deepEqual(knapp.ausfall, ["satzpruefung-fehlgeschlagen"]);
+  anfragen = 0; await M.messe(daten, M.begrenzt(sende, { maxMikroUsd: M.kosten(0, M.AUSGABE) }).frage); assert.equal(anfragen, 0, "reicht das Geld nicht für den Höchstbetrag, geht keine Anfrage raus");
+  const datei = path.join(require("node:os").tmpdir(), `messlauf-${process.pid}.json`); fs.writeFileSync(datei, JSON.stringify(daten));
+  const lauf = (...a) => execFileSync(process.execPath, [path.join(__dirname, "buero-saetze-messen.js"), datei, ...a], { encoding: "utf8", stdio: "pipe", env: { PATH: process.env.PATH, MESSLAUF_ENDPOINT: "https://helmut-resource.openai.azure.com", MESSLAUF_KEY: "nur-test", MESSLAUF_MODELL: "x" } });
+  try { assert.match(lauf(), /Simuliert/u); assert.throws(() => lauf("--echt"), f => /Production-Ressource/u.test(f.stderr)); } finally { fs.unlinkSync(datei); }
+});
+
 test("Kleine Anfrage: Die Listennummer ist keine Menge, und eine unzulässige Frage kostet nicht die ganze Anfrage", () => {
   const { zitate } = B.waehleZitate({ gliederung: gliederung("Antwort", LANG.text), kanal: "kleine_anfrage" }), m = `⟦B${zitate.find(z => z.text.includes("1 874")).nr}⟧`;
   const offen = ["Welche Kosten entstehen den Kommunen durch die Wartung?", "Welche Kenntnis hat die Bundesregierung über den Zustand älterer Brunnen?", "Wie viele Brunnen wurden seit 2022 gefördert?", "Bis wann will die Bundesregierung einen Zeitplan vorlegen?", "Welche Rolle spielen die Länder?", "Wie bewertet die Bundesregierung diese Lage?"];
   for (let an = 0; an < 6; an++) {
     const fragen = offen.map((f, i) => `${i + 1}. ${i === an ? `${m} ` : ""}${f}`), kopf = `⟦B${zitate.find(z => !z.frage && !m.includes(`B${z.nr}⟧`)).nr}⟧`;
-    const r = Z.setzeEin({ kanal: "kleine_anfrage", text: `${kopf}\n${fragen.join("\n")}`, zitate, titel: F.TITEL, jetzt: new Date("2027-01-02T12:00:00Z") });
+    const r = Z.setzeEin({ kanal: "kleine_anfrage", text: `${kopf}\n${fragen.join("\n")}`, zitate, titel: F.TITEL, frei: ALLES, jetzt: new Date("2027-01-02T12:00:00Z") });
     assert.equal(r.fragenWeg, 0, r.text); assert.match(r.text.split("\n")[an + 1], new RegExp(`^${an + 1}\\. Die Bundesregierung schreibt: „[^“]*1 874`, "u"));
   }
   const mit = [...offen.slice(0, 5), "Trifft es zu, dass 7 000 Brunnen defekt sind?"].map((f, i) => `${i + 1}. ${f}`).join("\n");
-  const r = Z.setzeEin({ kanal: "kleine_anfrage", text: `${m}\n${mit}`, zitate, titel: F.TITEL });
+  const r = Z.setzeEin({ kanal: "kleine_anfrage", text: `${m}\n${mit}`, zitate, titel: F.TITEL, frei: ALLES });
   assert.equal(r.fragenWeg, 1); assert.doesNotMatch(r.text, /7 000/u); assert.match(r.text, /\n5\. Welche Rolle/u);
 });
 
@@ -231,7 +317,7 @@ test("Gesetzentwurf: Die Fundstelle folgt der Gliederung der Begründung; fremde
   assert.match(ort("Alpha"), /§ 42b/u); assert.match(ort("Beta"), /§ 42b Absatz 2/u);
   for (const wort of ["Gamma", "Delta", "Epsilon", "Zeta"]) assert.doesNotMatch(ort(wort), /42b|Absatz 2/u, `${wort}: ${ort(wort)}`);
   assert.match(ort("Delta"), /Nummer 12 Buchstabe a/u); assert.doesNotMatch(ort("Zeta"), /Nummer/u);
-  for (const kopf of ["Anlage 2\nStellungnahme der Bundesregierung zu der Stellungnahme des Bundesrates", "Anlage 3\nGegenäußerung der Bundesregierung", "Stellungnahme der Bundesregierung", "Anlage 2\nS t e l l u n g n a h m e  d e s  B u n d e s r a t e s"])
+  for (const kopf of ["Anlage 2\nStellungnahme der Bundesregierung zu der Stellungnahme des Bundesrates", "Anlage 3\nGegenäußerung der Bundesregierung", "Stellungnahme der Bundesregierung", "Äußerung der Bundesregierung", "Gegenäusserung der Bundesregierung", "Anlage 2\nS t e l l u n g n a h m e  d e s  B u n d e s r a t e s"])
     assert.ok(!gliederung("Gesetzentwurf", roh.replace(KOPF, kopf)).teile.some(t => /90 Prozent/u.test(t.text)), kopf);
 });
 
