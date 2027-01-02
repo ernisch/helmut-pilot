@@ -27,6 +27,8 @@ function welt({ anzahl = 90, typ = i => i % 5 < 3 ? "Antrag" : "Gesetzgebung", s
       return w.vorgaenge.filter(v => v.tag >= Date.parse(f.get("published_at").slice(4))).sort((a, b) => b.tag - a.tag)
         .map(v => ({ url: v.url, published_at: new Date(v.tag).toISOString(), bezug: [{ id: v.id, titel: "T", vorgangstyp: v.typ }] }));
     }
+    if (u.pathname.endsWith("/helmut_anbieter_fenster")) return [...w.konten].filter(([k, n]) => n > 0 && k.split("|").length === 3
+      && Date.parse(k.split("|")[2]) >= Date.parse(f.get("fenster_start").slice(4))).map(([k]) => ({ schluessel: k.split("|").slice(0, 2).join("|") }));
     if (u.pathname.endsWith("/rpc/helmut_dip_juengste_staende")) {
       const ids = f.get("p_vorgang_ids").slice(1, -1).split(",");
       A(ids.length <= 12);
@@ -124,12 +126,15 @@ test("429 und Ausfall: ein Abruf, dann eine Stunde Ruhe für alle; danach geht e
   }
 });
 
-test("Ein dauerhaft unlesbarer Vorgang hält die übrigen nicht auf und wird einmal am Tag versucht", async () => {
+test("Ein dauerhaft unlesbarer Vorgang hält die übrigen nicht auf und wird alle drei Tage versucht", async () => {
   const w = welt({ anzahl: 30 }), kaputt = w.vorgaenge.slice(0, 2).map(v => v.id);
   w.antwort = id => id === kaputt[0] ? () => json({}, 404) : id === kaputt[1] ? () => json({ id, typ: "Fremd" }) : null;
-  for (let t = 0; t < 2; t++) await w.tag(t);
+  for (let t = 0; t < 7; t++) await w.tag(t);
   A.equal(w.alter().filter(Number.isFinite).length, 28);
-  for (const id of kaputt) A(w.abrufe.filter(a => a.id === id).length <= 3, "höchstens je UTC-Tag einmal");
+  for (const id of kaputt) {
+    const tage = [...new Set(w.abrufe.filter(a => a.id === id).map(a => Math.floor(a.zeit / TAG)))];
+    A(tage.length >= 2 && tage.every((t, i) => !i || t - tage[i - 1] >= 3), String(tage));
+  }
 });
 
 test("Tagesgrenze und zwei gleichzeitige Worker: nie mehr als 180 Abrufe, kein Vorgang doppelt", async () => {

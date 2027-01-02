@@ -11225,7 +11225,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
   if (!Array.isArray(values) || values.length>20) return "";
   const pdf=value=>{
     try { const u=new URL(value); return u.protocol==="https:" && u.hostname==="dserver.bundestag.de"
-      && !u.username && !u.password && !u.port && !u.search && /^\/(?:bt[dp]|br[dp])\/(?:\d{2}|\d{4})\/.+\.pdf$/.test(u.pathname) ? u.href : ""; }
+      && !u.username && !u.password && !u.port && !u.search && /^\/(?:bt[dp]\/\d{2}\/[^?]+|brd\/\d{4}\/[^?]+|brp\/\d{1,4})\.pdf$/.test(u.pathname) ? u.href : ""; }
     catch { return ""; }
   };
   if (!values.length && dipSeite && source.dipDokumentUrl===articleHref && pdf(articleHref)) {

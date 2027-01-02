@@ -253,10 +253,37 @@ async function main() {
     }
     const bad=copy(dto);bad.dipBeratungsstaende[0].originalUrl="https://fremd.example/";assert.equal(ui.renderDipBeratungsstand(bad,d.url),"");
   });
+  await test("Echte Bundesratsadressen gelten beim Lesen, Speichern und Anzeigen; fremde und erfundene nicht", async () => {
+    const drucksache = require("./fixtures/dip-originale-20261127/292778.json").fundstelle;
+    const setze = (url, art) => { const p = list.documents[0]; p.zuordnung = p.fundstelle.herausgeber = "BR";
+      p.dokumentart = p.fundstelle.dokumentart = art; p.fundstelle.pdf_url = url; };
+    assert.equal(drucksache.pdf_url, "https://dserver.bundestag.de/brd/2026/0684-26.pdf");
+    for (const [url, art] of [[drucksache.pdf_url, "Drucksache"], ["https://dserver.bundestag.de/brp/1067.pdf", "Plenarprotokoll"]]) {
+      setze(url, art);
+      const s = await store().speichern(await read()), d = { ...doc(), dipBeratungsstaende: [s] };
+      assert.equal(s.positionenVollstaendig, true);
+      const html = client().renderDipBeratungsstand({ ...d, ...H.quellenhinweisFelder(d, d.url) }, d.url);
+      assert(html.includes("Beratungsstand laut DIP: Überwiesen") && html.includes(`href="${url}"`), url);
+    }
+    for (const url of ["https://fremd.example/brp/1067.pdf", "https://dserver.bundestag.de/brp/26/0000-26.pdf", "https://dserver.bundestag.de/brd/26/0684.pdf"]) {
+      setze(url, "Drucksache");
+      const s = await read();
+      assert.deepEqual([s.positionenVollstaendig, s.positionen], [false, []], url);
+    }
+  });
+  await test("Ein Schritt ohne PDF oder aus der Europakammer nimmt dem Vorgang nicht den Stand", async () => {
+    for (const aendere of [p => delete p.fundstelle.pdf_url, p => { p.zuordnung = "EK"; }]) {
+      list = { numFound: 2, cursor: "", documents: [copy(originalPosition), { ...copy(originalPosition), id: "777" }] };
+      aendere(list.documents[1]);
+      const s = await store().speichern(await read()), d = { ...doc(), dipBeratungsstaende: [s] };
+      assert.deepEqual([s.vorgang.beratungsstand, s.positionenVollstaendig, s.positionen], ["Überwiesen", false, []]);
+      assert(client().renderDipBeratungsstand({ ...d, ...H.quellenhinweisFelder(d, d.url) }, d.url).includes("Verfahrensverlauf ist nicht vollständig belegt"));
+    }
+  });
   await test("Bundesratsbeschluss, Fortsetzung und Nachtrag verlieren ihre Institution und Einschraenkung nicht",async()=>{
     // Deklarierter synthetischer Gegenfall, kein neuer amtlicher Bundesratsbeleg.
     const p=list.documents[0];p.zuordnung="BR";p.fundstelle.herausgeber="BR";
-    p.fundstelle.pdf_url="https://dserver.bundestag.de/brp/26/0000-26.pdf";
+    p.fundstelle.pdf_url="https://dserver.bundestag.de/brp/1067.pdf";
     p.fortsetzung=true;p.nachtrag=true;
     const s=await read(),d={...doc(),dipBeratungsstaende:[s]}, dto={...d,...H.quellenhinweisFelder(d,d.url)};
     const html=client().lageSourceRow(dto);
