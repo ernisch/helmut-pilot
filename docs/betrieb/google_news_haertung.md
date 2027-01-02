@@ -1,5 +1,9 @@
 # Google-News-Härtung — Design, Grenzwerte, Rollback
 
+> **Historisch seit 02.01.2027.** Der Google-News-Abruf samt Gate, Retry, Schutzschalter und Cooldown ist entfernt
+> ([Abbauplan, Schritt D](quellenabbau-plan-20261231.md)). Die Schalter unten wirken nicht mehr. Abrufabstand und Gedächtnis
+> geteilter Suchen liegen jetzt in `lib/helmut/quellen-abrufgrenze.js`.
+
 **Stand:** 2026-07-17 · **Status:** über PR #102 gemergt und deployt (Beweisläufe H1–H3:
 `production_beweisprotokoll.md` §8). Die Statusangabe „NICHT deployt" unten war der Stand
 vor dem Merge. Ursachenanalyse: `docs/betrieb/google_news_drosselung_analyse.md`.

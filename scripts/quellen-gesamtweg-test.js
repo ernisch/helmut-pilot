@@ -108,7 +108,7 @@ function makeLage(profile, sources, selected) {
   A.equal(L.gespeicherterTextGueltig(lage), true); return lage;
 }
 (async () => {
-  const sourceDeps = { hardeningConfig: () => ({ enabled: false }),
+  const sourceDeps = { 
     crawlAllSources: async () => ({ rawItems: docs.slice(0, 25), results: [{ ok: true, items: docs }] }),
     persistRohdokumente: async input => { input.forEach(d => raw.set(d.id, structuredClone(d)));
       return { ok: true, neuIds: input.map(d => d.id), bestaetigteIds: input.map(d => d.id),

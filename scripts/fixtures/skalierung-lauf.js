@@ -98,8 +98,7 @@ function welt({ profile, ausfall = [], drosselung = 0, dokumenteJeWeg = 2, decke
 
   w.attrappen = (u) => ({
     now: u.jetzt,
-    hardeningConfig: () => ({ enabled: false, sharedPathDedup: false, sharedPathWindowMs: 0 }),
-    createGate: () => null, sharedLedger: () => null,
+    sharedLedger: () => null,
 
     crawlAllSources: async (quellen) => {
       w.abrufe += 1;

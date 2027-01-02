@@ -804,7 +804,6 @@ test("Wirtschaftsdienst speichert erfolgreiche Artikel und holt nur offene Origi
     return [quittung];
   } });
   const deps = { env, now: () => momentan, handler: P.HANDLER, quellenbelegSpeicher: () => belege,
-    hardeningConfig: () => ({ enabled: false }),
     klassen: { belege: async () => ({ erlaubt: true, slot: "offline" }), gebeFrei: async () => {} },
     crawlAllSources: (quellen, optionen) => C.crawlAllSources(quellen, { ...optionen,
       fetchUrl: async url => {

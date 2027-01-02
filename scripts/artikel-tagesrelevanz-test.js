@@ -29,7 +29,7 @@ function welt({ roh = [aktuell, alt], geladen = [aktuell, alt, ausserhalbAuswahl
   const fail = name => () => { w.forbidden.push(name); throw Error("Verboten: " + name); };
   w.source = { id: "synthetische-quelle", freshnessWindow: "2026-11-14T00Z",
     payload: { art, quelle: { id: "synthetisch" } } };
-  w.deps = { env: modern ? env : {}, now: () => now, hardeningConfig: () => ({ enabled: false }),
+  w.deps = { env: modern ? env : {}, now: () => now, 
     crawlAllSources: async () => ({ rawItems: roh, results: [{ ok: true, items: geladen }] }),
     persistRohdokumente: async items => {
       const rows = items.map(D.toRawDocumentRow), neu = rows.filter(r => !w.archiv.has(r.id));

@@ -513,7 +513,6 @@ async function main() {
     const ergebnis = await scalable.HANDLER.source_fetch(basisAuftrag, {
       klassen: { belege: async () => ({ erlaubt: false, grund: "klasse-voll", slot: null }), gebeFrei: async () => {} },
       crawlAllSources: async () => { abgerufen = true; return { results: [{}], rawItems: [] }; },
-      hardeningConfig: () => ({ enabled: false })
     });
     assert.strictEqual(ergebnis.zurueckgestellt, true);
     assert.match(ergebnis.grund, /klassengrenze-belegt: quellenabruf/);
@@ -524,7 +523,6 @@ async function main() {
     await scalable.HANDLER.source_fetch(basisAuftrag, {
       klassen: { belege: async () => ({ erlaubt: true, slot: "s-1" }), gebeFrei: async (slot) => { freigaben.push(slot); } },
       crawlAllSources: async () => { throw new Error("google-timeout"); },
-      hardeningConfig: () => ({ enabled: false })
     }).catch(() => null);
     assert.deepStrictEqual(freigaben, ["s-1"]);
   });

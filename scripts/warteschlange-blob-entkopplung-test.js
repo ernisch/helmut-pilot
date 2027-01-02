@@ -269,8 +269,7 @@ async function main() {
     const deps = SP.workerDeps({
       now: () => Date.parse("2026-08-19T07:00:00Z"),
       env: { HELMUT_SCALABLE_PIPELINE: "on" }, klassen: klassenAttrappe(),
-      hardeningConfig: () => ({ enabled: false, sharedPathDedup: false, sharedPathWindowMs: 0 }),
-      createGate: () => null, sharedLedger: () => null,
+      sharedLedger: () => null,
       crawlAllSources: async () => ({
         results: [{ ok: true, sourceId: "q1" }],
         rawItems: [rohitem(1), rohitem(2), rohitem(3)]
@@ -472,8 +471,7 @@ async function main() {
       const deps = {
         env, klassen: klassenAttrappe(),
         claim: q.claim, finish: q.finish, extendLease: q.extendLease,
-        hardeningConfig: () => ({ enabled: false, sharedPathDedup: false, sharedPathWindowMs: 0 }),
-        createGate: () => null, sharedLedger: () => null,
+        sharedLedger: () => null,
         crawlAllSources: async ([quelle]) => ({
           results: [{ ok: true, sourceId: quelle.id }],
           rawItems: Array.from({ length: itemsProQuelle }, (_, j) =>

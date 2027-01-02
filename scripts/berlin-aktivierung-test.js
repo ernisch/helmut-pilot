@@ -607,20 +607,18 @@ function rollbackTests() {
 // Diese drei Punkte sind im adversarialen Review aufgefallen und werden hier festgeschrieben,
 // damit sie nicht stillschweigend kippen.
 function adversarialBefunde() {
-  const { isGoogleNewsSource } = require("../lib/helmut/google-news-hardening");
   const P = require("../lib/helmut/quellenarchitektur/understanding-priority");
 
-  // 11a-c: Greifen Google-Drossel, Retry und Circuit Breaker auch für die Berliner Wege?
-  // Die Erkennung läuft über die URL, nicht über eine Quellenliste — ein Berliner Google-Weg
-  // ohne Erkennung würde die Drossel umgehen und genau den Sturm auslösen, den B1 beschreibt.
+  // 11a-c: Kein aktiver Berliner Weg darf auf Google zeigen, weder nach seiner Methode noch nach seiner Adresse.
+  const zeigtAufGoogle = (q) => [q.url, q.rssUrl, ...(q.rssUrls || [])].some((u) => /news\.google\./i.test(String(u || "")));
   const quellen = pAktiv.aktiv.filter((a) => berlinIds.includes(a.id)).map((a) => ({ id: a.id, src: a.source }));
   const googleWege = B.berlinWegeAusSeed().filter((w) => w.aktiviert && w.method === "googlenews_search").map((w) => w.id);
   const direktWege = B.berlinWegeAusSeed().filter((w) => w.aktiviert && w.method !== "googlenews_search").map((w) => w.id);
-  check("11a Kein aktivierter Berliner Weg laeuft ueber Google; die Gate-Erkennung bleibt URL-basiert und trifft eine Google-Suchadresse",
-    googleWege.length === 0 && isGoogleNewsSource({ url: "https://news.google.com/rss/search?q=x", type: "news" }) && googleWege.every((id) => isGoogleNewsSource((quellen.find((q) => q.id === id) || {}).src || {})),
-    googleWege.filter((id) => !isGoogleNewsSource((quellen.find((q) => q.id === id) || {}).src || {})).join(","));
-  check("11b Die 3 Berliner Direktfeeds (LPD, Tagesspiegel, rbb24) laufen NICHT über das Google-Gate (Provider-Trennung bleibt)",
-    direktWege.length === 3 && direktWege.every((id) => !isGoogleNewsSource((quellen.find((q) => q.id === id) || {}).src || {})));
+  check("11a Kein aktivierter Berliner Weg laeuft ueber Google (Methode und Adresse)",
+    googleWege.length === 0 && quellen.length > 0 && quellen.every((q) => !zeigtAufGoogle(q.src)),
+    quellen.filter((q) => zeigtAufGoogle(q.src)).map((q) => q.id).join(","));
+  check("11b Die 3 Berliner Direktfeeds (LPD, Tagesspiegel, rbb24) sind geplant und tragen ihre eigene Adresse",
+    direktWege.length === 3 && direktWege.every((id) => { const q = quellen.find((x) => x.id === id); return q && /^https:/.test(q.src.rssUrl || q.src.url || "") && !zeigtAufGoogle(q.src); }));
   check("11c Jede Plan-Quelle trägt die Item-Obergrenze in den Crawler (maxItems)",
     quellen.every((q) => Number(q.src.maxItems) === 16));
 

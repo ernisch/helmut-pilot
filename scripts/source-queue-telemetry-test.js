@@ -18,7 +18,7 @@ function fixture({ items = [first, first, second], result = {}, persistence, ext
     itemCount: items.length, items, startedAt: "2026-11-15T12:54:00.000Z", finishedAt: "2026-11-15T12:54:00.321Z",
     durationMs: 321, retryCount: 2, duplicateItems: 1, ignoredItems: 0, ...result };
   const deps = P.workerDeps({ env: { HELMUT_SOURCE_MODE: "on", HELMUT_EXEC_LOCATION: "test-region", HELMUT_SUPABASE_TIMEOUT_MS: "1000" },
-    now: () => at, hardeningConfig: () => ({ enabled: false }),
+    now: () => at, 
     crawlAllSources: async () => { calls.crawl++; return { rawItems: items, results: [measured] }; },
     persistRohdokumente: async () => { calls.persist++; return persistence || {
       ok: true, neuIds: [id(first)], bestaetigteIds: [id(first), id(second)], vorhandene: 1 }; },

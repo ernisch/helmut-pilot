@@ -94,8 +94,6 @@ check("ko-enrichment-backfill: execute/bypassBudget nur bei POST wirksam",
     /Understanding-OUTPUT-Frische[\s\S]{0,200}BEWUSST NICHT hart/.test(serverSource));
   check("Health-Report ok=false bei überfälligem Cron",
     /ok: ok && overdueCrons\.length === 0 && axes\.ok/.test(serverSource));
-  check("Crawl-Lauf persistiert googleUrlResolution (nicht nur Console-Log)",
-    /googleUrlResolution: crawl\.googleUrlResolution/.test(schedulerSource));
 
   // ── 5) Radar-Mention-Quellen-Nachladen (Struktur + Deckel) ────────────────
   // Deckel haengt an radarState.MENTION_CAP (Audit-Folgebranch): ein eigener,

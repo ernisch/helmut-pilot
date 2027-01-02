@@ -85,9 +85,8 @@ const aktivIds = plan.aktiv.map((p) => p.id);
   const legacy = { id: katalog.legacy_source_id, crawlMethod: "rss", type: "media", rssUrl: alt, maxItems: 8 };
   const zuordnung = new Map([[legacy.id, legacy]]);
   const quelle = toCrawlerSource(katalog, zuordnung);
-  check("Gemeinsame Google-Quelle plant die aktive Katalog-URL mit vorhandenen Abrufgrenzen",
-    quelle.url === katalog.url && quelle.rssUrl === katalog.url && quelle.rssUrls.length === 1 && quelle.rssUrls[0] === katalog.url
-    && quelle.maxItems === 8 && quelle.crawlMethod === "rss" && quelle.retrievalPathId === katalog.id);
+  check("Alte Google-Katalogzeile überschreibt die Abrufadresse einer Quelle nicht mehr",
+    quelle.rssUrl === alt && quelle.maxItems === 8 && quelle.crawlMethod === "rss" && quelle.retrievalPathId === katalog.id);
   check("Fremder Host oder Anbieter verändert den bisherigen Abrufweg nicht",
     toCrawlerSource({ ...katalog, url: "https://fremd.invalid/rss/search?q=soziales" }, zuordnung).rssUrl === alt
     && toCrawlerSource({ ...katalog, publisher_id: "fremd" }, zuordnung).rssUrl === alt);

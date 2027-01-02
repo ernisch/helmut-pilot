@@ -126,10 +126,8 @@ function baueWelt(config = {}) {
         failedSources: 0,
         newCandidateItems: rawItems.length,
         skippedSources: 0,
-        circuitOpenSources: 0,
         sharedSkippedSources: 0,
         retriesTotal: 0,
-        googleGate: null,
         googleUrlResolution: null
       };
     },
@@ -160,14 +158,10 @@ function baueWelt(config = {}) {
       welt.crawlRuns.unshift(saved);
       return saved;
     },
-    listCrawlRuns: async () => [],
     recordProcessRun: async (entry) => { welt.processRuns.push(entry); return { ok: true, vollstaendig: true }; },
     recordPipelineError: async (e) => { welt.pipelineFehler.push(e); return { ok: true }; },
     acquireLock: async () => true,
     releaseLock: async () => {},
-    hardeningConfig: () => ({ enabled: false }),
-    createGate: () => null,
-    evaluateCooldown: () => ({ active: false, skipGoogle: false, reason: null }),
     sharedLedger: () => null,
     persistSourceCrawlTelemetry: async () => ({ ok: true }),
     insertSourceCrawlTelemetry: async () => ({ ok: true })

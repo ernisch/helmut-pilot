@@ -236,7 +236,7 @@ async function diagnose(fn) {
     // Handler-Abschluss nach Callback kontrolliert stoppen: kein Speicheradapter
     // und keine nachgelagerte Verarbeitung fuer diesen Einbindungsnachweis.
     await assert.rejects(P.HANDLER.source_fetch({ id: "synthetischer-auftrag", payload: job.payload }, {
-      env: native.deps.env, now: native.deps.now, hardeningConfig: () => ({ enabled: false }),
+      env: native.deps.env, now: native.deps.now, 
       enrichEurlexExcerpt: async (items, s, deps) => {
         callback++; assert.equal(s.eurlexExcerptApproved, true);
         assert.equal(deps.deadlineMs, c.deps.deadlineMs - 21000);

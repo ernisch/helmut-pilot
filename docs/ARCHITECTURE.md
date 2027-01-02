@@ -143,7 +143,8 @@ Drei sauber getrennte Ebenen (Details:
 - **Herausgeber** (`publishers`) — wer veröffentlicht; einmal je Domain; trägt eine
   Belegfunktion (`official_primary`, `direct_interest`, `journalistic`,
   `data_source`, `aggregator`).
-- **Abrufweg** (`retrieval_paths`) — wie abgerufen wird (RSS, API, HTML, Google News);
+- **Abrufweg** (`retrieval_paths`) — wie abgerufen wird (RSS, API, HTML; `googlenews_search` nur
+  noch in alten, ausgeschalteten Datenbankzeilen);
   mit Status und Aktivierungsmodus.
 - **Paket** (`packages`) — wofür gebündelt wird; Profile bekommen Pakete über den
   Resolver, nicht einzelne Quellen.
@@ -185,9 +186,9 @@ Deutschland als unaufgelöst fest; [Paketzuweisungstest](../scripts/paketzuweisu
 prüft die automatische Zuordnung ohne Kernänderung.
 
 **Ersatzwege und Quellenzustände.** Freigegebene Ersatzwege bleiben explizit und
-belegt: reparierte, verifizierte Feed-URLs ersetzen früher defekte Wege; Google News
-bleibt als `googlenews_search`-Suchweg mit echtem Herausgeberbezug sichtbar und wird
-nie als Herausgeber ausgegeben. `HELMUT_SOURCE_MODE=on` liest relational; der
+belegt: reparierte, verifizierte Feed-URLs ersetzen früher defekte Wege. Google News
+wird nicht mehr abgerufen ([Abbauplan, Schritt D](betrieb/quellenabbau-plan-20261231.md));
+alte Zeilen und Aufträge bleiben lesbar und enden ohne Abruf. `HELMUT_SOURCE_MODE=on` liest relational; der
 Altkatalog `lib/helmut/sources.js` ist nur Fallback bei leerem oder nicht ladbarem Plan
 (bytegleich getestet, Rechtepause und Landesmodule beachtet). Der Abdeckungsbericht
 (`quellenarchitektur/abdeckungspruefung.js`) markiert `abruf_gestoert`,
@@ -244,12 +245,8 @@ Profilauswahl und die Prüfung von Mandatsbezug und Fundstelle gelten bei der
 Ausgabe. PDF und ICS speichern zulässige Fakten je bestätigtem Originalteil mit
 Fassungsfingerabdruck. Ein Retry prüft Katalog, Rechte, Zugriff und Dokumentliste
 erneut. Identische geprüfte Teile desselben Auftrags brauchen keine weitere
-Originalreservierung. Öffentliche Google-Suchen verwenden bestätigte
-Originaladressen auch über Slots hinweg, wenn Abrufweg-ID, Fund-URL, Titel,
-Publikationszeit und Herausgeberhost belegt passen. Für die aktiven
-Katalog-Einzelabfragen zählt die bestätigte Feed-URL. Personensuchen prüfen
-vor der Linkauflösung den gespeicherten Profilbezug und den zugehörigen
-Tages- oder Archiv-Feed. Sie übernehmen keine gemeinsam gespeicherten Suchbelege.
+Originalreservierung. Personensuchen laufen über GDELT und prüfen vor dem Abruf
+den gespeicherten Profilbezug. Sie übernehmen keine gemeinsam gespeicherten Suchbelege.
 
 Der Abdeckungsbericht vergleicht aktive Abrufwege und Paketbedarf mit Tagesmanifest,
 Queue und Ergebnisbelegen. Wiederkehrende Archivschlüssel behalten die Fälligkeit
@@ -407,7 +404,7 @@ einen Zustand ab (gesund · eingeschränkt · ausgefallen · inaktiv · unbekann
 |---|---|
 | **Mandantenreihenfolge der Crons (fair, persistent)** | `cron-fairness.js` |
 | Plan bauen (relational vs. Katalog) | `quellenarchitektur/source-mode.js` |
-| Abruf, Feed-Parsing, Retry | `crawler.js`, `google-news-hardening.js` |
+| Abruf, Feed-Parsing, Abrufabstand | `crawler.js`, `quellen-abrufgrenze.js` |
 | Lauf-Orchestrierung, Locks, Telemetrie | `scheduler.js`, `source-telemetry.js`, `crawl-run-state.js` |
 | Dedup + Fundstellen | `dedup.js`, `quellenarchitektur/dedup-global.js` |
 | **Vorgangsidentität (Anker, Cluster, Kennung)** | `vorgang-identity.js` |

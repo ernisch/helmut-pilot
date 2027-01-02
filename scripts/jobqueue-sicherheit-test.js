@@ -100,8 +100,7 @@ async function main() {
   abschnitt("3 · Manipulierte Auftragsnutzdaten");
   {
     const d = {
-      hardeningConfig: () => ({ enabled: false, sharedPathDedup: false, sharedPathWindowMs: 0 }),
-      createGate: () => null, sharedLedger: () => null,
+      sharedLedger: () => null,
       crawlAllSources: async () => ({ results: [{ ok: true }], rawItems: [] }),
       // Option B (2026-08-19): der Handler persistiert relational (neuIds statt Blob-Write).
       persistRohdokumente: async () => ({ ok: true, neuIds: [], vorhandene: 0 }),

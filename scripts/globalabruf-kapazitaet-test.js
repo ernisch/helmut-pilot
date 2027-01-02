@@ -51,8 +51,7 @@
 // Production-Laufs verrechnet, nicht aus Gate-Parametern nachgebildet. Das ist fuer die
 // Kapazitaetsaussage der genauere Weg (es ist der echte Netzaufwand), heisst aber auch: diese
 // Suite bemerkt KEINE Regression, die die Nebenlaeufigkeit des Abrufs veraendert
-// (`HELMUT_GOOGLE_CONCURRENCY`, `HELMUT_GOOGLE_MIN_SPACING_MS`, `CRAWLER_TIMEOUT_MS`,
-// `HELMUT_GLOBALPHASE_ABRUF_STUFE`). Wer daran etwas aendert, braucht dafuer einen eigenen
+// (`CRAWLER_TIMEOUT_MS`, `HELMUT_GLOBALPHASE_ABRUF_STUFE`). Wer daran etwas aendert, braucht dafuer einen eigenen
 // Nachweis. Zur Stufengroesse gibt es eine harte, datenunabhaengige Schranke, die hier in
 // Abschnitt 1 mitgeprueft wird: eine Stufe wartet auf ihre langsamste Quelle, also ist
 // `Summe der Stufenmaxima` eine Untergrenze der Abrufdauer — und diese Summe kann beim
@@ -71,7 +70,7 @@ process.env.HELMUT_V3_STORE = "on";
 process.env.HELMUT_SOURCE_MODE = "on";
 process.env.SUPABASE_URL = "http://127.0.0.1:9";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "offline-test-kein-geheimnis";
-process.env.HELMUT_GOOGLE_HARDENING = "off";
+process.env.HELMUT_SHARED_PATH_DEDUP = "off";
 delete process.env.HELMUT_CRON_GLOBALPHASE;
 delete process.env.HELMUT_CRON_GLOBALABRUF;
 
@@ -371,8 +370,8 @@ function baueDeps(protokoll, rohitems) {
         results: quellen.map((q) => ({ sourceId: q.id, sourceName: q.name, ok: true, itemCount: 0, items: [], durationMs: 0, retryCount: 0, status: "ok" })),
         rawItems: rohitems.slice(von, bis),
         checkedSources: quellen.length, successfulSources: quellen.length, failedSources: 0,
-        newCandidateItems: bis - von, skippedSources: 0, circuitOpenSources: 0,
-        sharedSkippedSources: 0, retriesTotal: 0, googleGate: null, googleUrlResolution: null
+        newCandidateItems: bis - von, skippedSources: 0,
+        sharedSkippedSources: 0, retriesTotal: 0
       };
     },
     dipAktiv: () => false,
@@ -395,14 +394,10 @@ function baueDeps(protokoll, rohitems) {
       protokoll.laeufe.push(run);
       return run;
     },
-    listCrawlRuns: async () => [],
     recordProcessRun: async () => ({ ok: true }),
     recordPipelineError: async () => ({ ok: true }),
     acquireLock: async (name) => { protokoll.sperren.push(name); return true; },
     releaseLock: async (name) => { protokoll.freigaben.push(name); },
-    hardeningConfig: () => ({ enabled: false }),
-    createGate: () => null,
-    evaluateCooldown: () => ({ active: false, skipGoogle: false, reason: null }),
     sharedLedger: () => null,
     persistSourceCrawlTelemetry: async () => ({ ok: true }),
     insertSourceCrawlTelemetry: async () => ({ ok: true })
