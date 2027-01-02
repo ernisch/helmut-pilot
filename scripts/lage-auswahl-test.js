@@ -159,6 +159,42 @@ const nur = async (profile, x) => (await lage(profile, [x, vorgang("bund", "Bund
     A(ids.includes("termin"), "Der heutige Termin fiel heraus: " + ids);
     A.equal(ids.length, 12); A.equal(ids.filter(id => /^[a-e]$/.test(id)).length, 4);
   });
+  // Drucksache mit echtem gespeichertem Terminstand: Ausschusstagesordnung im amtlichen Aufbau, erfundener Inhalt.
+  const beraten = async (id, nummer, tag, am = vor(9)) => {
+    const E = require("../lib/helmut/quellen-bundestag-termine"), T = require("../lib/helmut/parlamentsbelege-produkt"), D = require("../lib/helmut/dedup");
+    const DIP = require("../lib/helmut/dip"), S = require("../lib/helmut/scheduler"), titel = `Strompreise im Betrieb ${id} senken`;
+    const auszug = `Die Strompreise im Betrieb ${id} sollen nach dem Antrag für alle Beschäftigten dauerhaft sinken.`;
+    const q = E.QUELLEN.find(x => T.rolle({ parliamentType: "Bundestag", committees: ["Wirtschaft und Energie"] }, x) === "Hauptausschuss");
+    const row = { ...D.toRawDocumentRow(S.dipDocToRawItem({ volltext: { auszug, zeichen: auszug.length, hash: "a".repeat(64) }, ...DIP.normalizeDrucksache({ id: 990000 + nummer, titel, drucksachetyp: "Antrag", dokumentart: "Drucksache",
+      datum: am.slice(0, 10), wahlperiode: 21, urheber: [{ titel: "Fraktion Beispiel", einbringer: true }], vorgangsbezug: [{ id: String(880000 + nummer), titel, vorgangstyp: "Antrag" }],
+      fundstelle: { pdf_url: `https://dserver.bundestag.de/btd/21/081/210${nummer}.pdf` } }) })), retrieved_at: am };
+    const text = `Mitteilung\nBerlin, den 5. November 2026\nDie Tagesordnung der 59. Sitzung des Ausschusses\n${tag}, 10:30 Uhr\nTagesordnungspunkt 1\nSynthetischer Testgegenstand\nBT-Drucksache 21/${nummer}`;
+    const ordnung = E.tagesordnung(q, { url: "https://www.bundestag.de/resource/blob/999999/fixture.pdf", listedDay: "2026-11-06", listedMeeting: "59", revision: 0, visibility: "nichtoeffentlich" },
+      Buffer.from("%PDF-deklarierte-Fiktion"), [text]);
+    const [doc] = await T.mitGespeichertenStaenden([row], { leseParlamentsStaende: async () => [{ q, stand: E.baueStand(q, [ordnung], vor(0.1), "a".repeat(64)) }], now: () => JETZT });
+    return vorgang(id, titel, { docs: [doc], ebene: "bund", am });
+  };
+  const ENERGIE = mandat("lokal-energie", "Niedersachsen", { committees: ["Arbeit und Soziales", "Wirtschaft und Energie"] });
+  await test("Heute Beratenes steht vor morgen Beratenem, beides vor Vorlagen ohne nahen Termin", async () => {
+    const pool = [...alt(3), await beraten("freitag", 8121, "Freitag, dem 13. November 2026"), await beraten("morgen", 8122, "Donnerstag, dem 12. November 2026"),
+      await beraten("heute", 8123, "Mittwoch, dem 11. November 2026")];
+    const { ids } = await lage(ENERGIE, pool), rest = l => l.filter(id => !["heute", "morgen"].includes(id));
+    A.deepEqual(ids.slice(0, 2), ["heute", "morgen"], "Reihenfolge: " + ids);
+    const ohne = (await lage(ENERGIE, pool.filter(x => !["vg-heute", "vg-morgen"].includes(x.ko.vorgang_id)))).ids;
+    A.deepEqual(rest(ids), ohne, "Alles ohne nahen Termin behält seine Ordnung");
+    mock.timers.setTime(Date.parse("2026-11-11T21:30:00Z"));
+    try { A.deepEqual((await lage(ENERGIE, pool)).ids, ids, "Den ganzen Berliner Tag gleich"); } finally { mock.timers.setTime(JETZT); }
+    const fremd = (await lage(mandat("lokal-fremd", "Niedersachsen", { interests: ["Strompreise"] }), pool)).ids;
+    A(!["heute", "morgen"].includes(fremd[0]), "Der Termin eines fremden Ausschusses ordnet nichts um: " + fremd);
+  });
+  await test("Ein morgen beratener Vorgang bekommt auch bei vollen Plätzen einen Platz", async () => {
+    const { ids } = await lage(ENERGIE, [...alt(11), await beraten("morgen", 8122, "Donnerstag, dem 12. November 2026"), klinik("n1"), klinik("n2")]);
+    A.equal(ids.length, 12); A.equal(ids[0], "morgen", String(ids));
+  });
+  await test("„Neu“ steht nur an Karten, bei denen für das Mandat seit dem letzten Werktag etwas neu ist", async () => {
+    const { aus } = await lage(NORD, [...alt(3), klinik("neu")]), status = Object.fromEntries(aus.vorgaenge.map(k => [k.vorgangId.slice(3), k.status]));
+    A.deepEqual(status, { alt0: "", alt1: "", alt2: "", neu: "neu" });
+  });
   await test("Eine Meldung nur über andere Länder steht nicht in der Lage, im eigenen Land schon", async () => {
     A.equal(await nur(NORD, REGION), false, "Niedersachsen sieht eine Meldung über Berlin und Brandenburg");
     const amt = { text: "Nach Angaben des Amtes für Statistik Berlin-Brandenburg arbeiteten in Berlin und Brandenburg mehr Beschäftigte in Krankenhäusern.", ebene: "land", am: GESTERN };
