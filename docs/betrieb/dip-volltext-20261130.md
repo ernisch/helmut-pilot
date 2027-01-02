@@ -220,7 +220,7 @@ der zweiten Stufe. Fällt diese aus, kommt keiner durch. **Ob die zweite Stufe s
 
 **Messlauf vor dem Einschalten.** Nur mit Ja des Betreibers: `node scripts/buero-saetze-messen.js <daten.json> --echt`. Er schickt alle
 Sätze dreimal durch Stufe 2, dazu sechs vorgegebene und sechs echte erste Entwürfe. Er nutzt dasselbe Azure-Konto und Luna-Deployment wie
-Production, darum 9 s Abstand und Start nur zwischen 17:00 und 23:30 UTC. Geplant sind 68 Anfragen, höchstens 90 und 0,20 USD über
+Production, darum 9 s Abstand und Start nur zwischen 17:00 und 23:30 UTC. Geplant sind rund 70 Anfragen, höchstens 90 und 0,20 USD über
 alle Starts zusammen (`.helmut-lokal/buero-messlauf-verbrauch.json`). Der Schlüssel kommt aus `MESSLAUF_KEY` oder dem macOS-Schlüsselbund.
 Bestanden nur, wenn kein glatt falscher Satz und höchstens 2 % der Unterstellungen mindestens einmal durchkommen und Stufe 2 mindestens 80 %
 der guten Sätze erhält; höchstens 10 % der Satzprüfungen dürfen ausfallen oder länger
