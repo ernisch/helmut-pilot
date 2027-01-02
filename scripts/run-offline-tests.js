@@ -125,6 +125,7 @@ const WERKZEUG_VERWEIGERUNG = new Set([
 const DENYLIST = new Set([
   "artikel-warteschlange-datenbank-test.js", // Pflicht im produktionsnahen Morgen mit isolierter PostgreSQL und PostgREST
   "textauszuege-leeren-datenbank-test.js", // läuft im selben PostgreSQL-Pflichtschritt am Ende von quellenrechte-sperre-datenbank-test.js
+  "bundestag-ausschuss-tagesordnungen-datenbank-test.js", // läuft im selben PostgreSQL-Pflichtschritt am Ende von quellenrechte-sperre-datenbank-test.js
   "quellenrechte-sperre-datenbank-test.js", // eigener fail-closed PostgreSQL-Schritt im Required-Check (HELMUT_REQUIRE_PG=1; Migration, Abbruch, Rückweg)
   "ko-quellenfassungen-datenbank-test.js", // eigener Pflichtschritt PG17/PostgREST; keine positive Abnahme ohne native Umgebung
   "speicherentlastung-datenbank-test.js", // echte PostgreSQL- und PostgREST-Prüfung im Datenbankschritt

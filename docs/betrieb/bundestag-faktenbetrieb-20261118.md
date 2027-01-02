@@ -36,6 +36,28 @@ Nutzungsvorbehalt. Die Probe belegt Zugangsbedingungen zum Prüfzeitpunkt.
 | Plenum | [Tagesordnungen](https://www.bundestag.de/parlament/plenum/tagesordnungen) | [PDF](https://www.bundestag.de/resource/blob/473452/Tagesordnung-komplett.pdf) mit gemeinsamem Programm |
 | Sitzungskalender | [Amtlicher Kalender](https://www.bundestag.de/parlament/plenum/sitzungskalender) | [ICS 2026](https://www.bundestag.de/resource/blob/1103938/Parlamentstermine_2026_ics.ics) und [ICS 2027](https://www.bundestag.de/resource/blob/1193892/Parlamentstermine_2026_ics-1-.ics), Jahr aus den Terminfeldern |
 
+### Nachtrag 02.01.2027: weitere Ausschüsse
+
+Geprüft am 02.01.2027: `robots.txt` sperrt keine der Adressen, alle Seiten, Listen und PDF antworteten mit HTTP 200 und ohne Vorbehalt in den
+Antwortköpfen. Einstieg ist jeweils `https://www.bundestag.de/ausschuesse/` mit dem Pfad unten, die Liste steht auf dieser Seite. Gespeichert
+werden dieselben Tatsachen wie bei den ersten drei Ausschüssen. Die Kennungen stehen in `lib/helmut/quellen-bundestag-termine.js`.
+
+| Ausschuss | Pfad | Ausschuss | Pfad |
+| --- | --- | --- | --- |
+| Finanzen | `a07_finanzen/wp21_a07_Tagesordnung` | Haushalt | `a08_haushalt/tagesordnungen` |
+| Gesundheit | `gesundheit/tagesordnungen` | Inneres | `inneres/tagesordnungen` |
+| Auswärtiges | `a03_auswaertiges/tagesordnungen` | Verteidigung | `verteidigung/tagesordnungen` |
+| Recht, Verbraucherschutz | `recht-verbraucherschutz/tagesordnungen` | Verkehr | `verkehr/tagesordnungen` |
+| Bildung, Familie | `a13_Bildung-Familie-Senioren-Frauen-und-Jugend/tagesordnungen` | Umwelt | `umwelt/tagesordnungen` |
+| Landwirtschaft | `Landwirtschaft/wp21_a10_Tagesordnungen` | Wohnen, Kommunen | `a24_wohnen/Tagesordnungen` |
+| Forschung | `forschung/tagesordnungen` | Entwicklung | `entwicklung/tagesordnungen` |
+| Europäische Union | `europa/tagesordnungen` | Kultur, Medien | `a22_kultur/tagesordnungen` |
+| Menschenrechte | `a17_menschenrechte/tagesordnungen` | Tourismus | `a20_tourismus/tagesordnungen` |
+| Sport, Ehrenamt | `sport_und_ehrenamt/tagesordnungen` | Wahlprüfung, Immunität | `geschaeftsordnung/tagesordnungen` |
+
+Nicht dabei ist der Petitionsausschuss: Seine Seite listet nur Berichte über öffentliche Sitzungen, keine Tagesordnungen.
+Migration: `20270102210000_bundestag_ausschuss_tagesordnungen.sql`, noch nicht angewendet.
+
 HTML, PDF und ICS bleiben zur Faktenerkennung kurzzeitig im Arbeitsspeicher.
 Der vorhandene Quellenjob prüft der Reihe nach Katalog und Rechte,
 `robots.txt`, Abrufziel und Antwortsignale. Weiterleitungen werden vor einem

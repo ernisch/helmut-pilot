@@ -11,7 +11,8 @@ const ORDNER = path.join(__dirname, "../supabase/migrations"), NAME = "202612302
 const lies = name => fs.readFileSync(path.join(ORDNER, name), "utf8");
 const PG = { host: process.env.HELMUT_TEST_PG_HOST || "", port: process.env.HELMUT_TEST_PG_PORT || "5432", user: process.env.HELMUT_TEST_PG_USER || "postgres" };
 const lit = wert => wert === null ? "null" : "'" + String(wert).replaceAll("'", "''") + "'";
-const RBB = "20261231170000_rbb24_sperre.sql", FREIGABE = "20261231160000_bundestag_termine_freigabe.sql", TERMINE = require("../lib/helmut/quellen-bundestag-termine").QUELLEN;
+const RBB = "20261231170000_rbb24_sperre.sql", FREIGABE = "20261231160000_bundestag_termine_freigabe.sql", TERMINE = require("../lib/helmut/quellen-bundestag-termine").QUELLEN
+  .filter(q => q.packageId !== "pkg-" + q.id); // Die übrigen Ausschüsse prüft bundestag-ausschuss-tagesordnungen-datenbank-test.js.
 let pass = 0;
 const check = (name, fn) => { fn(); pass++; console.log("  PASS  " + name); };
 
@@ -393,4 +394,4 @@ async function textauszuege() {
   if (T.verfuegbar() || process.env.HELMUT_REQUIRE_PG === "1") pass += await T.lauf();
   else console.log("  OFFEN Textauszüge leeren: PostgREST ist nicht vorhanden (HELMUT_TEST_POSTGREST_BIN).");
 }
-if (main()) textauszuege().then(() => console.log(`PASS ${pass}  FAIL 0`), e => { console.error(e); process.exitCode = 1; });
+if (main()) Promise.resolve().then(() => { pass += require("./bundestag-ausschuss-tagesordnungen-datenbank-test").lauf(); }).then(textauszuege).then(() => console.log(`PASS ${pass}  FAIL 0`), e => { console.error(e); process.exitCode = 1; });
