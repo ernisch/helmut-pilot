@@ -3,6 +3,7 @@
 // Nur neue Eingangsfaelle, vorhandene synthetische Artikelformen und echter
 // Quellenhandler. Kein historischer Mengenlauf, Netz, Modell oder Datenbank.
 const A = require("node:assert/strict"), crypto = require("node:crypto");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const P = require("../lib/helmut/scalable-pipeline"), D = require("../lib/helmut/dedup"),
   R = require("../lib/helmut/roh-quellenstaende"), T = require("../lib/helmut/artikel-tagesrelevanz"),
   F = require("../lib/helmut/briefing-frische"), B = require("../lib/helmut/bundestag-artikelstand"),

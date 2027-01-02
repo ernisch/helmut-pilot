@@ -1,4 +1,5 @@
 "use strict";
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const A = require("node:assert/strict"), Q = require("../lib/helmut/quellenrechte"), C = require("../lib/helmut/crawler");
 let n = 0;
 const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name); };

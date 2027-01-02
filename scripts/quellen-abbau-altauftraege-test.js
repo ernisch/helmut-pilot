@@ -3,6 +3,7 @@
 // Abbauplan Schritt A: Aufträge und Dokumente bleiben gespeichert, wenn ihre Quelle aus dem Katalog entfernt wird. Ein Auftrag
 // einer gesperrten Quelle endet dann gewollt, ein Auftrag einer erlaubten Quelle bleibt sichtbar. Ohne Netz, Modell, Production.
 const A = require("node:assert/strict");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const P = require("../lib/helmut/scalable-pipeline"), Auf = require("../lib/helmut/relevanz-aufraeumen");
 const Katalog = require("../lib/helmut/sources"), Rechte = require("../lib/helmut/quellenrechte");
 const Frist = require("../lib/helmut/quellen-medienfrist"), R = require("../lib/helmut/artikel-tagesrelevanz");

@@ -24,6 +24,7 @@ function contains(hay, needle) { return String(hay).includes(needle); }
 
 // Viele Katalogquellen sind seit 30.12.2026 wegen fehlender Rechte pausiert. Hier zählt nur die
 // Zuordnung zum Profil, deshalb werden sie für diese Suite geöffnet. Die Sperre prüft quellenrechte-test.js.
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 for (const q of require("../lib/helmut/sources").v1Sources)
   if (q.rechtePause && !q.preparedOnly) Object.assign(q, { active: true, rechtePause: false });
 const safety = require("../lib/helmut/sourceSafety");

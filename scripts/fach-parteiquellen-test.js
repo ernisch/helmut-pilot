@@ -1,5 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const S = require("../lib/helmut/quellenarchitektur/seeds/fach-parteiquellen");
 const P = require("../lib/helmut/quellenarchitektur/seeds/packages");
 const R = require("../lib/helmut/quellenarchitektur/profile-packages");

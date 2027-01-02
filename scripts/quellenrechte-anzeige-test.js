@@ -2,6 +2,7 @@
 // Die Rechteliste gilt auch beim ANZEIGEN gespeicherter Inhalte. Echte Kundenwege mit erfundenen Daten im Arbeitsspeicher,
 // kein Netz, kein Modell, keine Datenbank. Mit dem Code vor dieser Regel zeigen die Wege den gesperrten Vorgang.
 const A = require("node:assert/strict");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const S = require("../lib/helmut/storage"), P = require("../lib/helmut/publication-eligibility"), D = require("../lib/helmut/decisions");
 const Q = require("../lib/helmut/quellenrechte"), B = require("../lib/helmut/briefing-speicher"), L = require("../lib/helmut/briefing-lauf");
 const T = require("../lib/helmut/tagespaket-auslieferung"), LB = require("../lib/helmut/quellen-lektuerebeleg");

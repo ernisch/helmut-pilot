@@ -1258,7 +1258,7 @@ async function handleRequest(request, response) {
       if (scoped && body.office !== true) return anlassFehlt();
       const [commProfile, interactions] = await Promise.all([activeProfile(politicianId), getInteractions(politicianId)]);
       let decision = body.decision;
-      let recheckOffice;
+      let recheckOffice, grundlage = null;
       if (body.office === true) {
         const requested = body.decision || {};
         const identity = (value, camel, snake) => {
@@ -1295,10 +1295,12 @@ async function handleRequest(request, response) {
           if (!await recheckOffice()) return anlassFehlt();
         } else {
           // Ein neuer Korpusstand darf keinen Entwurf zur überholten Fassung starten.
-          const aktuell = require("./lib/helmut/buero-auswahl").ansicht(
-            await buildV3Briefing(commProfile, politicianId), new Date());
+          const frisch = await buildV3Briefing(commProfile, politicianId);
+          const aktuell = require("./lib/helmut/buero-auswahl").ansicht(frisch, new Date());
           if (!aktuell.some(item => item.vorgangId === vorgangId && item.knowledgeObjectId === koId
             && item.bueroQuellenbindung === requested.bueroQuellenbindung)) return anlassFehlt();
+          // Gespeicherter Text derselben Drucksache, gebunden an das eben gebaute Briefing dieses Mandats.
+          grundlage = await require("./lib/helmut/buero-grundlage").lade({ decision, items: frisch.items });
         }
       }
       const generate = () => generateCommunicationDraft({
@@ -1307,7 +1309,8 @@ async function handleRequest(request, response) {
         decision,
         profile: commProfile,
         learningProfile: buildLearningProfile(interactions),
-        office: body.office === true
+        office: body.office === true,
+        ...(grundlage ? { grundlage } : {})
       });
       const result = await (scoped ? op03Runtime.withApprovedOffice(politicianId, recheckOffice, generate) : generate());
       if (scoped && (result.fallbackReason === "op03-buero-beleg-geaendert"
