@@ -19,7 +19,7 @@ const ko = id => ({ id, vorgang_id: "vg-" + id, understanding_status: "complete"
       matches++; assert.equal(p, profile); assert.equal(pool.length, 16);
       return current.map(k => ({ knowledge_object_id: k.id }));
     }, profile, profile.id);
-    assert.equal(matches, 1); assert.equal(rows.length, 12);
+    assert.equal(matches, 1); assert.equal(rows.length, 16); // zwölf Plätze und ein Drittel Reserve
     assert(rows.some(k => k.id.startsWith("aktuell-")));
     assert.equal(new Set(rows.map(k => k.id)).size, rows.length);
   });

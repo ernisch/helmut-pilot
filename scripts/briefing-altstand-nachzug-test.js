@@ -188,7 +188,7 @@ test("Radar behält einen gebundenen Vorgang bei einer fehlerhaften Begleitquell
   const gebunden = { id: "rd-a", title: "Belegter Artikel", url: "https://example.invalid/artikel" };
   let stapel = 0;
   const lese = vm.runInNewContext(source.slice(start, end) + "\ngetPruefSourcesByVorgaengeIntern", {
-    require: name => require("../lib/helmut/" + name.slice(2)), v3StoreReady: () => true,
+    require: name => require("../lib/helmut/" + name.slice(2)), v3StoreReady: () => true, pruefquellenSelect: () => "id",
     koQuellenRequest: async () => ++stapel % 2 === 0 ? Promise.reject(Error("Stapel nicht lesbar"))
       : [{ id: "ko-vg-0", vorgang_id: "vg-0", ko_document_links: [
         { knowledge_object_id: "ko-vg-0", raw_document_id: gebunden.id, raw_documents: gebunden }
