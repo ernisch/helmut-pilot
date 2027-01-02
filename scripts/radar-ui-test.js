@@ -116,7 +116,7 @@ check("Zwei DIP-Karten: jede mit eigenem Stand, der allgemeine Vorbehalt einmal 
 const dipKarten = dipRadar.split("data-dip-beratungsstand").slice(1);
 check("Der fehlende Abrufbeleg steht in Kurzform nur an der betroffenen DIP-Karte",
   dipAnzahl("Kein gespeicherter Abrufbeleg") === 1 && dipAnzahl("Ohne genannte Abrufzeit") === 0
-  && dipKarten[0].includes("Kein gespeicherter Abrufbeleg.") && dipKarten[1].includes("Zuletzt abgerufen: 2026-07-11"));
+  && dipKarten[0].includes("Kein gespeicherter Abrufbeleg.") && dipKarten[1].includes("Zuletzt abgerufen: 11.07.2026, 07:00 Uhr."));
 api.setBriefing({ engine: "v3", currentRadarState: state });
 
 // 1) Radar rendert (nicht Leerzustand).

@@ -500,6 +500,25 @@ test("Grüner Betrieb sendet genau ein Lebenszeichen je Tag", async () => {
   assert.equal(w.gesendet[0].event_type, "heartbeat"); assert.equal(w.gesendet[0].ok, true);
 });
 
+// Vorfall 30.12.2026: Fünf Aufträge warteten seit 29.12. 01:15 Uhr Berlin auf die Freigabe des Herausgebers
+// (`zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben`). Als sie 24 Stunden alt wurden, zählte
+// die Alarmzählung sie als neu überfällig, obwohl der Betriebsstatus sie beim Alter bewusst auslässt.
+test("Wartende Freigabe-Fälle sind keine neue kritische Warteschlange", async () => {
+  const zaehle = async rows => (await A.zaehleNeue(B.queueKritisch, { seitMs: Date.parse("2026-12-30T00:10:00Z"),
+    bisMs: Date.parse("2026-12-30T00:40:00Z"), storage: { supabaseRequest: async () => rows } })).anzahl;
+  const wartet = last_error => ({ last_error });
+  const freigabe = Array.from({ length: 5 }, () => wartet("zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben"));
+  assert.equal(await zaehle(freigabe), 0, "fehlende Freigabe ist kein neuer Rückstau");
+  assert.equal(await zaehle([wartet("zurueckgestellt: artikel-abseits: pdf-ohne-freigabe"),
+    wartet("zurueckgestellt: titel-only: inhalt-video")]), 0, "Rechte- und Nur-Titel-Fälle zählen nicht");
+  // Echte Rückstände bleiben neu: unbekannter Grund, fehlende Quellenbindung und ein Auftrag ohne Grund.
+  assert.equal(await zaehle([...freigabe, wartet("zurueckgestellt: artikelkontext-offen: quelle-nicht-gebunden"),
+    wartet("zurueckgestellt: budget-nicht-verfuegbar"), wartet(null)]), 3, "echter Rückstau wird nicht ausgeblendet");
+  // Ähnlich klingende Gründe sind keine Freigabe-Fälle.
+  assert.equal(await zaehle([wartet("zurueckgestellt: artikelkontext-offen: herausgeber-nicht-freigegeben und mehr"),
+    wartet("herausgeber-nicht-freigegeben")]), 2, "nur die exakt belegten Rechtegründe sind ausgenommen");
+});
+
 test("Zählung nutzt die bestehenden Abschlussregeln und liest nur begrenzt", async () => {
   const pfade = [];
   const zaehle = async (code, rows) => (await A.zaehleNeue(code, { seitMs: Date.parse("2026-12-21T08:00:00Z"),

@@ -744,7 +744,7 @@ async function main() {
     const quelle = { ...person, rssUrl: archive, rssUrls: [archive] };
     const alt = { jobType: "source_fetch", idempotencyKey: "archiv", tenantId: "fixture", priority: 300, maxAttempts: 3,
       freshnessWindow: altTag + "T00Z", dueAt: altTag + "T03:00:00Z",
-      payload: { art: "person-archiv", quelle: { ...quelle, name: "Mara Beispiel News-Suche" } } };
+      payload: { art: "person-archiv", quelle } };
     const auftrag = { ...alt, dueAt: tag + "T03:15:00Z", payload: { ...alt.payload, quelle } };
     const manifestHash = "c".repeat(64), fehlerCommit = "a".repeat(40), fixCommit = "b".repeat(40);
     w.plan = { tag, manifestHash, zustand: "offen", cursor: 0, auftraege: [auftrag] };
@@ -785,7 +785,7 @@ async function main() {
     w.laufendeJobs = [];
     alt.payload.quelle = { ...alt.payload.quelle, url: "https://example.invalid/andere-quelle" };
     assert.equal((await pruefen()).erlaubt, false);
-    alt.payload.quelle = { ...quelle, name: "Mara Beispiel News-Suche" };
+    alt.payload.quelle = quelle;
     const vorher = structuredClone(w.plan);
     const verbucht = [];
     w.reserviere = ({ schluessel }) => {

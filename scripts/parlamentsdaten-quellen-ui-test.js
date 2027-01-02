@@ -178,9 +178,10 @@ test("Fachpublikationen zeigen Autoren, Lizenz und gebundene Originale in Briefi
 test("Destatis zeigt amtlichen RSS-Hinweis, Originaldatum, Original- und Nutzungslink in allen Quellenansichten", () => {
   for (const canonical of [false, true]) for (const [name, render] of Object.entries(renderers)) {
     const html = render(destatisDto(canonical));
-    for (const text of ["Statistisches Bundesamt (Destatis)", dsItem.title, dsItem.publishedAt,
+    for (const text of ["Statistisches Bundesamt (Destatis)", dsItem.title, "Veröffentlicht 16.11.2026, 08:00 Uhr.",
       "Unverändertes ganzes Satzpräfix", "weiterer Artikeltext und Bilder nicht übernommen"])
       assert(html.includes(text), `${name}/${canonical}: ${text}`);
+    assert(!/\d{4}-\d{2}-\d{2}T/.test(html.replace(/<[^>]+>/g, " ")), `${name}: kein Zeitpunkt in Rohform`);
     assert(html.includes(`href="${dsItem.url}"`), name);
     assert(html.includes('href="https://www.destatis.de/DE/Service/Impressum/_inhalt.html"'), name);
     assert(!html.includes("CC BY"), name);

@@ -165,6 +165,26 @@ dürfen nicht mehr angewendet werden. Entfallen ist außerdem der Shadow-Pilot (
 erlaubte Feeds abrief; die PARDOK-Sonden rufen den brandenburgischen Export nicht mehr ab. Ein Paket ohne Weg, für das
 weder Datenbank noch Katalog einen erlaubten Weg kennen, führt die Paket-Inventur als inaktiv („keine erlaubte Quelle“). Prüfung: `scripts/quellen-abbau-e-katalog-test.js`.
 
+**Stand 02.01.2027, Schritt I (gebaut):** Schritt H ist seit 02.01.2027, 08:22 UTC in Production angewendet (0 Google-Wege). Entfernt sind die
+Leser, für die es weder einen laufenden Weg noch gespeicherte Daten gibt: der Name aus einer Google-Adresse (`googleSuchurl`), der
+Google-Archivvergleich (`archivQuelleZumVergleich`), die Suchwegauszüge samt Schalter `HELMUT_SUCHWEGAUSZUEGE`, die Prüfung von
+`gespeicherteGoogleLinks` (alte Quittungen bleiben gültig) und die leere Auflösungsquote im Alarm. Die Personensuche über GDELT ist unverändert.
+
+Der Archivvergleich überbrückte zwei Schreibweisen desselben Auftrags (Wechsel am 12.12.2026, Fenster sieben Tage). Seit dem 30.12.2026 entstehen
+keine Archivaufträge mehr. Betroffen wäre nur ein noch offener Tagesplan von vor dem 20.12.2026.
+
+Bewusst geblieben:
+
+- Sperren und Schutz: `quellenrechte.js`, `quelleGesperrt`, die Google-Sperre und `google_proxy` in `crawler.js`, die Linkprüfungen in
+  `client.js`, `server.js`, `radarState.js`, `scheduler.js`, `storage.js`, die Warnungen in `abdeckungspruefung.js`, `quellen-medienfrist.js`.
+- Leser gespeicherter Dokumente mit Google-Fundstelle: `quellenstand-bindung.js`, `radar-veroeffentlichungen.js`, `storage.js`, `quellen-auszug.js`.
+- Gespeicherte Läufe: `googleGate`, `googleUrlResolution`, `cooldown`, `circuitOpenSources`. Jeder Schreibvorgang verdichtet auch alte
+  Läufe neu; ohne diese Felder gingen ihre Werte verloren. Sie können weg, sobald kein Lauf von vor dem 02.01.2027 mehr gespeichert ist.
+- `googlenews_search` in `model.js`, `catalog.js`, `source-mode.js`: erkennt einen zurückgekehrten Weg und hält den Rückweg von H offen
+  (`google_wege_archiv` bis mindestens 09.01.2027). Der CHECK-Constraint bleibt.
+- `person-archiv` und `istArchivweg`: Datenbankfunktion, Fristen und wartende Altaufträge kennen diese Art.
+- Die Messwerkzeuge `scripts/quellen-pruefstand*.js`.
+
 ## 4. Pflichtbereiche nach dem Abbau
 
 **Umgesetzt am 01.01.2027 (Schritt F, vorgezogen, ohne Migration).** Pflicht ist ein Bereich nur, wenn die
