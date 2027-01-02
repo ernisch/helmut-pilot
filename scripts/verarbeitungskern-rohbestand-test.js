@@ -63,7 +63,7 @@ function attrappe(mode){
     }
     throw Error("unerwarteter Zugriff "+url);
   };
-  const context={require:req,process:{env:{HELMUT_SCALABLE_PIPELINE:"on"}},Buffer,Map,Set,Date,console,
+  const context={require:req,...require("../lib/helmut/redact"),process:{env:{HELMUT_SCALABLE_PIPELINE:"on"}},Buffer,Map,Set,Date,console,
     v3StoreReady:()=>true,v3SkipReason:()=>"offline",supabaseStoreId:"main",supabaseRequest:request,
     RAW_DOCUMENT_BULK_CHUNK:100,RAW_DOC_ID_CHUNK:100,
     V3_RAW_DOCUMENT_COLUMNS:Object.keys(normalized[0]),pickColumns:(row,cols)=>Object.fromEntries(cols.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]))};
