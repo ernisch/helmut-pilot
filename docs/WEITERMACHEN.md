@@ -46,6 +46,7 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
   - **Einschalten, nur mit Ja des Betreibers:** erst den Code ausrollen, dann in der geschützten Betriebsumgebung den Wert von
     `HELMUT_ORIGINALABRUFE_TAG` lesen und mit dem Bedarf unten vergleichen, dann `20270102210000_bundestag_ausschuss_tagesordnungen.sql`
     anwenden. Rückweg: gleichnamige `rollback_`-Datei. Ohne die Migration ruft der neue Code nichts Zusätzliches ab.
+    Nach der Anwendung den Eintrag `AUSSCHUSSWEGE` in `scripts/fixtures/live-plan.js` entfernen und die Prüfpunkte von `live-plan` anpassen.
   - **Mehrlast:** Abgerufen wird nur, wo ein eingeschaltetes Mandat ordentlich oder stellvertretend sitzt, einmal je Tagesplan und Ausschuss:
     drei Seiten und ein bis fünf PDF. In der Sitzungswoche vom 16.12.2026 wären es für alle 20 Ausschüsse 113 Abrufe, davon 53 PDF.
   - **Grenze:** Kommt eine Änderungs- oder Ergänzungsmitteilung, die Helmut nicht vollständig erklären kann, verschwindet die Sitzung aus dem
