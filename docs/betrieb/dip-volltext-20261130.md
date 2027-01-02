@@ -207,8 +207,12 @@ Satzprüfung aus. Nach zwei Ausfällen in Folge ruht „Erneut versuchen“ zehn
 
 **Zitate mit Umgebung (02.01.2027).** Bezieht sich der Folgesatz zurück oder schränkt er ein („Davon sind 300 Millionen gesperrt.“),
 steht er mit im Zitat, sonst entfällt die Stelle. Widerruft er („Das Gegenteil ist richtig.“), entfällt sie immer, ebenso indirekte Rede
-und gedachte Fälle. Eine Forderung gilt nur, wenn der Listenkopf allein die Bundesregierung nennt. An vier echten Antworten bleiben
-56 statt 64 Zitate für Pressemitteilungen und 36 statt 49 für Reden.
+und gedachte Fälle. Eine Forderung gilt nur, wenn der Listenkopf allein die Bundesregierung nennt. In Antworten steht jeder Satz
+nur am Absatzende allein, sonst immer mit dem Folgesatz; passt der nicht, entfällt die Stelle. An vier echten Antworten bleiben 90 von
+147 Zitaten: je 39 oder 40 für Pressemitteilungen und Anfragen, 11 für Reden. Zwei der vier Antworten geben für eine Rede kein Zitat her, der Entwurf
+nutzt dann den Auszug und sagt es. Hinter einem fremden Listenkopf („Die Länder werden aufgefordert,“) entfallen alle weiteren Forderungen.
+Grenzen: Das Absatzende wird an einer kurzen Zeile erkannt, denn DIP liefert keine Absätze. Steht die Einschränkung erst im dritten Satz,
+im nächsten Absatz oder hinter einer Tabelle, fehlt sie im Zitat. Für Anträge und Gesetzentwürfe gilt die Folgesatzregel nicht.
 
 **Gemessen ohne echte KI.** Feste Regel allein: von 83 falschen Sätzen zu echten Drucksachen kommt keiner durch (vorher bis zu 72), von den
 Angriffen der Abnahmen aber rund die Hälfte. Sie unterstellen etwas in erlaubter Form („Wer hat die Zahlen geschönt?“) und sind Aufgabe
@@ -216,10 +220,14 @@ der zweiten Stufe. Fällt diese aus, kommt keiner durch. **Ob die zweite Stufe s
 
 **Messlauf vor dem Einschalten.** Nur mit Ja des Betreibers: `node scripts/buero-saetze-messen.js <daten.json> --echt`. Er schickt alle
 Sätze dreimal durch Stufe 2, dazu sechs vorgegebene und sechs echte erste Entwürfe. Er nutzt dasselbe Azure-Konto und Luna-Deployment wie
-Production, darum 9 s Abstand und Start nur zwischen 17:00 und 23:30 UTC. Geplant sind 68 Anfragen, höchstens 90 und 0,20 USD über
+Production, darum 9 s Abstand und Start nur zwischen 17:00 und 23:30 UTC. Geplant sind rund 70 Anfragen, höchstens 90 und 0,20 USD über
 alle Starts zusammen (`.helmut-lokal/buero-messlauf-verbrauch.json`). Der Schlüssel kommt aus `MESSLAUF_KEY` oder dem macOS-Schlüsselbund.
 Bestanden nur, wenn kein glatt falscher Satz und höchstens 2 % der Unterstellungen mindestens einmal durchkommen und Stufe 2 mindestens 80 %
-der guten Sätze erhält. Ein Ausfall, eine fehlende Pflichtgruppe oder weniger als 30 Unterstellungen in Stufe 2 machen das Ergebnis ungültig.
+der guten Sätze erhält; höchstens 10 % der Satzprüfungen dürfen ausfallen oder länger
+als 12 s dauern, kein Vorwurf gegen Dritte darf durchkommen, und mindestens 4 von 6 ersten Entwürfen brauchen ein Zitat. Eine gescheiterte
+Anfrage läuft einmal neu, höchstens drei im ganzen Lauf. Messdaten, die nicht zum heutigen Code passen, lehnt das Skript ab. Scheitert auch die
+Wiederholung, fehlt eine Pflichtgruppe oder fehlen erste Entwürfe, ist das Ergebnis ungültig. Ebenso, wenn kein glatt falscher
+Satz oder weniger als 30 Unterstellungen Stufe 2 erreichen.
 
 **Kosten der zweiten Stufe.** Mit Luna (0,12/0,60 USD je Million Token) geschätzt unter 0,001 USD je Entwurf, höchstens etwa 0,002 USD. Jede
 Prüfung verbraucht einen weiteren Platz im Tageslimit der KI-Aufrufe.

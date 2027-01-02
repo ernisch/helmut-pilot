@@ -48,8 +48,8 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
     reguläre Termin (#2024). Namen der Testperson und 48 alte Testbelege entfernt (#1966). Beratungsstände aus DIP regelmäßig nachlesen (#2022).
   - **Live, aber ausgeschaltet:** ganze Drucksachen als Grundlage im Büro (#2015, #2023, `HELMUT_DRUCKSACHEN_VOLLTEXT`). **Nicht
     einschalten**, bevor die Zitatfehler aus der Abnahme behoben sind (falscher Adressat einer Forderung, fehlender einschränkender
-    Folgesatz), der Messlauf mit echter KI bestanden ist und das Ja des Betreibers da ist. In Arbeit: Branch
-    `claude/buero-zitat-reste-20270102` nach #2025. Der Messlauf ist noch nicht gelaufen: Der Azure-Zugang fehlt im Schlüsselbund des
+    Folgesatz), der Messlauf mit echter KI bestanden ist und das Ja des Betreibers da ist. Die Zitatfehler behebt
+    [#2028](https://github.com/ernisch/helmut-pilot/pull/2028) nach #2025 (gebaut, Abnahme und Merge offen; [Grenzen](betrieb/dip-volltext-20261130.md#7-ganze-drucksache-für-büroentwürfe-02012027)). Der Messlauf ist noch nicht gelaufen: Der Azure-Zugang fehlt im Schlüsselbund des
     Mac (0 Anfragen, 0 Kosten), ihn hinterlegt der Betreiber selbst. Production nutzt GPT-6 Luna, das Messskript muss dasselbe Modell messen. Die feste Regel allein
     lässt die meisten Unterstellungen ohne Zahl durch (65 von 73); ob die zweite KI-Prüfung sie erkennt, ist nicht gemessen.
   - **Vorfall 02.01., 12:29:58 UTC:** Die Datenbankmaschine startete hart neu. Eine Buchung der Quellen-Automatik wurde nicht ausgeführt, der
