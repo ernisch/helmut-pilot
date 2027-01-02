@@ -1,6 +1,7 @@
 "use strict";
 // Geprüft wird hier die Reparaturkette am Morgen, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
 // Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 require("./fixtures/quellenrechte-offen")();
 
 // Beschleunigter, kleiner Reparaturmorgen auf dem ausgecheckten Code.

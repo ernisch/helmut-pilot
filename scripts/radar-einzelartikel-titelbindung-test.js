@@ -1,6 +1,7 @@
 "use strict";
 // Geprüft wird hier die Titel- und Datumsbindung, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
 // Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 require("./fixtures/quellenrechte-offen")();
 // Nur neue Artikelanzeigefaelle, vorhandene synthetische Paketquellen und echte
 // Producer-/Appreaderlogik. Keine alten Gruppen, Modelle, DB oder Quellenabrufe.

@@ -128,9 +128,9 @@ check("jeder Herausgeber genau einmal je Domain (Dedup)", (() => {
   const byDom = {}; for (const p of M.publishers) if (p.canonical_domain) byDom[p.canonical_domain] = (byDom[p.canonical_domain] || 0) + 1;
   return Object.values(byDom).every((c) => c === 1);
 })());
-check("Bundestag: 1 Herausgeber mit >=2 Abrufwegen (Herausgeber 1:n Abrufweg)", (() => {
-  const bt = M.publishers.filter((p) => p.canonical_domain === "bundestag.de");
-  return bt.length === 1 && M.retrievalPaths.filter((p) => p.publisher_id === bt[0].id).length >= 2;
+check("Bundesregierung: 1 Herausgeber mit >=2 Abrufwegen (Herausgeber 1:n Abrufweg)", (() => {
+  const br = M.publishers.filter((p) => p.canonical_domain === "bundesregierung.de");
+  return br.length === 1 && M.retrievalPaths.filter((p) => p.publisher_id === br[0].id).length >= 2;
 })());
 
 console.log("== Integration: m:n + global genau ein Crawl ==");
@@ -162,36 +162,28 @@ check("alte site:-Suche zaehlt zum echten Herausgeber, freie Suche zum Aggregato
 
 // ============================ MIGRATION ============================
 console.log("== Migration: Katalogabbildung ==");
-// 92 statt 247 seit dem Google-Abbau (Abbauplan, Schritt B, 01.01.2027). Untergrenze als Bestandsschutz.
+// 32 statt 92 seit dem Abbau der Quellen ohne Erlaubnis (Abbauplan, Schritt E). Untergrenze als Bestandsschutz.
 check("Erweiterter kuratierter Quellenkatalog — KEINE Personenquelle (entsteht dynamisch als '<id>-news')",
-  v1Sources.length >= 92 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
-check("Alle Katalogquellen, DIP und sechs amtliche Faktenwege im Basiskatalog abgebildet", M.retrievalPaths.length === v1Sources.length + 7);
-const hauptausschussVerlauf = M.retrievalPaths.find(p => p.legacy_source_id === "be-hauptausschuss-verlauf");
-check("Berliner Hauptausschuss-Verlauf ist als pausierter manueller Faktenweg im Basispaket vorbereitet",
-  hauptausschussVerlauf?.id === "rp-be-hauptausschuss-verlauf" && hauptausschussVerlauf.status === "paused"
-  && hauptausschussVerlauf.activation_mode === "manual" && hauptausschussVerlauf.parser === "landesfakten"
-  && M.packagePaths.some(pp => pp.package_id === "pkg-berlin-basis" && pp.retrieval_path_id === hauptausschussVerlauf.id));
+  v1Sources.length >= 32 && v1Sources.every((s) => s.type !== "person" && !s.demoOnly));
+check("Alle Katalogquellen, DIP und zwei amtliche Faktenwege im Basiskatalog abgebildet", M.retrievalPaths.length === v1Sources.length + 3);
+check("Berliner Hauptausschuss-Verlauf steht ohne Erlaubnis nicht mehr im Katalog",
+  !M.retrievalPaths.some(p => p.legacy_source_id === "be-hauptausschuss-verlauf"));
 check("keine unzugeordnete Quelle (unmapped=0)", M.unmapped.length === 0);
 check("jeder Abrufweg traegt legacy_source_id (ID-Kompatibilitaet)", M.retrievalPaths.every((p) => !!p.legacy_source_id));
 check("Jede Katalogquelle zugeordnet; fachliche Mehrfachbindungen vorhanden", M.packagePaths.length > M.retrievalPaths.length);
-check("Parteipaket und Basispaket bleiben getrennt: Linksfraktion nur in die-linke-bund",
-  M.packagePaths.filter((pp) => pp.retrieval_path_id === "rp-linksfraktion").map((pp) => pp.package_id).join() === "pkg-die-linke-bund");
+check("Parteipaket: die Linksfraktion steht ohne Erlaubnis in keinem Paket",
+  !M.packagePaths.some((pp) => pp.retrieval_path_id === "rp-linksfraktion"));
 
 console.log("== Migration: Bundesbasis nicht verloren (Bestandsschutz) ==");
 const legacyIds = new Set(M.retrievalPaths.map((p) => p.legacy_source_id));
-check("Bundesquellen erhalten (DLF/Tagesschau/BMAS)", ["deutschlandfunk-politik", "tagesschau-politik", "bmas"].every((id) => legacyIds.has(id)));
-check("Rechtepause gilt für beide Direktfeeds im Fallback und im erzeugten Katalog", ["tagesschau-politik", "deutschlandfunk-politik"].every(id => {
-  const q = v1Sources.find(s => s.id === id);
-  const path = M.retrievalPaths.find(p => p.legacy_source_id === id);
-  return q?.rechtePause === true && q.active === false && path?.status === "paused" && path.activation_mode === "manual";
-}));
+check("Quellen ohne Erlaubnis stehen nicht mehr im Katalog (DLF/Tagesschau/BMAS/Bundestag)",
+  ["deutschlandfunk-politik", "tagesschau-politik", "bmas", "bundestag", "linksfraktion"].every((id) => !legacyIds.has(id)));
 const bundBasis = M.packagePaths.filter((pp) => pp.package_id === "pkg-bund-basis").length;
 const bundVorbereitet = ["rp-bundestag-abstimmungslisten", "rp-bundesregierung-presse-govdata-rss", "rp-amt-eu-vertretung-rss", "rp-amt-bgbl-1-rss"];
-check("Bund-Basis-Paket trägt sechs Bestandswege und vier vorbereitete Wege: Abstimmungen, GovData, EU-Vertretung, Bundesgesetzblatt",
-  bundBasis === 6 + bundVorbereitet.length && bundVorbereitet.every(id =>
+check("Bund-Basis-Paket trägt drei Bestandswege und vier vorbereitete Wege: Abstimmungen, GovData, EU-Vertretung, Bundesgesetzblatt",
+  bundBasis === 3 + bundVorbereitet.length && bundVorbereitet.every(id =>
     M.packagePaths.some(pp => pp.package_id === "pkg-bund-basis" && pp.retrieval_path_id === id)
     && M.retrievalPaths.some(p => p.id === id && p.status === "paused" && p.activation_mode === "manual")));
-check("Direkte Sozialquellen bleiben erhalten", M.packagePaths.filter((pp) => pp.package_id === "pkg-arbeit-und-soziales").length >= 9);
 check("Regional Niedersachsen hat keinen Abrufweg mehr (alle elf waren Google-Suchen)", !M.packagePaths.some((pp) => pp.package_id === "pkg-regional-niedersachsen"));
 
 console.log("== Migration: Orphans + defekte Pflichtquellen ==");
@@ -216,22 +208,14 @@ check("ohne Datenkontext nur explizite Eintraege (dip)", (() => {
 })());
 const broken = M.retrievalPaths.filter((p) => p.status === "broken").map((p) => p.legacy_source_id);
 check("P1-5: keine defekten Direkt-Feeds mehr (verifiziert repariert, Sprint 9B)", broken.length === 0);
-check("P1-5: Bundesregierung needs_review, Bundestagswebsite wegen Rechten pausiert, beide weiter kritisch -> nicht still archiviert", (() => {
-  const bt = M.retrievalPaths.find((p) => p.legacy_source_id === "bundestag");
+check("P1-5: Bundesregierung needs_review und kritisch -> nicht still archiviert", (() => {
   const br = M.retrievalPaths.find((p) => p.legacy_source_id === "bundesregierung");
-  return bt.status === "paused" && bt.activation_mode === "manual" && bt.is_critical && br.status === "needs_review" && br.is_critical;
+  return br.status === "needs_review" && br.is_critical;
 })());
-check("P1-5: die 3 verbliebenen reparierten Bundeswege tragen ihre verifizierte Ersatz-URL", (() => {
-  const byId = new Map(M.retrievalPaths.map((p) => [p.legacy_source_id, p]));
-  return byId.get("bundestag").url === "https://www.bundestag.de/static/appdata/includes/rss/hib.rss"
-    && byId.get("bundesregierung").url === "https://www.bundesregierung.de/service/rss/breg-de/1151242/feed.xml"
-    && byId.get("bundesregierung").method === "rss"
-    && byId.get("linksfraktion").url === "https://www.dielinkebt.de/presse/pressemitteilungen/feed.rss";
-})());
-check("P1-5: Herausgeber-Identitaet der reparierten Direktwege erhalten", (() => {
-  const byId = new Map(M.retrievalPaths.map((p) => [p.legacy_source_id, p]));
-  return byId.get("bundesregierung").publisher_id === "publisher-bundesregierung.de"
-    && byId.get("bundestag").publisher_id === "publisher-bundestag.de";
+check("P1-5: der verbliebene reparierte Bundesweg traegt seine verifizierte Ersatz-URL und Herausgeber", (() => {
+  const br = M.retrievalPaths.find((p) => p.legacy_source_id === "bundesregierung");
+  return br.url === "https://www.bundesregierung.de/service/rss/breg-de/1151242/feed.xml" && br.method === "rss"
+    && br.publisher_id === "publisher-bundesregierung.de";
 })());
 check("DIP als amtlicher API-Abrufweg (healthy, always_on, Bund Basis)", (() => {
   const dip = M.retrievalPaths.find((p) => p.legacy_source_id === "dip");

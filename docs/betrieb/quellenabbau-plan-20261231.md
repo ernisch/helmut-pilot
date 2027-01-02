@@ -89,7 +89,7 @@ Aufträge, falsch gezählte Pflichtbereiche). Jeder PR mit unabhängiger Abnahme
 | B (erledigt 01.01.2027, #1950, 164 Wege entfernt) | Google-Katalog: `sources.js`, `landesmodule-kandidaten/-verifikation/-quellen.js`, `fach-parteiquellen.js:226`, `bundeswege-reparaturen.js`, `radar-veroeffentlichungen.js`, Seeds | −1.500 | Seed-Drift, Pakete, Radar | mittel | mit C |
 | C | Google-Anzeigen: `client.js`, `server.js`, `v3_logik.js` | −120 | Admin, Browser | niedrig | mit B |
 | D | Google-Abruf: Gate umbenennen; `crawler.js:959–1230`, `storage.js:1586 ff.`, `scheduler.js`, `scalable-pipeline.js`, `worker-betrieb.js:403`, `anbieter-steuerung.js`, `oeffentliche-suchbegriffe.js`, `source-mode.js`, `source-demand.js`, `crawl-run-state.js` | −1.200 | Crawler, Abrufabstand, GDELT, Queue | **hoch** | nein |
-| E | Andere Quellen aus Katalog und Seeds | −1.500 | Wege-Test, Seed-Drift | mittel | nein |
+| E (gebaut 02.01.2027, offene Fälle unten) | Andere Quellen aus Katalog und Seeds | −1.500 | Wege-Test, Seed-Drift | mittel | nein |
 | F (gebaut 01.01.2027, vorgezogen) | Pflichtbereiche (Abschnitt 4) und Doku | ±400 | Morgen, Pakete, Health Watch | **hoch** | nein |
 | G | Ungenutzter Lesecode: Berliner Senat, Landtagspresse BB, Sachsen; Aufrufe in `crawler.js`, `source-mode.js` | −3.000 | Import- und Dispatchtests | mittel | nein |
 | H | Datenbank, eigene Freigabe | SQL | isolierte PostgreSQL | hoch | nein |
@@ -117,6 +117,15 @@ Feld in `alarm-payload.js` (mit D und I) und die eingefrorene Originalvorlage `v
 Abruf beim Medienservice Sachsen ist entfernt; `crawler.js` sperrt diese Wege ohne Abruf. Geblieben: die Leser
 gespeicherter Dokumente samt `brandenburg-landtag-presse-rss.js` und `brandenburg-landtag-presseartikel*.js`,
 `berlin-lpd-feed.js`, die Zuordnungen in `source-mode.js`, der Cutover-Operator und alle Katalogzeilen.
+
+**Stand 02.01.2027, Schritt E:** 64 Wege sind aus Katalog und Bund-Seed entfernt. Die Rechte- und Sperreinträge, die Leser
+gespeicherter Dokumente und die Fristenliste sind unverändert. Im Code stehen noch neun Wege, die die Rechteliste sperrt:
+`fach-bibb-qube-21168` (Text frei, nur der Datumsbeleg gesperrt; Altaufträge werden über `bekanntgabe` abgewiesen),
+`sn-regierung-medienservice`, `bb-plenum` und die sechs Berliner und Brandenburger Landeswege `be-landesparlament`,
+`be-regionale_leitmedien`, `rbb24-politik`, `be-partei_pilot`, `be-fraktion_pilot`, `bb-partei_pilot`. Die sechs tragen den
+vorbereiteten Berliner Aktivierungsplan; ihr Entfernen ändert dessen SQL und braucht eine eigene Entscheidung.
+`be-landesregierung` und `bb-landtag-beschlossene-gesetze` sind laut Rechteliste erlaubt und bleiben.
+Die Liste der Ausnahmen prüft `scripts/quellen-abbau-e-katalog-test.js`.
 
 ## 4. Pflichtbereiche nach dem Abbau
 
