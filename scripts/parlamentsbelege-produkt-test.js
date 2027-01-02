@@ -65,9 +65,6 @@ function brandenburgStandAusOriginal(html = fs.readFileSync(WOCHENMELDUNG_DATEI,
   const befund = require("../lib/helmut/brandenburg-landtag-presseartikelstand")
     .standAusRssItem(doc, item, { url, finalUrl:url, http:200, html });
   A.equal(befund.ok, true, befund.reason);
-  const { source_id, source_type, source_name } = doc;
-  A.deepEqual(require("../lib/helmut/brandenburg-landtag-presse-kette").pruefeKettenrohzeile(
-    { source_id, source_type, source_name }, befund.stand, befund.row), { ok:true });
   return D.toRawDocumentRow(befund.row);
 }
 

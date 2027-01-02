@@ -155,6 +155,13 @@ test("Positivprobe: Stand, Rohzeile, summary und gebundene UTC-Zeit", () => {
 });
 
 // 2) Bindung: die UTC-Zeit entsteht ausschliesslich aus dem gebundenen RSS-Item.
+test("Sichtbare Lage-Quellenzeile: nur der belegte Kalendertag, keine Uhrzeit", () => {
+  const sicht = require("../lib/helmut/lage").mapSource(ROW);
+  A.equal(sicht.dateLabel, "23. September 2026");
+  A.equal(sicht.publishedAt, "");
+  A.equal(sicht.url, ROW.url);
+});
+
 test("UTC-Provenienz: Item-Identitaet, exakter Titel und lokaler Tag erneut geprueft", () => {
   A.equal(BINDUNG.publikationstag, ARTIKEL.publikationstag);
   A.equal(BINDUNG.publikationszeitpunktUtc, "2026-09-23T10:42:00.000Z");

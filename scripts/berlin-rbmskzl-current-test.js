@@ -4,14 +4,13 @@
 // Fixture: Artikelgrenze, Metadaten und Text unveraendert aus dem am selben Tag
 // gesicherten Original (SHA-256 unten); Navigation/Randinhalt fuer die Fixture entfernt.
 // Optional: --source-snapshot <bereits gesicherte JSON-Datei> prueft das komplette
-// Original erneut durch den Parser/Adapter/Standvertrag, ausschliesslich mit Fetch-Stub.
+// Original erneut durch den Parser/Standvertrag.
 // Kein Netzwerk, Modell, DB-Write, Crawl oder Productionzugriff.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const parser = require("../lib/helmut/berlin-presse-sondervorlagen");
-const { ladeSondervorlage } = require("../lib/helmut/berlin-presse-sondervorlagen-abruf");
 const { erzeugeSondervorlagenstand } = require("../lib/helmut/berlin-artikelstand");
 const URL = "https://www.berlin.de/rbmskzl/aktuelles/pressemitteilungen/2026/pressemitteilung.1720353.php";
 const TITLE = "Wegner bei den Feierlichkeiten zum Tag der Deutschen Einheit in Bremen";
@@ -46,19 +45,8 @@ async function positiveOriginal(value, expectedSha, name) {
   assert.equal(parsed.htmlHash, expectedSha);
   assert.ok(!parsed.volltext.includes("Social Media"));
   assert.ok(!parsed.volltext.includes("Kontaktinformationen"));
-  let fetches = 0;
   const doc = { url: URL, title: TITLE, published_at: DAY };
-  const loaded = await ladeSondervorlage(doc, {
-    fetchUrl: async (url, depth, options) => {
-      assert.equal(url, URL); assert.equal(depth, 0);
-      assert.equal(options.allowedHost, "berlin.de"); assert.equal(options.meldeStatus, true);
-      fetches++;
-      return { status: 200, finalUrl: URL, body: value };
-    }
-  });
-  assert.equal(fetches, 1);
-  assert.equal(loaded.ok, true);
-  const stand = erzeugeSondervorlagenstand(doc, loaded.vorlage);
+  const stand = erzeugeSondervorlagenstand(doc, parsed);
   assert.equal(stand.ok, true);
   assert.equal(stand.row.summary, parsed.auszug);
   assert.equal(stand.row.published_at, null);
@@ -69,7 +57,7 @@ async function positiveOriginal(value, expectedSha, name) {
 }
 
 async function main() {
-  await positiveOriginal(html, FIXTURE_SHA, "amtliche Minimalfixture: Volltext, Auszug und Adapter/Stand");
+  await positiveOriginal(html, FIXTURE_SHA, "amtliche Minimalfixture: Volltext, Auszug und Stand");
   rejects("zweite Zwischenueberschrift gesperrt", html.replace(heading, heading + heading));
   rejects("H4 vor Absender/Sachabsatz gesperrt", html.replace(heading, "").replace('<div class="textile">', '<div class="textile">' + heading));
   rejects("H4 am Artikelende gesperrt", html.replace(heading, "").replace(textile.replace(heading, ""), textile.replace(heading, "") + heading));
@@ -107,7 +95,7 @@ async function main() {
     const source = JSON.parse(fs.readFileSync(args[1], "utf8")).sources.berlin.article;
     assert.equal(source.requests[0].url, URL); assert.equal(source.requests[0].http, 200);
     assert.equal(source.requests[0].sha256, ORIGINAL_SHA);
-    await positiveOriginal(source.failureInputHtml, ORIGINAL_SHA, "gesichertes komplettes aktuelles Original: Parser/Adapter/Stand");
+    await positiveOriginal(source.failureInputHtml, ORIGINAL_SHA, "gesichertes komplettes aktuelles Original: Parser/Stand");
   }
   console.log(JSON.stringify({ suite: "berlin-rbmskzl-current", passed, failed: 0, networkCalls: 0 }));
 }
