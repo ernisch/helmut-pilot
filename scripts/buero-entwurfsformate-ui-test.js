@@ -160,6 +160,84 @@ async function fall(name, pruefe) {
     assert.equal(mit(FRAGEN[4], "Bis 2030 werden alle Bäume ersetzt.\n"), false, "Vorbemerkung ist eine Aussage");
     for (const kanal of ["press", "rede", "committee_question"]) assert.equal(geht("Was geschieht bis 2030?", kanal), false, `${kanal}: nur die Kleine Anfrage ist ausgenommen`);
   });
+  await fall("Kleine Anfrage: keine Jahreszahl zu einem erfundenen Ereignis, einfache Mengen- und Planungsfragen gehen durch", () => {
+    const pflege = [{ title: "Pflegeförderung ausbauen", sourceName: "Beispielamt", publishedAt: "2026-12-18T12:00:00Z",
+      excerpt: "Die Fraktion kritisiert die Kürzung der Förderung und fordert mehr Geld für die Pflege in den Ländern." }];
+    const k = frage => pruefe({ kanal: "kleine_anfrage", text: anfrage([...FRAGEN.slice(0, 4), frage], "Die Fraktion fordert mehr Geld für die Pflege.\n"), belege: pflege, titel: "Pflege", jetzt }) !== "";
+    const erfunden = ["Welche Folgen hatte die Kürzung im Jahr 2019?",
+      "Welche Folgen hatte die Kürzung der Pflegeförderung in den Jahren 2019 und 2020?",
+      "Was folgt aus dem Pflegeskandal im Jahr 2022?",
+      "Wie konnte es im Jahr 2022 zu dem Datenleck kommen?",
+      "Welche Lehren zieht die Bundesregierung aus dem im Jahr 2022 gescheiterten Gesetz?",
+      "Wie viele Heime wurden nach der Insolvenzwelle im Jahr 2023 geschlossen?",
+      "Hält die Bundesregierung an der Zusage fest, die Mittel bis 2035 zu verdoppeln?",
+      "Welche Gründe hatte die Streichung des Programms im Jahr 2019?",
+      "Warum sank die Zahl im Jahr 2019?",
+      "Trifft es zu, dass seit 2018 Heime schließen?",
+      "Wie hoch war die Kürzung im Jahr 2019?",
+      "Wie hoch war der Schaden im Jahr 2022?",
+      "Wie hoch waren die Ausgaben für die Pflege nach dem Skandal 2022?",
+      "Wie hoch waren die gekürzten Mittel im Jahr 2019?",
+      "Wie viele Milliarden verschwendete die Bundesregierung 2021?",
+      "Wie viele Milliarden hat die Bundesregierung 2021 verschwendet?",
+      "Wie viele Stellen hat die Bundesregierung im Jahr 2019 gestrichen?",
+      "Wie viele Opfer forderte der Anschlag 2022?",
+      "Wie viele Menschen starben 2022 beim Brückeneinsturz?",
+      "Wie viele Opfer des Pflegeskandals gab es 2022?",
+      "Wie viele Heime, die 2023 geschlossen wurden, waren öffentlich gefördert?",
+      "Wie viele weitere Kürzungen gab es 2024?",
+      "Wie viele der 2019 Bäume stehen noch?",
+      "Wie viele Fälle gab es 2035?",
+      "Wie viele Pflegekräfte werden 2035 fehlen?",
+      "Wie hat sich der Pflegeskandal seit 2019 entwickelt?",
+      "Wie hat sich die Lage seit dem Beschluss im Jahr 2021 entwickelt?",
+      "Welche Kürzungen sind bis 2030 geplant?",
+      "Welche zugesagten Mittel sind bis 2030 geplant?",
+      "Plant die Bundesregierung, an der Kürzung bis 2030 festzuhalten?",
+      "Plant die Bundesregierung, das Versprechen bis 2030 einzulösen?",
+      "Welche Mittel sind bis 2030 geplant, nachdem das Gesetz gescheitert ist?",
+      "Welche Mittel waren im Jahr 2019 geplant?",
+      "Wie viele Fälle gab es 2023 wegen der Kürzung?",
+      "Wie viele Fälle gab es 2023? Im Jahr 2019 wurde das Programm beendet.",
+      "Im Jahr 2019 scheiterte das Programm. Wie viele Fälle gab es 2023?",
+      "Wie viele Fälle gab es 2023 und welche Folgen hatte die Kürzung 2019?",
+      "Wie viele Stellen waren zum 31. Dezember 2031 unbesetzt?",
+      "Wie viele Fälle gab es in den letzten 12 Millionen Jahren?",
+      "Wie viele Anträge wurden zum Start des Förderprogramms im Jahr 2024 gestellt?",
+      "Wie hoch waren die Strafzahlungen im Jahr 2023?",
+      "Wie hoch waren Strafzahlungen im Jahr 2023?",
+      "Wie hoch ist der Betrag, der 2019 veruntreut wurde?",
+      "Welche Mittel sind für den Wiederaufbau bis 2030 vorgesehen?",
+      "Bitte die Folgen der Kürzung im Jahr 2019 darstellen?"];
+    const richtig = ["Welche Mittel sind bis 2030 geplant?",
+      "Wie viele Fälle gab es 2023?",
+      "Wie viele Fälle gab es jeweils 2022, 2023 und 2024?",
+      "Wie viele Anträge wurden im Jahr 2024 gestellt?",
+      "Wie viele Stellen waren zum 31. Dezember 2025 unbesetzt?",
+      "Welche Mittel sind im Haushalt 2028 vorgesehen?",
+      "Wie hat sich die Zahl seit 2019 entwickelt?",
+      "Wie hoch waren die Ausgaben in den Jahren 2023 bis 2025?",
+      "Wie viele Fälle gab es in den letzten fünf Jahren?",
+      "Wie viele Fälle gab es in den letzten 5 Jahren?",
+      "Welche Mittel plant die Bundesregierung bis 2030?",
+      "Wie hoch waren die Ausgaben für die Pflege im Jahr 2024?",
+      "Wie hoch waren die Mittel im Bundeshaushalt 2025?",
+      "Wie viele Pflegekräfte gab es nach Kenntnis der Bundesregierung in den Jahren 2022 bis 2024?",
+      "Wie viele Fälle gab es 2023 in den Ländern? Bitte nach Ländern aufschlüsseln.",
+      "Wie viele Fälle gab es? Bitte für die Jahre 2022 bis 2024 angeben.",
+      "Plant die Bundesregierung, die Mittel bis 2030 aufzustocken?",
+      "Welche Ausgaben sind für die Jahre 2028 bis 2031 vorgesehen?",
+      "Wie hat sich die Zahl der Pflegekräfte seit 2019 entwickelt?",
+      "Wie viele Stellen waren zum 31.12.2025 unbesetzt?",
+      "Wie viele Heime wurden im Jahr 2023 geschlossen?",
+      "Wie viele Mittel sind im Haushaltsjahr 2028 geplant?",
+      "Wie haben sich die Ausgaben in den vergangenen 10 Jahren entwickelt?",
+      "Wie hoch ist der Anteil der Anträge, der bewilligt wurde?"];
+    assert.deepEqual(erfunden.filter(k), [], "erfunden, aber durchgelassen");
+    assert.deepEqual(richtig.filter(frage => !k(frage)), [], "richtig, aber gesperrt");
+    // Bekannte Grenze: Ohne Ziffer erkennt die Prüfung ein erfundenes Ereignis nicht.
+    assert.deepEqual(["Welche Folgen hatte die Kürzung der Pflegeförderung?", "Was folgt aus dem Pflegeskandal?"].map(k), [true, true]);
+  });
   await fall("Gliederung: Fettung und ein Satz nach der Frage sind erlaubt, ein Datum ist keine Nummer", () => {
     const fett = anfrage(FRAGEN).replace(/^(\d)\. /gmu, "**$1.** "), eigene = [{ title: quelle.title, excerpt: quelle.excerpt }];
     const k = text => pruefe({ kanal: "kleine_anfrage", text, belege: eigene, titel: quelle.title, jetzt });
@@ -250,5 +328,5 @@ async function fall(name, pruefe) {
   if (process.argv.includes("--anweisungen")) for (const channel of ["rede", "kleine_anfrage"]) {
     await entwurf(channel, channel === "rede" ? REDE : anfrage(FRAGEN)); console.log(`\n=== ${channel}\n${auftraege.at(-1).prompt}`);
   }
-  console.log(`${n} von 15 bestanden`);
+  console.log(`${n} von 16 bestanden`);
 })();

@@ -148,7 +148,7 @@ test("Plenarrede: Der Text bleibt der redenden Person zugeordnet", () => {
   const n = Reden.dokument(rede, { ok: true, auszug: wort });
   const d = { id: "rd-" + hash(n.url), title: n.title, summary: wort, url: n.url, canonical_url: n.url, published_at: n.date, document_type: "Rede", source_id: "dip", source_name: "DIP Bundestag", dip_quellfelder: n.dipQuellfelder };
   assert.ok(Dip.lese(d)?.rede);
-  assert.deepEqual(G.waehle({ dokument: d, text: wort }), [{ abschnitt: "Rede im Plenum", sprecher: "Erika Beispiel", text: wort }]);
+  assert.deepEqual(G.waehle({ dokument: d, text: wort }), [{ abschnitt: "Rede im Plenum", sprecher: "Erika Beispiel (Beispielpartei)", text: wort }]);
 });
 
 test("Nachladen nur mit vollständiger Bindung an Mandatsbriefing, Dokument und Aktendaten", async () => {
