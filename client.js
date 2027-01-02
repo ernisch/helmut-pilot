@@ -7137,7 +7137,10 @@ function officeSourceDateLabel(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long" }).format(d);
+  // Das Jahr steht dabei, sobald es nicht das laufende ist: Am 2. Januar ist ein Dezemberdokument sonst nicht einzuordnen.
+  const jahr = (tag) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", year: "numeric" }).format(tag);
+  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long",
+    ...(jahr(d) !== jahr(new Date()) ? { year: "numeric" } : {}) }).format(d);
 }
 
 // Sichtbare, anklickbare Quellenliste des Entwurfs (Quellenpflicht-Sprint):

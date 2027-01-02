@@ -23,12 +23,12 @@ function drucksache(nr, typ, titel, inhalt, tag = "2026-12-21") {
   const felder = Dip.neu({ id: String(nr), titel, drucksachetyp: typ, dokumentart: "Drucksache", datum: tag, ressort: null,
     urheber: [{ titel: "Fraktion Beispielpartei", bezeichnung: null, einbringer: false, rolle: null }] }, { id: String(nr), title: titel, url, date: tag, type: typ });
   assert.ok(felder);
-  return { id: "rd-" + hash(url), title: titel, url, canonical_url: url, published_at: `${tag}T08:00:00Z`, document_type: typ,
+  return { id: "rd-" + hash(url), title: titel, url, canonical_url: url, published_at: `${tag}T00:00:00.000Z`, document_type: typ,
     source_id: "dip", source_name: "DIP Bundestag", source_type: "official", link_type: "direct", dip_quellfelder: felder,
     summary: `Deutscher Bundestag Drucksache 21/${nr} 21. Wahlperiode ${tag.split("-").reverse().join(".")} ${typ} der Fraktion Beispielpartei ${titel} ${inhalt}` };
 }
 const GESETZ = drucksache(9301, "Gesetzentwurf", "Entwurf eines Gesetzes zur Änderung bestimmter arbeitsrechtlicher Vorschriften",
-  "A. Problem und Ziel Die wirtschaftliche Lage ist seit Jahren von mehreren Krisen geprägt. Viele Betriebe melden 1 200 offene Verfahren zum Arbeitsrecht. "
+  "A. Problem und Ziel Viele Betriebe melden 1 200 offene Verfahren zum Arbeitsrecht. Die wirtschaftliche Lage ist seit Jahren von mehreren Krisen geprägt. "
   + "B. Lösung Der Entwurf ordnet die Regeln im Arbeitsrecht neu und verkürzt die Verfahren. C. Alternativen Keine.");
 const ANFRAGE = drucksache(9302, "Kleine Anfrage", "Anerkennung von Langzeitfolgen als Berufskrankheit",
   "Viele Beschäftigte leiden nach Angaben der Verbände noch Jahre später unter den Folgen einer Infektion am Arbeitsplatz. Die Anerkennung als Berufskrankheit dauert nach ihren Angaben oft mehr als ein Jahr. "
@@ -85,6 +85,14 @@ const client = require("./lib/briefing-ansichten").loadClient(SAMSTAG.toISOStrin
     officeTopicPool = (b.officeTopics || []).map(toDecision); return { ids: officeDecisions().map(d => d.vorgangId), html: renderOfficeView() }; };`);
 
 const tests = [], test = (name, fn) => tests.push([name, fn]);
+// Amtlicher Stand je Dokumentadresse, wie ihn der geprüfte DIP-Leser an die Quelle hängt.
+const DipStand = require("../lib/helmut/dip-beratungsstand"), echteAnzeige = DipStand.anzeige;
+async function mitStand(staende, fn) {
+  DipStand.anzeige = (doc, url) => staende[doc.url] ? [].concat(staende[doc.url]).map(s => ({ version: 1, vorgangId: "9001", titel: "Vorgang", artikelUrl: url || doc.url,
+    originalUrl: "https://dip.bundestag.de/vorgang/-/9001", folgestand: "unbekannt", dokumentdatum: null, aktualisiert: null, gelesenAm: "2027-01-01T08:00:00.000Z",
+    positionenVollstaendig: true, schritte: [], ...s })) : echteAnzeige(doc, url);
+  try { return await fn(); } finally { DipStand.anzeige = echteAnzeige; }
+}
 
 test("Ruhiger Samstag: drei belegte Vorgänge aus eigenem Ausschuss und Thema, feste Reihenfolge, ehrliche Begründung", () => {
   const b = briefing(RUHIG), t = briefingsAusgabe(b, SAMSTAG).officeTopics;
@@ -93,7 +101,7 @@ test("Ruhiger Samstag: drei belegte Vorgänge aus eigenem Ausschuss und Thema, f
   assert.deepEqual(ids(t), ["vg-gesetz", "vg-anfrage", "vg-weitere"]);
   assert.deepEqual(ids(themen([...RUHIG].reverse())), ids(t), "Die Eingangsreihenfolge ändert nichts");
   for (const x of t) {
-    assert.match(x.bueroBegruendung, /Arbeit und Soziales.* Zur Vorbereitung geeignet, kein neuer Tagesanlass\.$/u);
+    assert.match(x.bueroBegruendung, /Arbeit und Soziales.* Zur Vorbereitung geeignet, kein neuer Tagesanlass\. Beratungsstand unbekannt\.$/u);
     assert.ok(x.primarySource.url.startsWith("https://dserver.bundestag.de/") && x.primarySource.excerpt.length >= 120);
     assert.equal(x.sources.length, 1);
   }
@@ -175,6 +183,107 @@ test("Serverprüfung: fremdes Mandat, geänderte Quelle, entfallener Vorgang und
   }
   // Der Abgleich mit dem frischen Stand kennt alle Vorgänge, nicht nur die drei angezeigten.
   assert.ok(ansicht(stand, SAMSTAG).some(t => t.vorgangId === "vg-pflege"));
+});
+
+test("Abgeschlossene Verfahren stehen nie im Büro, auch nicht bei „Beobachten“", async () => {
+  for (const stand of ["Abgelehnt", "Angenommen", "Zurückgezogen", "Für erledigt erklärt", "Verkündet", "Abgeschlossen - Ergebnis siehe Vorgangsablauf",
+    "Erledigt durch Ablauf der Wahlperiode", "Zusammengeführt mit... (siehe Vorgangsablauf)", "Einbringung abgelehnt",
+    "Verabschiedet", "Bundesrat hat zugestimmt", "Keine parlamentarische Behandlung"])
+    await mitStand({ [PFLEGE.url]: { stand } }, () => {
+      for (const punkte of [25, 45]) assert.deepEqual(themen([["pflege", PFLEGE, punkte]]), [], `${stand}, ${punkte} Punkte`);
+    });
+  await mitStand({ [PFLEGE.url]: [{ stand: "Abgelehnt" }, { stand: "Überwiesen", vorgangId: "9002" }] }, () =>
+    assert.match(themen([["pflege", PFLEGE, 25]])[0].bueroBegruendung, /Beratungsstand laut DIP: Abgelehnt; Überwiesen\.$/u, "Ein Vorgang läuft noch"));
+});
+
+test("Laufende und beantwortete Vorgänge bleiben; der Stand steht auf der Karte und im KI-Auftrag", async () => {
+  for (const [doc, stand] of [[PFLEGE, "Überwiesen"], [ANFRAGE, "Beantwortet"], [WEITERE, "Noch nicht beantwortet"], [GESETZ, "Nicht abgeschlossen - Einzelheiten siehe Vorgangsablauf"],
+    [GESETZ, "Beschlussempfehlung liegt vor"], [GESETZ, "1. Durchgang im Bundesrat abgeschlossen"]])
+    await mitStand({ [doc.url]: { stand } }, async () => {
+      const b = briefing([["a", doc, 25]]), [t] = briefingsAusgabe(b, SAMSTAG).officeTopics;
+      assert.ok(t.bueroBegruendung.endsWith(` Beratungsstand laut DIP: ${stand}.`), t.bueroBegruendung);
+      assert.equal(t.bueroVorgaenge, undefined);
+      antwort = "Dazu liegt ein Vorgang vor.";
+      await route(t, { stand: b });
+      assert.equal(JSON.parse(auftraege[0].split("\nKontext:\n")[1]).originalSources[0].beratungsstand, stand);
+      assert.match(auftraege[0], /- beratungsstand ist der amtliche Stand/u);
+    });
+  const b = briefing(RUHIG), [t] = briefingsAusgabe(b, SAMSTAG).officeTopics;
+  assert.match(client.buero(briefingsAusgabe(b, SAMSTAG), profil).html, /Beratungsstand unbekannt\./u);
+  await route(t, { stand: b });
+  assert.equal(JSON.parse(auftraege[0].split("\nKontext:\n")[1]).originalSources[0].beratungsstand, "unbekannt");
+});
+
+test("Seit dem Morgen geänderter Stand: Abschluss stoppt vor der KI, sonst gilt der neue Stand", async () => {
+  const stand = briefing(RUHIG), [t] = briefingsAusgabe(stand, SAMSTAG).officeTopics;
+  const zu = await mitStand({ [GESETZ.url]: { stand: "Zurückgezogen" } }, () => briefing(RUHIG));
+  assert.equal((await route(t, { stand, frisch: zu })).fallbackReason, "anlass-nicht-verfuegbar");
+  assert.equal(auftraege.length, 0);
+  const weiter = await mitStand({ [GESETZ.url]: { stand: "Überwiesen" } }, () => briefing(RUHIG));
+  await route(t, { stand, frisch: weiter });
+  assert.equal(JSON.parse(auftraege[0].split("\nKontext:\n")[1]).originalSources[0].beratungsstand, "Überwiesen");
+});
+
+const mitTag = (doc, tag) => drucksache(doc.url.slice(-8, -4), "Kleine Anfrage", doc.title, doc.summary.split(doc.title)[1].trim(), tag);
+test("Alte Dokumente ohne jüngeren Verfahrensschritt fehlen, mit jüngerem Schritt bleiben sie", async () => {
+  for (const punkte of [30, 45]) {
+    assert.deepEqual(themen([["alt", mitTag(WEITERE, "2026-06-15"), punkte]]), [], `${punkte} Punkte`);
+    assert.equal(themen([["jung", mitTag(WEITERE, "2026-07-10"), punkte]]).length, 1);
+  }
+  const alt = mitTag(WEITERE, "2026-06-15");
+  for (const [schritt, anzahl] of [["2026-11-20", 1], ["2026-06-20", 0], ["2027-02-01", 0]])
+    await mitStand({ [alt.url]: { stand: "Überwiesen", schritte: [{ datum: schritt }] } }, () =>
+      assert.equal(themen([["alt", alt, 30]]).length, anzahl, schritt));
+});
+
+test("Karte: Ein Dokument aus dem Vorjahr trägt sein Jahr, eines aus dem laufenden nicht", () => {
+  const karte = doc => client.buero(briefingsAusgabe(briefing([["a", doc, 30]]), SAMSTAG), profil).html;
+  assert.match(karte(WEITERE), /17\. Dezember 2026/u);
+  assert.match(karte(mitTag(WEITERE, "2027-01-02")), / · 2\. Januar<\/a>/u);
+});
+
+test("Gleicher amtlicher Vorgang: nur das neueste Dokument, in jeder Kombination der Bewertungen", () => {
+  const mitVorgang = (nr, typ, titel, text, tag) => {
+    const d = drucksache(nr, typ, titel, text, tag), url = d.url;
+    return { ...d, dip_quellfelder: Dip.neu({ id: String(nr), titel, drucksachetyp: typ, dokumentart: "Drucksache", datum: tag, ressort: null,
+      urheber: [{ titel: "Fraktion Beispielpartei", bezeichnung: null, einbringer: false, rolle: null }],
+      vorgangsbezug: [{ id: "9100", titel: "Gesetz gegen Arbeitslosigkeit", vorgangstyp: "Gesetzgebung" }] }, { id: String(nr), title: titel, url, date: tag, type: typ }) };
+  };
+  const text = "Die Arbeitslosigkeit ist nach Angaben der Kammern deutlich gestiegen. Besonders betroffen sind ältere Beschäftigte in kleinen Betrieben.";
+  const entwurf = mitVorgang(9350, "Gesetzentwurf", "Entwurf eines Gesetzes gegen Arbeitslosigkeit in Regionen", `A. Problem und Ziel ${text} B. Lösung Der Entwurf ordnet die Arbeitsförderung neu.`, "2026-10-10");
+  const empfehlung = mitVorgang(9351, "Beschlussempfehlung und Bericht", "Beschlussempfehlung zum Gesetz gegen Arbeitslosigkeit", `A. Problem ${text} B. Lösung Ablehnung des Gesetzentwurfs.`, "2026-12-10");
+  assert.equal(Dip.lese(entwurf)?.vorgangsbezug?.[0]?.id, "9100");
+  for (const a of [30, 45]) for (const b of [30, 45])
+    assert.deepEqual(ids(themen([["entwurf", entwurf, a], ["empfehlung", empfehlung, b]])), ["vg-empfehlung"], `${a}/${b}`);
+  const gleicherTag = mitVorgang(9352, "Gesetzentwurf", "Gesetz gegen Arbeitslosigkeit in Regionen", `A. Problem und Ziel ${text}`, "2026-12-10");
+  assert.equal(themen([["a", gleicherTag, 30], ["b", empfehlung, 30]]).length, 1, "Gleicher Tag: ein Thema");
+});
+
+test("Heute veröffentlicht heißt nicht „kein neuer Tagesanlass“", () => {
+  const [t] = themen([["neu", mitTag(WEITERE, "2027-01-02"), 30]]);
+  assert.match(t.bueroBegruendung, /Zur Vorbereitung geeignet\. Beratungsstand unbekannt\.$/u);
+});
+
+test("Im Profil ausgeschlossenes Thema: kein Angebot und kein KI-Aufruf", async () => {
+  const gesperrt = { ...profil, noGoTopics: ["arbeitsRECHT "] };
+  assert.deepEqual(ids(themen(RUHIG, gesperrt)), ["vg-anfrage", "vg-weitere", "vg-pflege"]);
+  assert.deepEqual(themen([["pflege", PFLEGE, 70]], { ...profil, noGoTopics: ["Pflege"] }), [], "Auch kein Tagesthema");
+  const stand = briefing(RUHIG), [t] = briefingsAusgabe(stand, SAMSTAG).officeTopics;
+  assert.equal((await route(t, { stand, frisch: briefing(RUHIG, gesperrt), profile: gesperrt })).fallbackReason, "anlass-nicht-verfuegbar");
+  assert.equal(auftraege.length, 0);
+});
+
+test("Die Bürogrundlage steht in der Ausgabe nur bei den Themen, nicht in den abgeleiteten Listen", () => {
+  const roh = briefing([["pflege", PFLEGE, 45], ["beschluss", GESETZ, 70]]), aus = briefingsAusgabe(roh, SAMSTAG);
+  assert.ok(roh.situationalBriefing.some(i => i.buero), "Der gespeicherte Stand trägt sie");
+  assert.equal(aus.situationalBriefing.length, roh.situationalBriefing.length);
+  const { officeTopics, ...rest } = aus;
+  assert.ok(officeTopics.length && !JSON.stringify(rest).includes('"buero":{'));
+});
+
+test("Landtagsmandat bekommt keine Bundestagsdrucksache als Thema", () => {
+  const land = { ...profil, parliamentType: "Landtag", state: "Berlin" };
+  for (const punkte of [30, 45]) assert.deepEqual(themen([["weitere", WEITERE, punkte], ["pflege", PFLEGE, punkte]], land), [], `${punkte} Punkte`);
 });
 
 (async () => {
