@@ -258,6 +258,30 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
         ["Digitales und Staatsmodernisierung", "Telekommunikationsmarkt: Aktie steigt"], ["Digitales und Staatsmodernisierung", "Bürokratieabbau in Argentinien"]])
         A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).passt, false, headline);
     });
+    await test("Fünf weitere Ausschüsse erkennen ihre Kernvorlagen, jedes neue Wort hat ein Gegenbeispiel", () => {
+      const faelle = {
+        "Gesundheit": [["Apothekenreform beschlossen", "Einbruch in Apotheke"], ["Entwurf eines Arzneimittelgesetzes", "Arzneimittel im Park gefunden"],
+          ["Lieferengpässe und Arzneimittelversorgung", "Arzneimittelpreise steigen: Aktie gewinnt"], ["Modernes Arzneimittelrecht", "Arzneimittelrechtliche Zulassung entzogen"]],
+        "Familie, Senioren, Frauen und Jugend": [["Reform des Elterngelds", "Elterngeldbetrug: Haftstrafe für Paar"], ["Mehr Partnermonate bei der Elternzeit", "Elternabend fällt aus"],
+          ["Ausbau des Unterhaltsvorschusses", "Unterhaltung am Abend"], ["Anpassung des Mutterschutzes", "Mutter schützt Kind vor Hund"],
+          ["Bericht zur Gleichstellungspolitik", "Uhren richtig stellen"], ["Anspruch auf Ganztagsbetreuung", "Freibad ganztags geöffnet"]],
+        "Inneres": [["Novelle des Bundespolizeigesetzes", "Bundespolizei nimmt Taschendieb fest"], ["Änderung des Aufenthaltsgesetzes", "Verstoß gegen das Aufenthaltsgesetz: Fahrer festgenommen"],
+          ["Reform des Staatsangehörigkeitsrechts", "Staatsangehörigkeit des Täters unklar"], ["Verschärfung des Waffenrechts", "Mann verstößt gegen Waffengesetz"],
+          ["Mittel für den Bevölkerungsschutz", "Bevölkerung wächst"]],
+        "Wohnen, Stadtentwicklung, Bauwesen und Kommunen": [["Novelle des Baugesetzbuchs", "Gesetzbuch als Geschenk"], ["Vereinfachtes Baurecht", "Baurechtliche Nutzungsuntersagung für Imbiss"],
+          ["Beschleunigung der Bauleitplanung", "Baustelle auf der Autobahn"], ["Neue Musterbestimmungen zur Bauordnung", "Baum stürzt auf Auto"],
+          ["Erhöhung des Wohngelds", "Wohngeldbetrug vor Gericht"], ["Bericht zur Stadtentwicklung", "Stadtfest am Wochenende"]],
+        "Wirtschaft und Energie": [["Reform des Vergaberechts", "Vergabe der Startplätze beim Marathon"], ["Änderung des Außenwirtschaftsgesetzes", "Gastwirtschaft schließt"],
+          ["Novelle des Kartellrechts", "Drogenkartell zerschlagen"], ["Änderungen im Wettbewerbsrecht", "Wettbewerb um den schönsten Garten"],
+          ["Änderung der Handwerksordnung", "Handwerker stürzt vom Dach"]]
+      };
+      for (const [ausschuss, paare] of Object.entries(faelle)) for (const [treffer, gegen] of paare) {
+        A.equal(P.bewerte({ headline: treffer }, { committees: [ausschuss] }).belege[0]?.art, "haupt", treffer);
+        A.equal(P.bewerte({ headline: gegen }, { committees: [ausschuss] }).passt, false, gegen);
+        for (const fremd of Object.keys(faelle)) if (fremd !== ausschuss)
+          A.equal(P.bewerte({ headline: treffer }, { committees: [fremd] }).passt, false, `${fremd}: ${treffer}`);
+      }
+    });
     await test("Industrieenergie wird als indirekter Bezug erhalten, private Heizkosten bleiben ohne Fachbezug", () => {
       const p = { focusTopics: ["Industriearbeitsplätze"] };
       const indirect = P.bewerte(F.positive.find(k => k.id === "ko-indirekt"), p);
