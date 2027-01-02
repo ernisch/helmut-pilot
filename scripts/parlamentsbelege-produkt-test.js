@@ -1214,6 +1214,41 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
         const raw=(await T.mitGespeichertenStaenden([doc()],options))[0];A(!raw.parlamentsOriginalbelege.some(b=>b.art==="kalender"));
       }finally{require.cache[seedPath].exports=currentSeed;}
     });
+    await test("Komplettdatei und Einzeltag: Jede Plenarsitzung trägt ihre eigene Nummer, im Zweifel keine",async()=>{
+      const pq=E.QUELLEN[3],currentSeed=require.cache[seedPath].exports,basis="https://www.bundestag.de/resource/blob/";
+      require.cache[seedPath].exports={...currentSeed,BUNDESTAG_TERMINE_NUTZUNGSBELEGE:[approval,{...approval,id:pq.id,url:pq.url}]};
+      try{
+        const sitzung=(n,tag,uhr=9)=>`${n}. Sitzung des Deutschen Bundestages\nam Dienstag, dem ${tag}. November 2026, ${uhr} Uhr`;
+        const lies=(liste)=>{
+          const html=liste.map(d=>`<a href="${basis}${d.pfad}">${d.text}</a>`).join(""),links=E.dokumentLinks(pq,html);
+          const docs=links.map((l,i)=>{const seite="Tagesordnung Stand: 12. November 2026\n"+liste[i].sitzungen.join("\n")+"\nDrucksache 21/8119";
+            return E.tagesordnung(pq,l,Buffer.from("%PDF-"+i),[seite]);});
+          return E.baueStand(pq,docs,new Date(now()).toISOString(),"a".repeat(64));
+        };
+        const zeige=async liste=>{
+          const s=lies(liste);
+          const ctx=await T.leseKontext(profile,{...deps(),katalog:()=>katalog([q,pq]),request:async(endpoint)=>
+            new URL(endpoint,"https://offline.invalid").searchParams.get("p_quellen").slice(1,-1).split(",").filter(id=>id===pq.id).map(id=>({...row(s),source_id:id,rang:1}))});
+          const b=ctx.belege.find(b=>b.art==="plenum");
+          return {b,html:client().renderParlamentsKontext(ctx),kurz:b.sitzungen.map(m=>[m.kennung,m.stand,m.beginn])};
+        };
+        const komplett={pfad:"1/Tagesordnung-komplett.pdf",text:"Tagesordnung komplett (110. - 112. Sitzung)",sitzungen:[sitzung(110,24,13),sitzung(111,25),sitzung(112,26)]};
+        const einzel={pfad:"2/Tagesordnung-tagesaktuell-Mi-.pdf",text:"Tagesordnung Mittwoch (110. Sitzung)",sitzungen:[sitzung(110,24,13)]};
+        const soll=[["110|2026-11-24","geplant","2026-11-24T12:00:00.000Z"],["111|2026-11-25","geplant","2026-11-25T08:00:00.000Z"],["112|2026-11-26","geplant","2026-11-26T08:00:00.000Z"]];
+        for(const liste of [[komplett],[komplett,einzel],[einzel,komplett]]){
+          const {kurz,html}=await zeige(liste);A.deepEqual(kurz.sort(),soll,liste.length+" Dateien");
+          A.equal((html.match(/Sitzung 112;/g)||[]).length,1);A.equal((html.match(/Sitzung 110;/g)||[]).length,1);
+        }
+        // Der Linktext nennt Sitzungen, die im Dokument nicht stehen: keine Nummer, kein Termin.
+        const fremd=await zeige([{...komplett,text:"Tagesordnung komplett (114. - 116. Sitzung)"}]);
+        A(fremd.kurz.every(([kennung,stand,beginn])=>!/^\d/.test(kennung)&&stand==="ungeklaert"&&beginn===null));A(!/Sitzung 11\d;/.test(fremd.html));
+        // Komplettdatei und Einzeltag nennen für denselben Tag verschiedene Nummern oder Zeiten.
+        const nummer=await zeige([komplett,{...einzel,text:"Tagesordnung Mittwoch (109. Sitzung)",sitzungen:[sitzung(109,24,13)]}]);
+        A.deepEqual(nummer.kurz.filter(k=>k[0].endsWith("2026-11-24")),[["offen|2026-11-24","ungeklaert",null]]);
+        const uhrzeit=await zeige([komplett,{...einzel,sitzungen:[sitzung(110,24,10)]}]);
+        A.deepEqual(uhrzeit.kurz.filter(k=>k[0].endsWith("2026-11-24")),[["110|2026-11-24","ungeklaert",null]]);
+      }finally{require.cache[seedPath].exports=currentSeed;}
+    });
     await test("Nummern-/Fassungskonflikt zeigt Originalangaben, aber keine aktuelle Frist",async()=>{
       const d=pd();d.conflicts.push("sitzungsnummer-widerspruch");stored=[row(E.baueStand(q,[d],new Date(now()).toISOString(),"a".repeat(64)))];
       const b=(await T.leseKontext(profile,deps())).belege[0];A.equal(b.sitzungen[0].stand,"ungeklaert");A.equal(b.sitzungen[0].tops.length,0);
