@@ -89,8 +89,8 @@ async function run(profiles = [profile], options = {}) {
   };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
   const context = vm.createContext({
-    require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
-    releaseWartung: require("../lib/helmut/release-wartung"),
+    require: createRequire(serverPath), Date: Clock, console: options.konsole || { log() {}, warn() {}, error() {} },
+    releaseWartung: require("../lib/helmut/release-wartung"), ...require("../lib/helmut/redact"),
     request: {}, response: {}, url: new URL("http://localhost/api/cron/morning-briefing" + (options.query || "")),
     authorizeCron: () => true, handleAsync: (_r, fn) => fn(), storageModul: st,
     koScanLimit: 500, listKnowledgeObjects: async () => assert.fail("Kandidatenbau ist hier ersetzt"),
@@ -119,6 +119,7 @@ async function run(profiles = [profile], options = {}) {
       calls.push(p.id); now += options.advanceMs || 0;
       // Der reale Store wirft bei einem Supabase-Ausfall genau diese Form.
       if (options.buildStoreError) throw new Error("Supabase storage failed (521): edge unavailable");
+      if (options.buildMessage) throw new Error(options.buildMessage);
       if (options.buildError === true || options.buildError === p.id) throw new Error("offline-build-error");
       const b = clone(options.briefing || briefing); b.currentHelmutState.profileId = p.id; return b; },
     buildLageBriefing: async (p, opts) => {
@@ -164,6 +165,17 @@ async function test(name, fn) {
   await fn(); passed++; console.log("PASS " + name);
 }
 (async () => {
+  await test("Protokoll des Morgenlaufs nennt Ausgang, aber weder Mandat noch Fehlertext", async () => {
+    const zeilen = [], schreibe = (...w) => zeilen.push(w.join(" "));
+    const r = await run([profile], { buildMessage: `Profil ${profile.id} (a@beispiel.example): Haltung zur Rente`,
+      receiptError: true, konsole: { log: schreibe, warn: schreibe, error: schreibe } });
+    const text = zeilen.join("\n");
+    assert.match(text, /BAUFEHLER mandat=k-[0-9a-f]{10} reason=build-error fehler=unknown/);
+    assert.match(text, /FRISCHEBELEG NICHT PERSISTIERT mandat=k-[0-9a-f]{10} /);
+    assert.match(text, /\/fairness\] geplant=k-[0-9a-f]{10} begonnen=k-[0-9a-f]{10} /);
+    for (const spur of [profile.id, "beispiel.example", "Haltung", "Rente"]) assert(!text.includes(spur), spur + ": " + text);
+    assert(JSON.stringify(r.response).includes("Haltung zur Rente"), "Die geschuetzte Mandatsantwort behaelt den Text");
+  });
   await test("Ganztags-Lage beurteilt Quellen am Berliner Redaktionsschluss", async () => {
     const { run: lageLauf } = require("./lage-cron-testhilfe");
     const nowMs = Date.parse("2026-11-19T05:55:20Z");
