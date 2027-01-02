@@ -13,6 +13,7 @@ const { baueResponsesUrl } = require("./lib/helmut/azure-endpunkt");
 const { listFullProfiles, readAuthStore, supabaseRequest, mutateAuthStore } = require("./lib/helmut/storage");
 const betriebskosten = require("./lib/helmut/betriebskosten-budget");
 const betriebskostenAbgleich = require("./lib/helmut/betriebskosten-abgleich");
+const nutzungsring = require("./lib/helmut/nutzungsring");
 const { casAktiv } = require("./lib/helmut/verstehen-vertrag");
 const { sourceTelemetryEnabled } = require("./lib/helmut/source-telemetry");
 const relevanzAufraeumen = require("./lib/helmut/relevanz-aufraeumen");
@@ -351,6 +352,30 @@ async function betreibeKostenabgleich(env = process.env) {
   }
 }
 
+// Nur Zahlen und feste Gründe ins Protokoll. Ein Fehler hält den Quellenabruf nicht auf.
+async function betreibeNutzungsring(env = process.env) {
+  const modus = nutzungsring.modus(env);
+  if (modus === "aus") return null;
+  try {
+    const storage = require("./lib/helmut/storage");
+    const ergebnis = modus === "an" ? await nutzungsring.kuerze(storage)
+      : nutzungsring.plane(await readAuthStore({ strict: true, fields: nutzungsring.FELDER }),
+        { ringMax: storage.LLM_USAGE_RING_MAX });
+    console.log(JSON.stringify({ dienst: "quellenworker", ereignis: modus === "an" ? "nutzungsring" : "nutzungsring-trocken",
+      entfernt: ergebnis.entfernt, verbleibend: ergebnis.verbleibend ?? ergebnis.liste.length,
+      grund: ergebnis.grund ? protokollGrund(ergebnis.grund) : undefined }));
+    return modus === "an" ? ergebnis : null;
+  } catch {
+    console.log(JSON.stringify({ dienst: "quellenworker", ereignis: "nutzungsring-fehler" }));
+    return null;
+  }
+}
+
+async function startarbeiten() {
+  await betreibeKostenabgleich();
+  await betreibeNutzungsring();
+}
+
 async function main() {
   const [argument, ...weitere] = process.argv.slice(2);
   if (weitere.length || (argument && !["--check", "--once"].includes(argument))) throw Error("aufruf-ungueltig");
@@ -393,7 +418,7 @@ async function main() {
           betriebskosten.pruefeBuch(auth[betriebskosten.KEY], vertrag);
         }
       } catch { throw Error("bestehendes-kostenbuch-nicht-bestaetigt"); }
-      let vorlauf = !pruefen ? betreibeKostenabgleich : null;
+      let vorlauf = !pruefen ? startarbeiten : null;
       if (vorlauf) {
         try {
           await wartung.arbeiten("worker-kostenabgleich", vorlauf);
@@ -432,4 +457,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { betreibe, einmal, quellenlauf, betreibeKostenabgleich, konfigurationsfehler, pruefeEinmalZiel, pruefeProduktionsstand };
+module.exports = { betreibe, einmal, quellenlauf, betreibeKostenabgleich, betreibeNutzungsring, konfigurationsfehler, pruefeEinmalZiel, pruefeProduktionsstand };
