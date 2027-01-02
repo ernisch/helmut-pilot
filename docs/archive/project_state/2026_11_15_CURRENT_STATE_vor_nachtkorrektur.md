@@ -232,7 +232,7 @@ Keine neue offene Reserve, keine eingefrorene Buchung. Kommunikation
 bleibt gesperrt. Fremde Profile und historische Kostenvertraege
 hashgleich. Keine weiteren Modellversuche oder Lasttests erforderlich.
 Die nachfolgenden offenen Release1053-Aussagen sind historisch.
-[Umsetzung, Nachweise und Rueckweg](betrieb/cem-einprofilbetrieb-20261105.md).
+[Umsetzung, Nachweise und Rueckweg](betrieb/pilotmandat-einprofilbetrieb-20261105.md).
 
 ## Briefing-Anzeige nach Nutzerbefund (06.11.2026)
 
@@ -268,7 +268,7 @@ bereinigtem Client erneut nativ und im isolierten Browser geprueft:21/21 bei
 1280/390/360 Pixeln. Vier vorhandene Zusammenfassungen samt Originalquellen,
 Quelldaten und Lage-Verweisen sichtbar; keine reine Leerkarte, kein Ueberlauf,
 keine JS-Fehler oder Generierungsaufrufe. Alte Cachetexte bleiben ausgeschlossen.
-[Diagnose und Abnahme](betrieb/cem-einprofilbetrieb-20261105.md#briefing-anzeige-am-06112026).
+[Diagnose und Abnahme](betrieb/pilotmandat-einprofilbetrieb-20261105.md#briefing-anzeige-am-06112026).
 
 ## Einheitlicher Helmut: Altpfade und alte Deployment-Adressen (06.11.2026)
 

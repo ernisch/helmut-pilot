@@ -1,5 +1,7 @@
 # Quellenbetrieb 24.11.2026 — Sperre, Ursache und Wiederaufnahme
 
+`pilotmandat` ist ein Platzhalter und darf nicht in Befehle übernommen werden.
+
 Alle Zeiten in Berliner Zeit (`Europe/Berlin`), ergänzende UTC-Werte in Klammern.
 Rein lesender Betriebsnachweis; es wurde **kein** Code, keine Datenbankzeile und keine
 Konfiguration geändert.

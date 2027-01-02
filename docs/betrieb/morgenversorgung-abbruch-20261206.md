@@ -1,5 +1,7 @@
 # Morgenversorgung: 07:10-Abbruch, fehlendes 07:20-Fenster, unvollstaendiges Tagespaket
 
+`pilotmandat` ist ein Platzhalter und darf nicht in Befehle übernommen werden.
+
 Stand: 06.12.2026. Bearbeitung im geschuetzten Zed-Arbeitsbereich, Branch
 `codex/morgenversorgung-abbruch-20261206`. Alle Zeiten Europe/Berlin, sofern nicht
 ausdruecklich UTC. Keine Production-Schreibaktion in diesem Nachweis; Production

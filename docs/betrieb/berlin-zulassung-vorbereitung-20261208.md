@@ -17,11 +17,11 @@ das Mandat wurde deshalb deaktiviert.
 ## Zielwert
 Der Hash ist der bestehende Vertragshash aus [gelddeckel-20261129.md](gelddeckel-20261129.md) §3
 (Vertrag bleibt unverändert, kein neues Budget; beide Mandate teilen 2,00 USD/Tag und 60,00 USD gesamt).
-Die Kennungen müssen **sortiert** sein. **Nicht so einsetzen:** `pilotmandat` ist seit 01.01.2027 ein Platzhalter, die echte
-Kennung steht nur in der geschützten Umgebung:
+Die Kennungen müssen **sortiert** sein. **Nicht so einsetzen:** `<ECHTE-KENNUNG>` ist ein Platzhalter,
+die echte Kennung steht nur in der geschützten Umgebung:
 
 ```
-HELMUT_BETRIEBSZULASSUNG_JSON={"version":1,"budgetContractHash":"e1643db61c2a6dd059ff2941b3ffe41cb50aafee965ccf51ad742600d54f1e69","profileIds":["pilotmandat","helmut-abnahme-berlin"]}
+HELMUT_BETRIEBSZULASSUNG_JSON={"version":1,"budgetContractHash":"e1643db61c2a6dd059ff2941b3ffe41cb50aafee965ccf51ad742600d54f1e69","profileIds":["<ECHTE-KENNUNG>","helmut-abnahme-berlin"]}
 ```
 
 Vorab prüfen, dass der Hash dem Wert in `HELMUT_BETRIEBSKOSTENVERTRAG_JSON` auf dem Worker entspricht

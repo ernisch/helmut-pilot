@@ -236,7 +236,7 @@ Eingabeaufnahme. Die500 Profile sind einzeln mit dieser gemeinsamen technischen
 Zugangssperre erfasst. Daraus folgt weder fehlender noch leerer oder falscher
 Inhalt; diese Inhaltsklassen bleiben ohne authentischen Abruf unbestimmbar.
 Die neuen Production-Positiv-/Negativgegenproben bleiben wegen dieser Sperre offen.
-Bestehende495/Cem-Ausnahmen wurden nicht veraendert; der neue Collector waehlt
+Bestehende495/Pilotmandat-Ausnahmen wurden nicht veraendert; der neue Collector waehlt
 streng nur die geschlossenen500 Synthetikkennungen.
 
 Der Betreiber hat einen gesonderten Nurlese-Workflow mit dem bestehenden GitHub
@@ -328,7 +328,7 @@ bereits vorhandene `quellenGebundelt`-Schnittstelle aktiviert: frische
 Quellenabfragen mit25 KO-Kennungen je Anfrage, unveraenderte erste40 Kanten
 nach Kennung und anschliessende Publikationssortierung. Fehlende oder
 widerspruechliche Bindungen schlagen fehl. Keine Caches oder Profilparallelitaet;
-B1-Motor, Server und Storageadapter werden nicht geaendert. Alte495/Cem-Pfade
+B1-Motor, Server und Storageadapter werden nicht geaendert. Alte495/Pilotmandat-Pfade
 behalten ihre bisherigen Optionen. Die55min-Grenze bleibt unveraendert;
 schnellere vollstaendige Production-Erfassung ist dadurch noch nicht belegt.
 

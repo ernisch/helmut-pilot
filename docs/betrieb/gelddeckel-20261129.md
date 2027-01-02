@@ -100,13 +100,13 @@ aufhoeren. Deshalb schreibt die Revision **ausschliesslich den Vertragskopf** ne
   einem Ruecklesevorgang geprueft.
 * Herabsetzen ist im Code gesperrt.
 
-Neue Werte (offline berechnet, reproduzierbar aus den Werten in Abschnitt 1). **Nicht so einsetzen:** `pilotmandat` ist seit
-01.01.2027 ein Platzhalter, die echte Kennung steht nur in der geschützten Umgebung; die Hashes gelten für die echte Kennung:
+Neue Werte (offline berechnet, reproduzierbar aus den Werten in Abschnitt 1). **Nicht so einsetzen:** `<ECHTE-KENNUNG>` ist ein Platzhalter,
+die echte Kennung steht nur in der geschützten Umgebung; die Hashes gelten für die echte Kennung:
 
 ```
-VERTRAG_JSON={"version":1,"profileId":"pilotmandat","startsAt":"2026-11-05T23:00:10.000Z","dailyLimitUsd":2,"totalLimitUsd":60,"route":{"provider":"azure","responsesUrl":"https://helmut-resource.openai.azure.com/openai/v1/responses","model":"gpt-5-mini-eu"}}
+VERTRAG_JSON={"version":1,"profileId":"<ECHTE-KENNUNG>","startsAt":"2026-11-05T23:00:10.000Z","dailyLimitUsd":2,"totalLimitUsd":60,"route":{"provider":"azure","responsesUrl":"https://helmut-resource.openai.azure.com/openai/v1/responses","model":"gpt-5-mini-eu"}}
 VERTRAG_HASH=e1643db61c2a6dd059ff2941b3ffe41cb50aafee965ccf51ad742600d54f1e69
-ZULASSUNG_JSON={"version":1,"budgetContractHash":"e1643db61c2a6dd059ff2941b3ffe41cb50aafee965ccf51ad742600d54f1e69","profileIds":["pilotmandat"]}
+ZULASSUNG_JSON={"version":1,"budgetContractHash":"e1643db61c2a6dd059ff2941b3ffe41cb50aafee965ccf51ad742600d54f1e69","profileIds":["<ECHTE-KENNUNG>"]}
 ```
 
 Alter Vertragshash bleibt zum Vergleich erhalten:

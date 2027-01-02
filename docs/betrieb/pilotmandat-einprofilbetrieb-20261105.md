@@ -1,5 +1,7 @@
 # Pilotmandat: begrenzter Tagesbetrieb
 
+`pilotmandat` ist ein Platzhalter und darf nicht in Befehle übernommen werden.
+
 ## Abschlussstand am 06.11.2026, 01:00 UTC
 
 Der beauftragte Tagesbetrieb ist produktiv aktiv, ausschliesslich fuer

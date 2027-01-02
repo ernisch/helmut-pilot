@@ -117,7 +117,7 @@
         "PASS  mentionLabel ist menschlich (kein roher Enum sichtbar)",
         "PASS  Erwähnung trägt Evidence (echte Textgrundlage)",
         "PASS  Strukturierte Namensnennung -> confidence 'high'",
-        "PASS  Kein Teilwort-Fehltreffer ('ince' in 'Provinces') -> keine Erwähnung",
+        "PASS  Kein Teilwort-Fehltreffer ('inal' in 'final') -> keine Erwähnung",
         "PASS  Partei-Bezug (v3) im Segment Partei",
         "PASS  Partei-Umfeld nur mit Partei als Akteur: v3/v4 Partei, v1 (Personenhandlung) NICHT",
         "PASS  Ausschuss-Bezug (v4) im Segment Ausschüsse",
