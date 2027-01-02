@@ -7094,7 +7094,7 @@ function renderOfficeView() {
 
 function uiOfficeSelection(decision, format) {
   const cached = officeDraftEntry(decision, format);
-  return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)), weggelassen: Boolean(cached?.weggelassen), grundlageHinweis: String(cached?.grundlageHinweis || "") };
+  return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)), weggelassen: Boolean(cached?.weggelassen), vorlaeufig: Boolean(cached?.vorlaeufig), grundlageHinweis: String(cached?.grundlageHinweis || "") };
 }
 
 function renderOfficeTopicEvidence(decision, mitHinweis = false) {
@@ -7181,15 +7181,16 @@ function officeDraftFailure(reason) {
     "entwurf-nicht-freigegeben": "Entwürfe sind für Ihr Profil oder dieses Format derzeit nicht freigeschaltet.",
     "entwurf-nicht-beauftragt": "Wählen Sie zuerst aus, was Sie erstellen möchten.",
     "kostenpruefung-fehlgeschlagen": "Der Entwurf konnte gerade nicht erstellt werden. Bitte versuchen Sie es erneut.",
+    "satzpruefung-fehlgeschlagen": "Die Satzprüfung war gerade nicht möglich. Bitte später erneut versuchen.",
     "format-unbekannt": "Dieses Format ist derzeit nicht verfügbar."
   };
   return { message: messages[reason] || "Der Entwurf konnte nicht erstellt werden. Sie können es erneut versuchen.",
-    retry: reason === "kostenpruefung-fehlgeschlagen" || !Object.prototype.hasOwnProperty.call(messages, reason) };
+    retry: reason === "kostenpruefung-fehlgeschlagen" || reason === "satzpruefung-fehlgeschlagen" || !Object.prototype.hasOwnProperty.call(messages, reason) };
 }
 
 function renderOfficeDraftDetail() {
   if (!selectedOfficeDraft) return "";
-  const { decision, format, text, weggelassen, grundlageHinweis } = selectedOfficeDraft;
+  const { decision, format, text, weggelassen, vorlaeufig, grundlageHinweis } = selectedOfficeDraft;
   const key = officeDraftKey(decision, format);
   if (officeDraftErrors[key] === "anlass-nicht-verfuegbar") {
     // Fuer einen entfernten Anlass nur der Verfuegbarkeitshinweis und der Rueckweg.
@@ -7219,6 +7220,7 @@ function renderOfficeDraftDetail() {
         <p class="buero-detail-linecheck buero-ki-hinweis">Von KI erstellt. Bitte Aussagen und politische Positionen vor der Verwendung prüfen.</p>
         ${weggelassen ? '<p class="buero-detail-linecheck">Fragen ohne Beleg wurden weggelassen.</p>' : ""}${grundlageHinweis ? `
         <p class="buero-detail-linecheck">${escapeHtml(grundlageHinweis)}</p>` : ""}
+        ${vorlaeufig && !loading ? '<button class="secondary-button" type="button" data-office-generate>Erneut versuchen</button>' : ""}
         <footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${typeof navigator.share === "function" ? `${uiIcon("share")} Teilen` : "Text kopieren"}</button>
         ${typeof navigator.share === "function" && officeShareFallbackKey === key ? '<p class="buero-share-note">Teilen ist hier gerade nicht möglich.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text kopieren</button>' : ""}</footer>`
         : `<div class="buero-draft-state" role="status"><p>${loading ? "Ihr Entwurf wird vorbereitet …" : failed ? escapeHtml(failure.message) : "Für dieses Format liegt noch kein Entwurf vor."}</p>
@@ -9294,7 +9296,7 @@ function bindActions() {
     button.addEventListener("click", () => shareOfficeDraft());
   });
   app.querySelectorAll("[data-office-generate]").forEach((button) => {
-    button.addEventListener("click", () => generateSelectedOfficeDraft({ userInitiated: true }));
+    button.addEventListener("click", () => generateSelectedOfficeDraft({ userInitiated: true, erneut: true }));
   });
   app.querySelectorAll("[data-office-choose]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -10410,7 +10412,7 @@ function recheckOfficeDraftOnForeground() {
   });
 }
 
-async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
+async function generateSelectedOfficeDraft({ userInitiated = false, erneut = false } = {}) {
   // A selected topic, a cache miss or a render is never consent to spend.
   // Every paid draft requires a separate explicit create/retry action.
   if (userInitiated !== true) return;
@@ -10431,7 +10433,9 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     return;
   }
   loadOfficeDraftCache();
-  if (officeDraftEntry(decision, format)) return;
+  // Ohne Satzprüfung ist der Entwurf nur vorläufig: Der Knopf darf ihn neu erstellen, das bloße Öffnen nicht.
+  const vorhanden = officeDraftEntry(decision, format);
+  if (vorhanden && !(erneut && vorhanden.vorlaeufig)) return;
   if (!officeCreationReady(decision)) {
     officeDraftErrors[key] = "quellenbasis-fehlt";
     officeDraftErrorBindings[key] = officeDraftEntryBinding(decision, format);
@@ -10475,14 +10479,14 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
       return;
     }
     if (!result.aiEnabled || result.degraded || !isValidDraft(result.text) || !String(result.text || "").trim()) {
-      const safeReasons = new Set(["quellenbasis-fehlt", "anlass-nicht-verfuegbar", "zustaendigkeit-offen", "budget-erschoepft", "entwurf-nicht-freigegeben", "entwurf-nicht-beauftragt", "kostenpruefung-fehlgeschlagen", "format-unbekannt"]);
+      const safeReasons = new Set(["quellenbasis-fehlt", "anlass-nicht-verfuegbar", "zustaendigkeit-offen", "budget-erschoepft", "entwurf-nicht-freigegeben", "entwurf-nicht-beauftragt", "kostenpruefung-fehlgeschlagen", "satzpruefung-fehlgeschlagen", "format-unbekannt"]);
       officeDraftErrors[key] = safeReasons.has(result.fallbackReason) ? result.fallbackReason : "ki-fehler";
       officeDraftErrorBindings[key] = entryBinding;
       return;
     }
     officeDrafts[key] = { text: result.text, source: "ki", binding, createdAt: Date.now(),
-      ...(result.weggelasseneFragen ? { weggelassen: true } : {}),
-      ...(result.grundlageHinweis ? { grundlageHinweis: String(result.grundlageHinweis).slice(0, 900) } : {}) };
+      ...(result.weggelasseneFragen ? { weggelassen: true } : {}), ...(result.satzpruefungAusgefallen ? { vorlaeufig: true } : {}),
+      ...(result.grundlageHinweis ? { grundlageHinweis: String(result.grundlageHinweis).slice(0, 2000) } : {}) };
     delete officeDraftErrors[key];
     delete officeDraftErrorBindings[key];
     try { localStorage.setItem(cacheKey, JSON.stringify(officeDrafts)); } catch (_) {}

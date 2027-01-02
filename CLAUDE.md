@@ -37,7 +37,7 @@ Nur passende Abschnitte lesen; keine pauschale Volllektüre oder Repository-Inve
 1. **Mandantentrennung ist App-seitig.** `service_role` umgeht RLS; RLS ist inert.
    Jede mandantenbezogene Query braucht `assertTenant` **und** einen expliziten
    `user_id=eq.<tenant>`-Filter. Kein stiller Fallback auf „alle Mandanten".
-2. **Kein Mandant wird hartkodiert.** Insbesondere **darf der Pilot-Testnutzer („Cem")
+2. **Kein Mandant wird hartkodiert.** Insbesondere **darf der Pilot-Testnutzer („Pilotmandat")
    nicht fest in aktive Mandantenlogik eingebaut werden** — nicht als Default, nicht
    als Fallback, nicht als Sonderpfad, nicht im geteilten Quellenkatalog.
    Personenquellen entstehen zur Laufzeit aus dem Profil

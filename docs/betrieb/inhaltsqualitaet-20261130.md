@@ -30,8 +30,8 @@ alle Briefing-Karten stehen auf "Ignorieren", Lage und Buero sind leer.
 | Briefing 29.11. | 55 Karten, **alle "Ignorieren"**, 0 Tagesanlass |
 | Originalabruf-Kontingent 29.11. | **0 von 16 genutzt** |
 
-Das Profil ist vollstaendig (Die Linke, Bundestag, Ausschuss Arbeit und Soziales,
-Schwerpunkte u. a. Buergergeld/Pflege/Mindestlohn). Die Datenbasis ist also nicht die Ursache.
+Das Profil ist vollstaendig (Partei privat, Bundestag, Ausschüsse privat,
+Schwerpunkte privat). Die Datenbasis ist also nicht die Ursache.
 
 ## 3 · Ursachenkette (belegt im Code)
 
@@ -55,7 +55,7 @@ Schwerpunkte u. a. Buergergeld/Pflege/Mindestlohn). Die Datenbasis ist also nich
 ## 4 · Geplante Aenderungen (Reihenfolge, jeweils mit Abnahmekriterium)
 
 1. **Themenabgleich aus Titel/Auszug** (deterministisch, ganzes Wort, Profilthemen).
-   Abnahme: "Haushaltsdebatte zu Arbeit und Soziales" erreicht fuer `cem-ince` mindestens
+   Abnahme: "Haushaltsdebatte zum eigenen Ausschuss" erreicht fuer `pilotmandat` mindestens
    "Beobachten" (≥40); ein fachfremder Titel bleibt "Ignorieren".
 2. **Gratis-Vorfilter vor der bezahlten Auswertung**: nur auswerten, wenn der Titel Partei,
    Fraktion, Ausschuss, Thema, Wahlkreis oder Ministerium nennt; sonst als reine
@@ -158,13 +158,13 @@ Nichts davon laeuft ohne gruene Pflicht-CI, unabhaengige Pruefung und Beleg.
 | Beobachten | 1 | 9 |
 | Ignorieren | 170 | 171 |
 
-Grundlage: 295 KOs der letzten 3 Tage, Profil `cem-ince`, echter `decisions`-Motor.
+Grundlage: 295 KOs der letzten 3 Tage, Profil `pilotmandat`, echter `decisions`-Motor.
 Skript nicht im Git (nur Analyse). Ergebnis: Titelthemen allein reichen nicht; ohne
 Volltext und Kalender bleibt die Lage duenn.
 
 ## 12 · Profilwirkung (belegt)
 
-Das Profil wirkt: Die Quellen werden aus ihm gebaut (`cem-ince-news-ausschuss-themen`,
+Das Profil wirkt: Die Quellen werden aus ihm gebaut (`pilotmandat-news-ausschuss-themen`,
 `-ministerien`, `-fraktion-partei`, `-themen-medien`, `-region`), der Abgleich nutzt
 Partei/Ausschuesse/Wahlkreis/Themen, der Radar nutzt Partei/Fraktion. Sichtbar fehlt nur
 der Input: keine erkannten Akteure (`mentions: 0`) und kein Kalender. Das ist kein
@@ -195,8 +195,8 @@ abgeleitete Politikfeld bleibt als `thema` erhalten.
   und `briefingContract`: Eine „Ignorieren“-Karte mit reinem Titeltreffer gilt nicht mehr als
   „ohne Profilzuordnung“ und uebernimmt die globale Begruendung. Titelmerkmale sind damit
   ein belegter Bezug, kein Freitext.
-- **Abnahme aus §4 erfuellt:** „Haushaltsdebatte zu Arbeit und Soziales“ erreicht fuer das
-Pilotprofil (Bundestag, Die Linke, Ausschuss Arbeit und Soziales) **Score 46 =
+- **Abnahme aus §4 erfuellt:** „Haushaltsdebatte zum eigenen Ausschuss“ erreicht fuer das
+Pilotprofil (Bundestag, Partei privat, Ausschüsse privat) **Score 46 =
 „Beobachten“**; ein fachfremder Titel bleibt „Ignorieren“.
   Nachweis: `scripts/matching-titelabgleich-test.js` **20/20** ueber `scripts/lokal.js`,
   Bereichsregression `matching-scoring` **15/15**.

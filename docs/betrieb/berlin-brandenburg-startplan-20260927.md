@@ -53,7 +53,7 @@ vollstaendig abdecken, etwa CDU und CSU innerhalb der Bundestagsfraktion.
 Direkt-/Listenmandate und unterschiedliche Wahlkreise beruecksichtigen.
 Keine Auswahl nach Nachrichtentreffern oder spaeterem Ergebnis.
 
-Ein [erster Namensentwurf mit500 Eintraegen](500-namensauswahl-20260927.json)
+Ein erster Namensentwurf mit500 Eintraegen (am 01.01.2027 entfernt)
 liegt jetzt vor:330 Bundestag/120 Berlin/50 Brandenburg. Grundlage:630 aktuell gefuehrte Bundestagsmitglieder nach
 Ausschluss von neun als ausgeschieden/verstorben markierten Eintraegen sowie
 159 Berliner und88 Brandenburger Verzeichniseintraege. Alle zulaessigen

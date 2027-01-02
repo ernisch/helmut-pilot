@@ -46,16 +46,16 @@ Quelle: `source_crawl_telemetry`, `helmut_store.data->crawlRuns`, Vercel-Runtime
 | Lauf | Start (UTC) | Mandat | Geprüft | OK | Fehler | Zustand | Dauer |
 |---|---|---|---|---|---|---|---|
 | `crawl-20260725040036-uu3fk` | 04:00:37 | `annika-klose` | 145 | **145** | 0 | `gesund` | 193 s |
-| `crawl-20260725040353-3kste` | 04:03:53 | `cem-ince` | 144 | 3 | **141** | `stark-degradiert` | 72 s |
+| `crawl-20260725040353-3kste` | 04:03:53 | `pilotmandat` | 144 | 3 | **141** | `stark-degradiert` | 72 s |
 | `crawl-20260724200018-rh445` | 20:00:19 | `annika-klose` | 145 | **145** | 0 | `gesund` | 197 s |
-| `crawl-20260724200338-bofoo` | 20:03:39 | `cem-ince` | 144 | 3 | **141** | `stark-degradiert` | 84 s |
+| `crawl-20260724200338-bofoo` | 20:03:39 | `pilotmandat` | 144 | 3 | **141** | `stark-degradiert` | 84 s |
 | `crawl-20260724040036-zw0vt` | 04:00:37 | `annika-klose` | 145 | **145** | 0 | `gesund` | 165 s |
-| `crawl-20260724040322-fg6tx` | 04:03:23 | `cem-ince` | 144 | 3 | **141** | `stark-degradiert` | 122 s |
+| `crawl-20260724040322-fg6tx` | 04:03:23 | `pilotmandat` | 144 | 3 | **141** | `stark-degradiert` | 122 s |
 
 **Muster über die gesamte Historie:**
 
 * `annika-klose`: **14 Läufe, 14× `gesund`**
-* `cem-ince`: **6 Läufe, 6× `stark-degradiert` — nie ein gesunder Lauf**
+* `pilotmandat`: **6 Läufe, 6× `stark-degradiert` — nie ein gesunder Lauf**
 * `helmut-kleebank`, `max-mustermann`, `ottilie-paola-klein-2`, `ruppert-st-we`:
   **0 Läufe** (nie gecrawlt)
 
@@ -81,7 +81,7 @@ Der Vorfall ist damit **kein neues Ereignis, sondern ein deterministischer Zusta
 
 Abgleich der Wege beider Läufe (`source_id`-Join):
 
-| Fehlerart in `cem-ince` | Anzahl | davon auch im gesunden Lauf | dort **erfolgreich** |
+| Fehlerart in `pilotmandat` | Anzahl | davon auch im gesunden Lauf | dort **erfolgreich** |
 |---|---|---|---|
 | `circuit-open` | 130 | 130 | **130** |
 | `http-5xx` | 3 | 3 | **3** |
@@ -153,7 +153,7 @@ Provider-Ereignis erschien damit als 130 defekte Quellen → `stark-degradiert`.
 ### RC-3 — Health-Report bewertete den zufällig letzten Mandantenlauf
 
 `getLatestCrawlRun()` = `crawlRuns[0]`, **ohne Mandantenfilter**. Weil die Mandate
-alphabetisch laufen, ist `cem-ince` **immer** der letzte Lauf. Der Report beschrieb also
+alphabetisch laufen, ist `pilotmandat` **immer** der letzte Lauf. Der Report beschrieb also
 dauerhaft den strukturell aussichtslosen Lauf und **nie** den gesunden, der die Daten geholt
 hat → „Datenzufuhr verzögert oder Quellenbasis dünn" / „Teilweise gestört".
 
@@ -265,7 +265,7 @@ Crawl-Cron 04:00 UTC, 6 aktive Mandate:
 | Lage-Schwelle 26 h verdeckt einen einzelnen verpassten Lauf für ~2 h. | Bewusst: 24-h-Takt + Kulanz. > 26 h warnt, > 28 h ist `dead`. |
 | **`retrieval_paths`: 146/163 sind `googlenews_search`, 156/163 `needs_review`/`broken`.** | **Strukturelles Klumpenrisiko, nicht Teil dieses Incident-Sprints** (bereits als Empfehlung in `google_news_haertung.md` §4 vermerkt: Direkt-RSS statt Google-Suchen). Eigener Sprint, eigene Freigabe. |
 | **Datenhygiene: `max-mustermann` u. a. Demo-Mandate sind `aktiv=true`.** | Verstärkt die Amplifikation (6 statt 2 Mandate) und ist offener Punkt **OP-04**. Deaktivierung ist eine **Betreiberentscheidung** (Quellen-/Mandatsaktivierung ist in diesem Sprint nicht erlaubt) — empfohlen, aber nicht ausgeführt. |
-| Weg `cem-ince News-Suche` sucht nach dem **Slug** (`q="cem-ince"`) statt dem Klarnamen. | Eigener Datenqualitätsfehler, im Log sichtbar, **nicht** Ursache des Incidents. Separat zu beheben. |
+| Weg `pilotmandat News-Suche` sucht nach dem **Slug** (`q="pilotmandat"`) statt dem Klarnamen. | Eigener Datenqualitätsfehler, im Log sichtbar, **nicht** Ursache des Incidents. Separat zu beheben. |
 
 ---
 

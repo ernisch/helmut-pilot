@@ -5,7 +5,7 @@ gemessen bzw. lokal geprueft; keine Production-Aenderung ausser dem Code selbst.
 
 ## 1. Befund: wo der Text verloren geht
 
-Fertiges Briefing `bf-cem-ince-mandatsbriefing-2026-11-30`, 57 Karten:
+Fertiges Briefing `bf-pilotmandat-mandatsbriefing-2026-11-30`, 57 Karten:
 
 | Kriterium | Karten | Anteil |
 |---|---|---|
@@ -173,8 +173,9 @@ Verstehensauftrag. Deshalb bleibt er unverändert; der neue Weg steht daneben.
 
 **Was jetzt geht.** Erst wenn jemand einen Entwurf zu einer Drucksache beauftragt, lädt `drucksache-volltext.js` genau dieses
 Dokument. `drucksache-gliederung.js` trennt ohne KI Forderungen, Fragen, Antworten samt Unterfragen und gemeinsamen Antworten,
-Vorblatt, Artikel, Paragrafen und Begründung. `buero-grundlage.js` wählt daraus passende Abschnitte bis zur bisherigen Obergrenze
-von 6.000 Zeichen. Jeder trägt eine Fundstelle, etwa „BT-Drs. 21/9203, Antwort auf Frage 41, Seite 26“.
+Vorblatt, Artikel, Paragrafen und Begründung. Daraus wählt
+`buero-grundlage.js` bis zur bisherigen Obergrenze von 6.000 Zeichen nummerierte Originalsätze mit Urheber und Fundstelle, etwa
+„BT-Drs. 21/9203, Antwort auf Frage 41, Seite 26“. Satzreste, Überschriften, Tabellen, Fußnoten und Sätze mit losem Bezug („Diese …“) fehlen.
 
 **Frage oder Antwort.** Im Text einer Regierungsantwort ist das Ende einer Frage nicht sicher erkennbar. Deshalb holt Helmut zusätzlich
 die beantwortete Anfrage. Jede Frage und Unterfrage muss lückenlos ab 1 und wortgleich genau einmal in der Antwort stehen, jede Ansage
@@ -183,17 +184,39 @@ gilt für das ganze Dokument der Auszug; eine Teilübernahme gibt es nicht. Auch
 und Zusatzfragen führen zum Auszug. Anlagen gehören zu keiner Antwort: Am Ende werden sie abgeschnitten, zwischen zwei Antworten gilt der Auszug. Eine Seite nennt die Fundstelle nur, wenn jeder Seitenkopf
 eindeutig am Seitenanfang steht und die Stelle nur einmal vorkommt. In den echten Texten liegen die Köpfe meist gemischt, dann fehlt die Seite.
 
-| Erfundenes Dokument | Zeichen | wichtige Angaben hinter Zeichen 3.000, gefunden bisher | jetzt (Rede) |
-|---|---|---|---|
-| Kurzer Antrag, 2 Seiten | 4.450 | 0 von 5 | 5 von 5 |
-| Antwort, 39 Seiten, 60 Fragen | 110.866 | 0 von 5 | 4 von 5 |
-| Gesetzentwurf, 6 Seiten | 14.738 | 0 von 5 | 5 von 5 |
-| Kleine Anfrage, 2 Seiten | 3.407 | 0 von 2 | 2 von 2 |
+**Tatsachen nur als Zitat (`buero-zitate.js`).** Wortregeln konnten falsche, aber ähnlich klingende Sätze nicht sicher erkennen. Deshalb
+schreibt die KI keine Tatsache aus dem Dokument mehr selbst. Sie setzt nur eine Marke (⟦B3⟧); Helmut ersetzt sie durch den Originalsatz
+mit Urheber, außerhalb der Rede auch mit Fundstelle. Geändert werden am Originalsatz nur Trennstriche, Leerraum und Anführungszeichen;
+für eine Klammer mit Netzadresse steht „[…]“. Sätze, die ohne ihre Umgebung anders wirken können (Rückbezug, Aufhebung im Folgesatz,
+angekündigte Aufzählung, reiner Verweis), werden nicht angeboten oder nur mit ihrer Frage. Aus einer Beschlussempfehlung wird nur der
+Abschnitt „Beschlussempfehlung“ zitiert, nie das Vorblatt mit dem abgelehnten Antrag. In der Rede sind Zitate höchstens 160 Zeichen lang.
 
-**Prüfung.** Die Belegprüfung läuft gegen Auszug und alle gelieferten Abschnitte. Nennt der Entwurf eine Fundstelle, müssen Zahlen und
-Daten des Satzes genau dort stehen. Seiten- und Fragennummern belegen keine Mengen. Schreibt ein Satz etwas der Bundesregierung oder den
-Fragestellern zu, muss es in deren Text stehen. Kabinett, Ministerien, Ministerinnen und Kanzleramt zählen als Bundesregierung. Gibt die
-Regierung nur die Fragesteller wieder, belegt dieser Satz keine eigene Angabe. Verneinungen dürfen sich nicht umkehren. Das ist eine Wortregel, keine Sinnprüfung.
+**Eigener Text der KI: zwei Stufen.** Stufe 1 ist eine feste Positivregel für die Form: offene Fragen und kurze Sätze, in denen „ich“ oder
+„wir“ etwas will, fragt oder wertet, dazu Bedarf („Familien brauchen …“); keine Zahlen, Namen, Hashtags, Zuschreibungen, Nacherzähltes.
+Stufe 2 (`buero-satzpruefung.js`) ist eine kurze zweite KI-Anfrage. Sie bekommt die übrigen Sätze nummeriert, mit den Zitaten als Kontext,
+und urteilt über jeden einzeln: Was setzt er voraus, ist er frei? Frei ist ein Satz nur ohne jede Voraussetzung. Fehlt ein Urteil, steht
+eines doppelt oder kommt ein Feld dazu, zählt die ganze Antwort nicht. Sätze an den Prüfer streicht schon Stufe 1. Was sich auf
+Weggefallenes davor bezieht, fällt mit. Bei Fehler, Frist (12 s), Kostengrenze oder unlesbarer Antwort bleiben nur die Zitate und Sätze
+einer kleinen festen Liste („Das reicht nicht.“), sonst ist der Entwurf leer; am Entwurf steht „Die Satzprüfung war gerade nicht möglich.
+Bitte später erneut versuchen.“, und er lässt sich neu erstellen. Lag nur der Auszug vor, schreibt die KI frei; dort gibt Stufe 2 nur
+Sätze frei, deren Tatsachen ausdrücklich im Auszug stehen. Schalter aus: keine zweite Anfrage.
+
+Ein Entwurf beginnt nur, wenn im Tages- und Minutenlimit noch zwei Plätze frei sind (`bueroPlaetzeFrei`, rein lesend). Das ist keine
+Reservierung: Nimmt ein anderer Lauf den zweiten Platz dazwischen, fällt die Satzprüfung aus.
+
+**Gemessen ohne echte KI.** Feste Regel allein: von 83 falschen Sätzen zu echten Drucksachen kommt keiner durch (vorher bis zu 72), von den
+Angriffen der Abnahme aber noch 36 von 93 und blind 26 von 30. Sie unterstellen etwas in erlaubter Form („Wer hat die Zahlen geschönt?“)
+und sind Aufgabe der zweiten Stufe. Fällt diese aus, kommt keiner durch. **Ob die zweite Stufe sie erkennt, ist ungeprüft.**
+
+**Messlauf vor dem Einschalten.** `scripts/buero-saetze-messen.js --echt` schickt alle Sätze dreimal durch beide Stufen, dazu acht
+vorgegebene und sechs echte erste Entwürfe. Höchstens 90 Anfragen und 0,50 USD über alle Starts zusammen; geplant sind 55 Anfragen,
+geschätzt 0,10 bis 0,35 USD. Bestanden nur, wenn kein glatt falscher Satz und höchstens 2 % der Unterstellungen mindestens einmal
+durchkommen und Stufe 2 mindestens 80 % der guten Sätze erhält. Jeder Ausfall macht das Ergebnis ungültig. Der Lauf nutzt den
+Anfragebau der Luna-Route mit dem Testdeployment von gpt-5-mini und braucht das Ja des Betreibers.
+
+**Kosten der zweiten Stufe.** Rund 800 bis 1.200 Token Eingabe (ohne Dokument; beim Auszug bis etwa 3.000) und geschätzt 300 bis 1.000 Token Ausgabe samt Denken: etwa 0,002 bis
+0,005 USD je Entwurf zur Buchungsobergrenze (0,50/4,00 USD je Million), höchstens 0,011 USD. Jede Prüfung verbraucht einen weiteren
+Platz im Tageslimit der KI-Aufrufe.
 
 **Nachweis an echten Texten (02.01.2027, lokal vorliegende PDF-Texte, kein Abruf).** 14 von 17 Dokumenten gegliedert, 3 Auszug (zwei Listen
 Schriftlicher Fragen, eine Beschlussempfehlung). Bei vier Antworten stimmen alle 73 Zuordnungen mit dem von Hand gelesenen Text überein. Für
@@ -212,9 +235,9 @@ Bei Störung, fremdem, leerem, gescanntem, beschädigtem oder zu großem Dokumen
 Belege wären; auch das steht am Entwurf. Nicht gegliedert werden Unterrichtungen, Berichte der Ausschüsse, Anlagen und Beschlussempfehlungen
 zu mehreren Vorlagen. Reden und Bundesratsdrucksachen bleiben beim bisherigen Weg.
 
-**Kosten.** Kein zusätzlicher Modellaufruf. Ein Entwurf mit vollen 6.000 Zeichen braucht geschätzt 5.000 bis 6.000 Eingabetoken statt
-rund 3.000 ohne Absätze. Zum Buchungstarif (0,50 und 4,00 USD je Million) sind das unter 0,01 USD je Entwurf, davon höchstens 0,002 USD für die
-zusätzlichen Abschnitte. Der DIP-Abruf ist kostenlos.
+**Kosten.** Je Entwurf kommt die kurze Satzprüfung dazu (siehe oben). Der Auftrag für den Entwurf ist im Mittel über vier Testdokumente kürzer als mit Auszug (Rede
+7.300 statt 10.800 Zeichen). Bei einer langen Regierungsantwort ist er länger (11.700 statt 8.400 Zeichen, geschätzt unter 0,001 USD).
+Der DIP-Abruf ist kostenlos.
 
 **Vor dem Einschalten.** Prüfen, ob der App-Prozess `DIP_API_KEY` und `HELMUT_ANBIETER_STEUERUNG=on` hat. Dann einige echte Drucksachen
 gliedern und mit dem PDF vergleichen: Geprüft sind PDF-Texte, nicht die Textfassung aus der DIP-API. Rückweg: Schalter leeren.

@@ -154,7 +154,7 @@ gelesen. Die Mandats-Kennungen stehen bereits offen in der Repo-Doku (u. a.
 | Mandat | Gesamtstatus | Blocker | Warnungen | betroffene Funktionen | Korrektur (Beleg: §5) |
 |---|---|---|---|---|---|
 | `annika-klose` | **nicht bereit** | 2 Widersprüche: Funktionsbezeichnungen („Sprecher/in der Fraktion", „Obmann/Obfrau im Ausschuss") im Themenfeld `reportingTopics`; zusätzlich Ausschüsse ≠ WP-21-Mitgliedschaften (Gesundheit/EU/Kultur statt ordentlich **Ausschuss für Arbeit und Soziales** [Obfrau] + stellvertretend **Finanzausschuss**; der Petitionsausschuss war **nur 20. WP**) | keine Prioritäten, keine Namensvarianten | Quellen-Queries (Pseudo-Themen), Radar-Ausschussbeleg, Ausschuss-Themenradar | Ausschüsse ersetzen (ordentlich/stellvertretend getrennt), Rollen aus Themenfeld in `function` |
-| `cem-ince` | **bereit** | — | keine Namensvarianten | — | latent: relationale `profiles.name` = Slug (§5); stv. Ausschüsse ergänzen (empfohlen) |
+| `pilotmandat` | **bereit** | — | keine Namensvarianten | — | latent: relationale `profiles.name` = Slug (§5); stv. Ausschüsse ergänzen (empfohlen) |
 | `helmut-kleebank` | **bereit** (Inhalt formal) | — · **aber:** Ausschüsse (Finanzen, Haushalt) ≠ WP-21-Mitgliedschaften (**Wirtschaft und Energie + Umwelt/Klimaschutz/Naturschutz/nukleare Sicherheit**) — formal gültige, inhaltlich falsche Angaben | keine Prioritäten, keine Namensvarianten | Radar-Zuständigkeitsbelege, Matching-Gewichte | Ausschüsse ersetzen |
 | `max-mustermann` (Demo) | **bereit** (Inhalt formal) | **Bestandsproblem:** trägt den Klarnamen einer realen Abgeordneten → identische Personensuche wie `ottilie-paola-klein-2` (Vermischung) | kein Wahlkreis, keine Prioritäten | Radar-Personensuche beider Mandate | Produktentscheidung OP-04 (Demo entfernen/umbenennen) |
 | `ottilie-paola-klein-2` | **nicht bereit** | ungültiger Ausschuss „Bildung, Forschung und Technikfolgenabschätzung" (WP-20-Bezeichnung; zur WP 21 **im Zuschnitt gewechselt, nicht aufgeteilt** — [SR §35.7](betrieb/500-funktionstest-sicherheitsrahmen-2026-09-01.md)); Namensduplikat mit Demo-Mandat | Wahlkreis unspezifisch („Berlin"), keine Prioritäten | Radar-Ausschussbeleg, Ausschuss-Themenradar, Personensuche | Ausschüsse → ordentlich **Kultur und Medien + Arbeit und Soziales**, stellvertretend **EU-Ausschuss + Finanzausschuss**; Wahlkreis präzisieren |
@@ -183,7 +183,7 @@ gelesen. Die Mandats-Kennungen stehen bereits offen in der Repo-Doku (u. a.
 Pilotmandats trägt den Slug statt des Klarnamens; die wirksame Blob-Sicht trägt den
 Klarnamen. Beim künftigen Umschalten auf `HELMUT_PROFILE_DB_MODE` würde die
 Radar-Personensuche degradieren → vor dem Cutover beheben (§5). Zusätzlich ist der
-relationale persönliche Abrufweg (`profil-cem-ince`, 1 Weg) `needs_review` und damit inaktiv —
+relationale persönliche Abrufweg (`profil-pilotmandat`, 1 Weg) `needs_review` und damit inaktiv —
 die Personenversorgung läuft heute ausschließlich über die zur Laufzeit erzeugte Profilquelle.
 
 ## 5 · Reparaturpaket (vorbereitet, NICHT angewendet)

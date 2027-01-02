@@ -172,7 +172,7 @@ async function main() {
     check("D3 Auch eine erfundene Kennung derselben Familie wird abgewiesen",
       !K.istKohortenKennung("test-kohorte-a-999"));
     check("D4 Kein realer Mandats-Slug im Ausführer",
-      !/cem|annika|klose|ince|mustermann/i.test(
+      !/pilotmandat|annika|klose|mustermann/i.test(
         fs.readFileSync(path.join(ROOT, "lib/helmut/testkohorte-vorwaerts.js"), "utf8")));
     check("D5 Kein Löschpfad im Vorwärtsweg",
       (() => {

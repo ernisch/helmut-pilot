@@ -533,7 +533,7 @@ console.log("\n== 20/21 · Fuenf Mandate dynamisch, keine alte Sechs-Erwartung, 
   const cliQuelle = fs.readFileSync(path.join(__dirname, "op25-production-nachweis.js"), "utf8");
   check("20.2 CLI-Gegenprobe dokumentiert FUENF Mandate", /DOKUMENTIERTE_ERWARTETE_MANDATE = 5/.test(cliQuelle));
   const kernQuelle = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "op25-nachweis.js"), "utf8");
-  const produktionsSlugs = ["cem-ince", "annika-klose", "helmut-kleebank", "ottilie", "ruppert-st-we", "max-mustermann", "angela-merkel", "james-brown"];
+  const produktionsSlugs = ["pilotmandat", "annika-klose", "helmut-kleebank", "ottilie", "ruppert-st-we", "max-mustermann", "angela-merkel", "james-brown"];
   check("21.1 KEINE hartkodierten Mandats-IDs im Kern oder CLI (dynamische Ermittlung)",
     produktionsSlugs.every((s) => !kernQuelle.includes(s) && !cliQuelle.includes(s)));
   // Dynamik-Beweis: dieselbe Bewertung funktioniert mit einer VOELLIG anderen Menge.

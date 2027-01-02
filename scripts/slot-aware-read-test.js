@@ -246,7 +246,7 @@ async function main() {
     FORBIDDEN_COST.every((k) => !serialized.includes(k)), FORBIDDEN_COST.filter((k) => serialized.includes(k)).join(","));
   // koPrimary traegt bewusst KEINE Partei -> der Slot darf keine erfinden.
   check("Security: keine hartkodierte Partei/Personen-Logik durch den Slot",
-    !/cem|ince|\bspd\b|\bcdu\b|gruene|grüne|\blinke\b|\bafd\b|\bfdp\b/i.test(JSON.stringify(mk("morning"))));
+    !/pilotmandat|\bspd\b|\bcdu\b|gruene|grüne|\blinke\b|\bafd\b|\bfdp\b/i.test(JSON.stringify(mk("morning"))));
   // Keine neue Persistenz durch den Slot: briefingLanguage/briefingContract schreiben nichts.
   const fs = require("fs"), path = require("path");
   const blSrc = fs.readFileSync(path.join(__dirname, "..", "lib/helmut/briefingLanguage.js"), "utf8");

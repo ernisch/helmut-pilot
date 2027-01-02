@@ -168,7 +168,7 @@ Inbetriebnahmeentscheidung möglich.
   gegen den amtlich belegten Namen kontrolliert. Für weitere Echtmandate
   ist ein eigener, gegen das amtliche Profil bestätigter Katalogweg Teil
   der Aufnahme. Bis dahin stehen die Sach- und Originalquellen bereit.
-  [Pilotbeleg](../betrieb/cem-einprofilbetrieb-20261105.md)
+  [Pilotbeleg](../betrieb/pilotmandat-einprofilbetrieb-20261105.md)
 - Systemfehler im Auth-Speicher erhalten eine technische Klasse und den
   erforderlichen internen Kontobezug für Auskunft und Löschung. Die
   Admin-Leseansicht gibt auch bei älteren Einträgen weder die rohe Meldung

@@ -167,7 +167,7 @@ async function abbruchNachErstemMandat({ ablage, uhr, cronName = "crawl", tenant
   return erstes; // danach: Prozess weg, die uebrigen Mandate wurden nie begonnen
 }
 
-const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
+const SECHS = ["anna-a", "bela-b", "clara-c", "dora-d", "emil-e", "frida-f"];
 
 (async () => {
   console.log("HELMUT — Fairness der Mehrmandanten-Crons (OP-25)");
@@ -368,7 +368,7 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
   {
     const uhr = makeUhr();
     const ablage = makeAblage({}, uhr);
-    const kaputt = new Set(["cem-c"]);
+    const kaputt = new Set(["clara-c"]);
     const zaehler = new Map(SECHS.map((id) => [id, 0]));
     for (let i = 0; i < 12; i += 1) {
       uhr.setzen(BASIS_MS + i * 6 * 3600000);
@@ -377,8 +377,8 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
     }
     check("Das dauerhaft fehlerhafte Mandat blockiert die anderen nicht",
       SECHS.filter((id) => !kaputt.has(id)).every((id) => zaehler.get(id) >= 3), JSON.stringify([...zaehler]));
-    check("Es wird selbst weiter versucht (kein stilles Ausschliessen)", zaehler.get("cem-c") >= 3);
-    const eintrag = F.entryOf(F.normalizeState(ablage.dump()), "crawl", "cem-c");
+    check("Es wird selbst weiter versucht (kein stilles Ausschliessen)", zaehler.get("clara-c") >= 3);
+    const eintrag = F.entryOf(F.normalizeState(ablage.dump()), "crawl", "clara-c");
     check("Fehler werden getrennt dokumentiert (Status, Fehlerzeitpunkt, Fehlerserie)",
       eintrag.status === "fehlgeschlagen" && eintrag.letzterFehlerAt && eintrag.fehlerSerie >= 3 && eintrag.letzterErfolgAt === null,
       JSON.stringify(eintrag));
@@ -757,7 +757,7 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
           crawl: {
             "anna-a": "das ist kein objekt",
             "bela-b": null,
-            "cem-c": { status: "voelliger-unsinn", letzterVersuchAt: "kein datum", versuche: -7, erfolge: "viele", fehlerSerie: {} },
+            "clara-c": { status: "voelliger-unsinn", letzterVersuchAt: "kein datum", versuche: -7, erfolge: "viele", fehlerSerie: {} },
             "dora-d": { status: "erfolgreich", letzterVersuchAt: new Date(nowMs - 1000).toISOString(), versuche: 3 }
           },
           "kaputter-cron": "auch kein objekt"
@@ -1559,7 +1559,7 @@ const SECHS = ["anna-a", "bela-b", "cem-c", "dora-d", "emil-e", "frida-f"];
         mutiert !== fairnessQuelle && await abgewiesen(mutiert, "node:os"));
     }
     check("Kein Mandant ist im Fairnesspfad hartkodiert (CLAUDE.md §4.2)",
-      !/cem|annika|klose|ince|mustermann/i.test(lies("lib/helmut/cron-fairness.js")));
+      !/pilotmandat|annika|klose|mustermann/i.test(lies("lib/helmut/cron-fairness.js")));
   }
 
   // ═══ 21) R-6: Laufprotokoll — Fortschritt bleibt bei Zeitüberschreitung rekonstruierbar ═══

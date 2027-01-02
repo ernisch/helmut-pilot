@@ -83,7 +83,7 @@ check("5 persoenliche Relevanz: Fachprofil (Arbeit&Soziales) >= fremdes Profil f
 check("5b globale Wichtigkeit ist profil-UNABHAENGIG (Lage keine Filterblase)", scoring.globalImportance(koBund).score === scoring.globalImportance(koBund).score);
 
 // --- 6. Phase I: Alt-vs-Neu — neue Gate-Logik verschlechtert die Versorgung des Fachprofils NICHT ---
-// Cems Bund-/Fachvorgaenge (Institution/Ausschuss-Signal) werden vom Gate 'verstehen' -> nicht verloren.
+// Bund-/Fachvorgaenge des Pilotmandats (Institution/Ausschuss-Signal) werden vom Gate 'verstehen' -> nicht verloren.
 const fachVorgaenge = [
   { id: "c1", content_hash: "c1", title: "Bundestag beschliesst Rentenpaket", source_id: "committee-arbeit-soziales" },
   { id: "c2", content_hash: "c2", title: "Ausschuss fuer Arbeit und Soziales beraet Buergergeld", source_id: "committee-arbeit-soziales" },

@@ -6,7 +6,7 @@ Codeänderungen. Keine Production-Schreibzugriffe, kein bezahlter Modellaufruf.
 
 ## Kopfstand des Briefings
 
-`briefings.payload` (`bf-cem-ince-mandatsbriefing-2026-12-08`, erzeugt 11:47 Berlin):
+`briefings.payload` (`bf-pilotmandat-mandatsbriefing-2026-12-08`, erzeugt 11:47 Berlin):
 `abrufabdeckung 75/80 geliefert, 74/80 bestaetigt`; `pflichtAbrufabdeckung
 36/41 geliefert, 35/41 bestaetigt`; `versorgung.zustand = offen`.
 Morgenlauf `briefing-morning-20261208062008-n4lsw`: `partial`,
@@ -158,7 +158,7 @@ Erster regulärer Lauf des neuen Workers: `cron-crawl-20261208151501-82v6b`,
 fünf terminal `modellausgang-unbekannt: artikel bleibt durch CAS gesperrt`, zwei
 `ausserhalb-des-relevanzfensters`.
 
-Kundenansicht `bf-cem-ince-mandatsbriefing-2026-12-08` (neu gebaut 15:03 UTC):
+Kundenansicht `bf-pilotmandat-mandatsbriefing-2026-12-08` (neu gebaut 15:03 UTC):
 50 Karten, alle mit Textbeleg; `pruefung.bestanden = false`
 (`quellenversorgung-unvollstaendig`, `briefing-ohne-tagesanlass`); `themeOfDay`
 leer. Lage: 2 Absätze, 124 Wörter, `vollstaendigeFaktenpruefung: false`,

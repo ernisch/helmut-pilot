@@ -151,8 +151,8 @@ check("14a Mandanten-/Nutzerfelder ändern den Hash nicht",
 check("14b kanonischer Eingang enthält keine Mandantenfelder",
   !/mandant|user_id|nutzer/i.test(ec.buildCanonicalEmbeddingInput(klon({ user_id: "mandant-1" })).text));
 const quelltext = fs.readFileSync(path.join(__dirname, "..", "lib", "helmut", "embedding-contract.js"), "utf8");
-check("14c kein Mandant ist im Vertragsmodul hartkodiert (kein cem-ince)",
-  !/cem[-_]?ince/i.test(quelltext));
+check("14c kein Mandant ist im Vertragsmodul hartkodiert (kein pilotmandat)",
+  !/pilot[-_]?mandat/i.test(quelltext));
 check("14d Ausschlussliste führt die strukturierten Filterfelder",
   ["tags", "policy_field", "political_level", "affected_geographies"].every((f) => ec.EXCLUDED_INPUT_FIELDS.includes(f)));
 

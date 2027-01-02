@@ -57,7 +57,7 @@ Production-verifiziert. Der Gesamtpunkt der Roadmap bleibt offen.
  Tickets bleiben unveraendert; keine Schaetzung oder Freigabe alter Reserven.
  Ein spaeterer Start braucht erneut den aktuellen Tagescheck.
 - 09:07:54:495 synthetische Zielprofile sowie die fuenf Bestandsziele
- `annika-klose`, `cem-ince`, `helmut-kleebank`, `ottilie-paola-klein-2`,
+ `annika-klose`, `pilotmandat`, `helmut-kleebank`, `ottilie-paola-klein-2`,
  `ruppert-st-we` vorhanden/inaktiv. Ausserhalb liegen `angela-merkel`,
  `helmut-abnahme-berlin`, `james-brown`, `max-mustermann`, ebenfalls inaktiv.
  **Keine Loeschung vorbereitet/freigegeben:** der bisherige Null500-Vertrag

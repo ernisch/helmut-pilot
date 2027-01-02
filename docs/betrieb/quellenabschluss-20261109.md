@@ -31,7 +31,7 @@ belegt, keine separate Laufzeit-Wertattestation behauptet. Oeffentlicher
 Releasestatus `ok/ready/storage=true`; Homepage, Client und Styles binden
 `4d11ad63`. Deploymentcrons unveraendert04:00/05:00/05:15UTC.
 
-Frischer nativer Vorcheck: einzig aktives Profil `cem-ince`, Profilhash
+Frischer nativer Vorcheck: einzig aktives Profil `pilotmandat`, Profilhash
 `80874d187716aac9d92cfc684436313b`, kein laufender Prozess (`running=null`).
 Kostenvertrag und Hash unveraendert, weiterhin1USD/UTC-Tag und30USDgesamt;
 gebunden1,172642USD. Der Rollout startete keinen Crawl, Modellaufruf oder

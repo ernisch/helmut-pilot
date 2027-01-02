@@ -88,7 +88,7 @@ from it;
 
 ## Ergebnis 01.12.2026 (erste Messung aller drei Zahlen)
 
-Briefing `bf-cem-ince-mandatsbriefing-2026-12-01` (Lauf 07:10 Berlin), rein
+Briefing `bf-pilotmandat-mandatsbriefing-2026-12-01` (Lauf 07:10 Berlin), rein
 lesend aus `public.briefings` gelesen:
 
 | Gate | Soll | Ist | Ergebnis |
@@ -111,7 +111,7 @@ von #1444 (Grenze 40 MB). Die DIP-Nachmessung ist der Lauf am 02.12. 00:00 UTC.
 
 ## Warum am 01.12. trotzdem kein Briefing erschien (Befund 11:00 Berlin)
 
-Das Paket `bf-cem-ince-mandatsbriefing-2026-12-01` existierte, aber
+Das Paket `bf-pilotmandat-mandatsbriefing-2026-12-01` existierte, aber
 `currentHelmutState` war **schon bei der Erzeugung leer**. Rein lesend belegt:
 
 | Befund | Zahl |

@@ -2,7 +2,7 @@
 
 ## Ergebnis
 
-Das Pilotmandat `cem-ince` ist mit dem gespeicherten Tagespaket vom 04.12.2026
+Das Pilotmandat `pilotmandat` ist mit dem gespeicherten Tagespaket vom 04.12.2026
 technisch und fachlich abgenommen. Die Kundenausgabe ist vollständig belegt:
 58 Karten, 0 leere Titel, alle Karten mit Quelle, 2 Lageabsätze und 12
 Lagevorgänge. Die Versorgung ist ehrlich als `offen` gekennzeichnet (20/41
@@ -18,7 +18,7 @@ dokumentierte Folgelieferung offen.
 - Aufruf 16:41 Berlin (15:41Z): `GET /api/cron/lage-briefing` ohne
   `betrieb`; HTTP 200, 45,6 s, `prewarmed:1`, `fromCache:false`,
   `vorgaenge:12`, `reason:"quellenversorgung-offen"`, `vollstaendig:false`.
-- Neue Lage `bf-cem-ince-lage-2026-12-04`: 34.067 Zeichen, 8 Quellen,
+- Neue Lage `bf-pilotmandat-lage-2026-12-04`: 34.067 Zeichen, 8 Quellen,
   4 amtliche Belege, 2 Absätze,
   `qualitaet.vollstaendigeFaktenpruefung:false`. Die Prüfung bleibt ehrlich
   unvollständig, weil die Pflichtquellenversorgung offen ist.
@@ -34,7 +34,7 @@ dokumentierte Folgelieferung offen.
   `reason:"morgenversorgung-unvollstaendig"`.
 - Paketbeleg: Tag `2026-12-04`, `gespeichert:true`, `verifiziert:true`,
   `vollstaendig:false`, `fachlichGeprueft:false`; `frischevertrag.belegt:1`.
-- Gespeichertes Paket `bf-cem-ince-mandatsbriefing-2026-12-04`,
+- Gespeichertes Paket `bf-pilotmandat-mandatsbriefing-2026-12-04`,
   16:41:46 Berlin, 2.165.277 Zeichen.
   `pruefung.fehler:["quellenversorgung-unvollstaendig","briefing-ohne-tagesanlass"]`.
 - Der Lauf hat das Paket bewusst gespeichert, obwohl die Versorgung offen ist.
@@ -127,7 +127,7 @@ Produktionsdaten gelöscht oder überschrieben.
 ## Entscheidung
 
 - ✅ Technische und fachliche Abnahme der Kundenausgabe bestanden.
-- ✅ Verkaufsfreigabe für das Pilotmandat `cem-ince` mit ehrlicher
+- ✅ Verkaufsfreigabe für das Pilotmandat `pilotmandat` mit ehrlicher
   Teilversorgung und unverändertem 2-USD-Tagesdeckel.
 - 🟡 21 Pflichtquellenlücken: Ursache belegt, kein Inhaltsverlust, Codefix
   umgesetzt; Wirkung erst im nächsten regulären Lauf.

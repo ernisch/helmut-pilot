@@ -229,6 +229,7 @@ const STANDARD = new Set([
   "kontenspeicher-entlastung-test.js",     // Feldwege, fremde Felder, Nutzungsring und Kostendeckel
   // Verbindlicher Kundenausschluss: Import/Write/Aktivierung/Verarbeitung sperren.
   "profil-zulassung-test.js",
+  "namenslisten-sperre-test.js",            // keine neuen Personenlisten docs/betrieb/500-*.json
   // — Schutz, Sicherheit, Mandantentrennung, Secrets, Auth, CAS/Schreibschutz —
   "netzschutz-test.js",                     // lokaler Netz-/Production-Schutz (fail closed)
   "op01-arbeitsordner-test.js",             // Wiederherstellungsprobe nur auf verschluesselter externer SSD
@@ -422,6 +423,7 @@ const MORGENPFLICHT = new Set([
   "lage-pruefquellen-test.js",
   "lage-verarbeitungsbeleg-test.js",
   "hetzner-briefing-units-test.js",
+  "ausgabe-klaerung-test.js",
   "briefing-speicher-lesediagnose-test.js",
   "betriebskosten-budget-test.js",
   "jobqueue-heartbeat-test.js",
