@@ -10481,7 +10481,7 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     }
     officeDrafts[key] = { text: result.text, source: "ki", binding, createdAt: Date.now(),
       ...(result.weggelasseneFragen ? { weggelassen: true } : {}),
-      ...(result.grundlageHinweis ? { grundlageHinweis: String(result.grundlageHinweis).slice(0, 900) } : {}) };
+      ...(result.grundlageHinweis ? { grundlageHinweis: String(result.grundlageHinweis).slice(0, 2000) } : {}) };
     delete officeDraftErrors[key];
     delete officeDraftErrorBindings[key];
     try { localStorage.setItem(cacheKey, JSON.stringify(officeDrafts)); } catch (_) {}
