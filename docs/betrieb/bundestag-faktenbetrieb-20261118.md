@@ -75,9 +75,11 @@ die vorige Fassung anschließt, auch bei einer Neufassung. Weicht die Uhrzeit im
 der Termin, bis eine Mitteilung genau diese Uhrzeit erklärt. In Tagesordnungen selbst erkennt der Leser
 abgesetzte Punkte an einer Wortliste. Aus dem PDF einer Tagesordnung zählt eine Absage der ganzen Sitzung
 nur vor dem ersten TOP: als bekannter Satz („Die Sitzung entfällt“) oder allein in einer Zeile („Sitzung
-entfällt“, „Anhörung entfällt“, „ENTFÄLLT“). Andere Formulierungen erkennt er nicht. Ein genannter neuer
-Saal oder eine Uhrzeit, die schon so im Kopf steht, lässt den Termin stehen. Einen anderen Raum im Kopf
-einer Mitteilung erkennt er nicht.
+entfällt“, „Anhörung entfällt“, „ENTFÄLLT“). Ein Wort für eine Änderung der Sitzung im Kopf oder in der
+Terminliste (verschoben, verlegt, vorgezogen, neuer Beginn oder Termin) nimmt den Termin, ohne eine Absage
+zu behaupten. Er bleibt nur, wenn es allein um den Saal geht oder genau die Kopfzeit genannt ist und danach
+keine andere Zeit und kein anderer Tag folgt. Andere Formulierungen erkennt er nicht. Einen anderen Raum im
+Kopf einer Mitteilung erkennt er nicht.
 
 ## Gebundene Katalogaktivierung
 
