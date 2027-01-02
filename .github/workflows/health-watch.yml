@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
       - name: Monitor ohne Produktionszugriff prüfen
         run: node scripts/lokal.js -- node --test scripts/health-watch-test.js
 
@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
       - name: Öffentliche Erreichbarkeit lesen
         env:
           BASE_URL: ${{ vars.HELMUT_PROD_URL }}
