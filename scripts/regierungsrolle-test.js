@@ -84,3 +84,10 @@ test("Gespeicherte Ausgaben bleiben gültig, ein Fraktionswechsel erneuert sie",
   A.equal(Q.mandatsbezugGueltig({ feld: "regierungsrolle", wert: "regierung" }, spd), true);
   A.equal(Q.mandatsbezugGueltig({ feld: "regierungsrolle", wert: "opposition" }, spd), false);
 });
+
+test("Der Ersatztext der App legt keinem Mandat eine sozialpolitische Position in den Mund", () => {
+  const quelltext = require("node:fs").readFileSync(require("node:path").join(__dirname, "../client.js"), "utf8");
+  const funktion = /\nfunction channelFallbackStatement\([\s\S]*?\n\}\n/.exec(quelltext)[0];
+  A.match(funktion, /citizen_dialogue[\s\S]*linkedin/);
+  A.doesNotMatch(funktion, /gute[rn]? Arbeit|Arbeitsbedingungen|soziale[rn]? Sicherheit|faire[rn]? Chancen/);
+});

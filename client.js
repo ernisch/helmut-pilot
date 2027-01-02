@@ -10031,9 +10031,9 @@ function channelFallbackStatement(decision, channel) {
       "- Freigabe für öffentliche Kommunikation vorbereiten."
     ].join("\n");
   }
-  if (channel === "citizen_dialogue") return `${base} Mir ist wichtig, dass Politik hier konkret im Alltag wirkt: bei guter Arbeit, sozialer Sicherheit und fairen Chancen.`;
+  if (channel === "citizen_dialogue") return `${base} Mir ist wichtig, dass Politik hier konkret im Alltag wirkt.`;
   if (channel === "instagram") return `${base}\n\nPolitik muss konkret besser machen, was Menschen jeden Tag betrifft.`;
-  if (channel === "linkedin") return `${base}\n\nEntscheidend ist die konkrete Wirkung: bessere Arbeitsbedingungen, soziale Sicherheit und eine Umsetzung, die kontrollierbar ist.`;
+  if (channel === "linkedin") return `${base}\n\nEntscheidend sind die konkrete Wirkung und eine Umsetzung, die kontrollierbar ist.`;
   return `${base} ${action}`.trim();
 }
 
