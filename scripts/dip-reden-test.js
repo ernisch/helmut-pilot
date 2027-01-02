@@ -122,7 +122,7 @@ async function test(name, fn) { await fn(); anzahl++; console.log("PASS " + name
     A(row.summary.endsWith("Und das bleibt unser Ziel."), row.summary.slice(-60));
     A(!/Beifall|Andersmann|Vielen Dank|Brücke/.test(row.summary), "Kein Beifall, kein Zuruf, keine fremde Rede");
     const angaben = Q.quellenangaben(row);
-    A.deepEqual(angaben.redeLautDIP, { redner: "Dr. Erika von der Beispielfrau", rolle: "SPD", fundstelle: "BT-PlPr. 21/91, S. 10862C" });
+    A.deepEqual(angaben.redeLautDIP, { redner: "Dr. Erika von der Beispielfrau", rolle: "SPD", fundstelle: "BT-PlPr. 21/91, S. 10862C", mitgliedId: "55" });
     A.equal(Q.auszugOhneMetadaten(row.summary, angaben), row.summary);
     const amt = zeile(r.docs.find(d => d.id === "1003"));
     A.equal(amt.title, "Rede von Karl Amtsinhaber (Parl. Staatssekr., Bundesministerium für Beispiele) im Bundestag, BT-PlPr. 21/91, S. 10863B");
@@ -136,6 +136,37 @@ async function test(name, fn) { await fn(); anzahl++; console.log("PASS " + name
     A.equal(sichtbar(a, { ...eigen, fullName: "Erika Beispielfrau" }), false, "Kein Teilname");
     A.equal(sichtbar(a, { ...eigen, parliamentType: "Landtag" }), false);
     A.equal(DIP.dokumentSichtbar(a, eigen, { retrievalPaths: [] }, []), false, "Ohne freigegebenen Weg unsichtbar");
+  });
+  await test("Die Personenkennung bindet die Rede: Gleichnamige und unklare Personen sind nie die eigene Person", async () => {
+    const P = require("../lib/helmut/reden-plaetze"), beide = { "/aktivitaet": () => [EIGENE, FREMDE, AMT] };
+    const hol = async antworten => zeile((await lies([eigen, thema], antworten)).docs.find(d => d.id === "1001"));
+    const beleg = row => { const { personId, mitgliedId } = Q.lese(row).rede; return [personId, mitgliedId]; };
+    const a = await hol({});
+    A.deepEqual(beleg(a), ["55", "55"]); A.equal(P.istEigene(a, eigen), true); A.equal(P.istEigene(a, thema), false);
+    // Das Mitglied heißt genauso, gesprochen hat laut DIP aber eine andere Person.
+    const andere = { ...EIGENE, person_id: "99" };
+    const b = await hol({ "/aktivitaet": p => p.has("f.person_id") ? [] : [andere] });
+    A.deepEqual(beleg(b), ["99", "55"]); A.equal(P.istEigene(b, eigen), false); A.equal(sichtbar(b, eigen), false); A.equal(sichtbar(b, thema), true);
+    // Zwei Gleichnamige in /person: keine eindeutige Zuordnung.
+    const c = await hol({ ...beide, "/person": () => [person, { ...person, id: "99" }, person2] });
+    A.deepEqual(beleg(c), ["55", null]); A.equal(P.istEigene(c, eigen), false); A.equal(sichtbar(c, eigen), false);
+    for (const parliamentType of ["Landtag", "Abgeordnetenhaus"]) A.equal(P.istEigene(a, { ...eigen, parliamentType }), false);
+    for (const falsch of [{ personId: 55 }, { personId: "" }, { mitgliedId: "x" }, { mitgliedId: undefined }]) {
+      const k = structuredClone(a); Object.assign(k.raw.helmutDipQuellfelder.rede, falsch); A.equal(Q.lese(k), null, JSON.stringify(falsch));
+    }
+  });
+  await test("Ohne vollständige Personenantwort warten die Reden; viele Namen werden geteilt abgefragt", async () => {
+    for (const kaputt of [() => new Response("nein", { status: 503 }), () => new Response(JSON.stringify({ numFound: 9, documents: [] }), { headers: { "content-type": "application/json" } })]) {
+      const r = await lies([thema], { "/person": p => p.getAll("f.person").some(n => /Andersmann/.test(n)) ? [person2] : kaputt() });
+      A.deepEqual(r.docs, []); A(r.zeilen.some(z => z.startsWith("[dip-redner] unvollständig")), r.zeilen.join("|"));
+      A.equal(r.von("/plenarprotokoll-text").length, 0);
+    }
+    const mandate = Array.from({ length: 12 }, (_, i) => ({ id: "m" + i, parliamentType: "Bundestag", fullName: `Person Nummer${i}`, focusTopics: [`Fach${"abcdefghijkl"[i]}wesen`] }));
+    const reden = mandate.flatMap((_, i) => Array.from({ length: 6 }, (_, k) => rede(String(3000 + i * 6 + k), String(500 + i * 6 + k), `Redner${i} Beispiel${k}, MdB, SPD`, "10862C",
+      { vorgangsbezug: [], deskriptor: [{ name: `Fach${"abcdefghijkl"[i]}wesen`, typ: "Sachbegriffe" }] })));
+    const r = await lies(mandate, { "/aktivitaet": p => p.has("f.person_id") ? [] : reden, "/person": () => [] });
+    const fragen = r.von("/person").map(a => a.p.getAll("f.person").length).filter(n => n > 0);
+    A(fragen.every(n => n <= R.NAMEN_JE_ABRUF), fragen.join()); A.equal(fragen.reduce((a, b) => a + b, 0), 72);
   });
   await test("Zwei Reden derselben Sitzung bleiben zwei Dokumente, Drucksachen mit gleicher Nummer ebenso", async () => {
     const r = await lies([eigen, thema]);

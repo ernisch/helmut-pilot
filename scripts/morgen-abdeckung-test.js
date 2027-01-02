@@ -402,6 +402,17 @@ test("Technischer Abschluss bei Artikellücke verlangt quittierte Wege und beend
   A.notEqual((await w.lese()).verarbeitungBeendet, true, "nicht abgeschlossener Plan");
 });
 
+test("Eine noch wartende Plenarrede ist keine Lücke der Morgenabdeckung, andere wartende Arbeit schon", async () => {
+  const grund = "analyse-wartet-auf-tagesbetrieb";
+  for (const [aenderung, offen] of [[{ status: "wartend", priority: 70, last_error: grund }, false], [{ status: "wartend", priority: 70, last_error: null }, false],
+    [{ status: "wartend", priority: 60, last_error: grund }, true], [{ status: "fehlgeschlagen", priority: 70, last_error: VERWORFEN }, true]]) {
+    const w = presseMitArtikeln(fertig(2));
+    Object.assign(w.analysen[0], aenderung);
+    const stand = await w.lese();
+    A.equal(stand.zustand, offen ? "offen" : "kein-bekannter-rueckstand", JSON.stringify(aenderung));
+  }
+});
+
 test("Einzeln gesperrte Artikel bleiben Artikellücken, der ausgewertete Bereich gilt als versorgt", async () => {
   for (const grund of [VERWORFEN, "artikel-pruefung-fehlgeschlagen: skipped-failed | zuvor: analyse-wartet-auf-tagesbetrieb",
     "artikel-pruefung-fehlgeschlagen: vorgang-gesperrt [validierung-fehlgeschlagen]"]) {

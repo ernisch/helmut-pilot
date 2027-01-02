@@ -27,17 +27,23 @@ const alt = n => Array.from({ length: n }, (_, i) => vorgang("alt" + i, `Tarifbi
 const neu = id => vorgang(id, `Krankenhaus ${id} meldet Personal künftig digital`, { am: GESTERN });
 
 // Eine Rede entsteht wie im Betrieb: geprüfte DIP-Aktivität, DIP-Dokument, Rohdokument.
-function redeDokument(nr, redner, { datum = "2026-11-10", thema = "Tarifbindung" } = {}) {
+// `personId` ist die Kennung laut Aktivität, `mitgliedId` die laut /person eindeutige Kennung dieses Namens.
+function redeDokument(nr, redner, { datum = "2026-11-10", thema = "Tarifbindung", personId = String(300 + nr), mitgliedId = personId, altbeleg = false } = {}) {
   const seite = 11000 + nr, id = String(7000 + nr);
   const aktivitaet = { id, aktivitaetsart: "Rede", typ: "Aktivität", dokumentart: "Plenarprotokoll", wahlperiode: 21, datum,
-    titel: `${redner}, MdB, SPD`, person_id: String(300 + nr), vorgangsbezug_anzahl: 1,
+    titel: `${redner}, MdB, SPD`, person_id: personId, vorgangsbezug_anzahl: 1,
     vorgangsbezug: [{ id: String(4000 + nr), titel: `Antrag ${nr} zur ${thema}`, vorgangstyp: "Antrag", vorgangsposition: "Beratung" }],
     deskriptor: [{ name: thema, typ: "Sachbegriffe" }],
     fundstelle: { id: "5901", dokumentart: "Plenarprotokoll", herausgeber: "BT", dokumentnummer: "21/93", datum, seite: `${seite}A`,
       pdf_url: `https://dserver.bundestag.de/btp/21/21093.pdf#P.${seite}`, urheber: [] } };
   const text = "Frau Präsidentin! Liebe Kolleginnen und Kollegen! " + Array.from({ length: 12 }, (_, i) =>
     `Zum ${i + 1}. Punkt fordere ich bei der ${thema} bessere Regeln für alle Beschäftigten.`).join(" ");
-  const doc = Reden.dokument(Reden.ausAktivitaet(aktivitaet), V.auszugAus(text));
+  const doc = Reden.dokument({ ...Reden.ausAktivitaet(aktivitaet), mitgliedId }, V.auszugAus(text));
+  if (altbeleg) { // Form vor dem 02.01.2027, ohne Personenkennung
+    const { hash: _hash, ...data } = structuredClone(doc.dipQuellfelder);
+    delete data.rede.personId; delete data.rede.mitgliedId;
+    doc.dipQuellfelder = { ...data, hash: require("node:crypto").createHash("sha256").update(JSON.stringify(data)).digest("hex") };
+  }
   const item = S.dipDocToRawItem(doc, { primary: true });
   return { item, row: { ...D.toRawDocumentRow(item), created_at: new Date(JETZT - 3600000).toISOString(), dip_quellfelder: item.dipQuellfelder } };
 }
@@ -96,6 +102,57 @@ async function test(name, fn) { await fn(); anzahl++; console.log("PASS " + name
     A.deepEqual((await lage(OTTO, [EIGENE, ottos, ...basis])).ids.filter(istRede), ["rede3"]);
     A.deepEqual((await lage(ERIKA, [EIGENE, ottos, ...basis])).ids.filter(istRede), ["rede1"]);
     A.deepEqual((await lage({ ...ERIKA, fullName: "" }, [EIGENE, ottos, ...basis])).ids.filter(istRede), [], "Ohne Namen keine eigene Rede");
+  });
+  // Der Name allein belegt keine Person. Jeder Fall nennt Rede und Mandat mit demselben Namen.
+  const GLEICH = "Erika von der Beispielfrau", bund = ERIKA;
+  for (const [fall, opts, profil] of [
+    ["andere Personenkennung als das Bundestagsmitglied", { personId: "99", mitgliedId: "55" }, bund],
+    ["zwei Gleichnamige, DIP nennt kein eindeutiges Mitglied", { personId: "55", mitgliedId: null }, bund],
+    ["gespeicherter Beleg ohne Personenkennung", { altbeleg: true }, bund],
+    ["Mandat im Landtag", {}, { ...bund, parliamentType: "Landtag", state: "Brandenburg" }],
+    ["Mandat im Abgeordnetenhaus", {}, { ...bund, parliamentType: "Abgeordnetenhaus", state: "Berlin" }]])
+    await test(`Gleicher Name, nicht die eigene Rede: ${fall}`, async () => {
+      const x = rede(9, GLEICH, { thema: "Raumfahrt", ...opts }), Q = require("../lib/helmut/dip-quellfelder");
+      A.equal(Q.lese(x.docs[0]).rede.redner, GLEICH, "Der Beleg bleibt lesbar");
+      A.equal(R.istEigene(x.docs[0], profil), false);
+      const basis = [...alt(13), neu("a")], mit = await lage(profil, [x, ...basis]);
+      A.deepEqual(mit.ids, (await lage(profil, basis)).ids);
+      A.deepEqual(briefing(profil, [x, ...alt(3)]).currentRadarState.anzeige?.mentions || [], [], "Keine Nennung unter „Über dich“");
+      // Auch eine gespeicherte Karte oder Quelle mit passendem Titel wird beim Ausliefern nicht zur eigenen Rede.
+      const E = require("../lib/helmut/lage-quellenbeleg");
+      const original = { quellen: E.baueEingabe([x.ko], { [x.ko.vorgang_id]: x.docs }, new Date(JETZT)) };
+      const q = original.quellen[0].quellenbelege[0];
+      A.equal(R.istEigeneQuelle(q, profil), false);
+      const stand = { paragraphs: [], vorgaenge: [{ vorgangId: x.ko.vorgang_id, displayTitle: q.titel, displaySummary: q.auszug,
+        sources: [{ quelleId: q.quelle_id, name: q.quelle, title: q.titel, url: q.url, publishedAt: q.veroeffentlichtAm }] }] };
+      require("../lib/helmut/tagespaket-auslieferung").bindeLageMandatsbezug(stand, original, profil, true, new Date(JETZT));
+      A(!JSON.stringify(stand.vorgaenge).includes(R.EIGENER_BEZUG.satz));
+    });
+  await test("Auch der gespeicherte Lagetext weist die eigene Rede nur mit Personenkennung aus", () => {
+    const E = require("../lib/helmut/lage-quellenbeleg"), { bindeLageMandatsbezug } = require("../lib/helmut/tagespaket-auslieferung");
+    for (const [opts, soll] of [[{}, true], [{ personId: "99", mitgliedId: "55" }, false], [{ altbeleg: true }, false]]) {
+      const x = rede(9, GLEICH, { thema: "Raumfahrt", ...opts }), id = x.ko.vorgang_id;
+      const quellen = E.baueEingabe([x.ko], { [id]: x.docs }, new Date(JETZT)), q = quellen[0].quellenbelege[0];
+      const sources = [{ quelleId: q.quelle_id, name: q.quelle, title: q.titel, url: q.url, publishedAt: q.veroeffentlichtAm }], text = "In der Rede ging es um bessere Regeln.";
+      const stand = { vorgaenge: [], paragraphs: [{ text, vorgangIds: [id], sources }] };
+      bindeLageMandatsbezug(stand, { quellen, paragraphs: [{ text, vorgang_ids: [id], quellen_ids: [q.quelle_id] }] }, ERIKA, true, new Date(JETZT));
+      A.equal(stand.paragraphs[0].relevanz?.satz === R.EIGENER_BEZUG.satz, soll, JSON.stringify(opts));
+    }
+  });
+  await test("Eine wieder geöffnete gespeicherte Lage führt den Personenbeleg bis zur Karte mit", () => {
+    const E = require("../lib/helmut/lage-quellenbeleg"), { bindeLageMandatsbezug } = require("../lib/helmut/tagespaket-auslieferung");
+    for (const [opts, soll] of [[{}, true], [{ personId: "99", mitgliedId: "55" }, false]]) {
+      const liste = [rede(9, GLEICH, opts), vorgang("a", "Tarifbindung im Betrieb wird gestärkt")];
+      const quellen = E.baueEingabe(liste.map(x => x.ko), Object.fromEntries(liste.map(x => [x.ko.vorgang_id, x.docs])), new Date(JETZT));
+      const paragraphs = quellen.map((v, i) => { const q = v.quellenbelege[0], text = q.auszug.split(". ").slice(0, 2).join(". ").slice(0, 120);
+        return { text: `Absatz ${"ab"[i]}: ${text}`, vorgang_ids: [v.vorgang_id], quellen_ids: [q.quelle_id], belegstellen: [{ quelle_id: q.quelle_id, text }] }; });
+      const payload = { paragraphs, quellen, quellenHash: E.hashEingabe(quellen), quellenVersion: E.VERSION, koSetHash: "a".repeat(32),
+        qualitaet: { version: require("../lib/helmut/lage-textqualitaet").VERSION }, generatedAt: new Date(JETZT).toISOString() };
+      const ausgabe = require("../lib/helmut/briefing-speicher").lageAusgabe(payload);
+      A.equal(ausgabe.vorgaenge.length, 2, "Die gespeicherte Lage muss gültig sein");
+      bindeLageMandatsbezug(ausgabe, payload, ERIKA, true, new Date(JETZT));
+      A.equal(ausgabe.vorgaenge.find(k => k.vorgangId === "vg-rede9")?.relevanz?.satz === R.EIGENER_BEZUG.satz, soll, JSON.stringify(opts));
+    }
   });
   await test("Die eigene Rede zählt auch ohne Fachbezug zum Profil", async () =>
     A.deepEqual((await lage(ERIKA, [rede(4, "Erika von der Beispielfrau", { thema: "Raumfahrt" }), ...alt(2)])).ids.filter(istRede), ["rede4"]));
@@ -201,19 +258,24 @@ async function test(name, fn) { await fn(); anzahl++; console.log("PASS " + name
     const rang = Object.fromEntries(jobs.map(j => [R.istRede(rows.get(j.payload.dokumentIds[0])) ? "rede" : "drucksache", j.priority]));
     A.deepEqual(rang, { rede: 70, drucksache: 35 });
   });
-  await test("Auswertung: Eine Rede wartet ohne Modellaufruf, sobald die Hälfte des Tagesrahmens verbraucht oder nicht lesbar ist", async () => {
-    const lauf = async (doc, rahmen) => {
+  await test("Auswertung: Eine Rede wartet ohne Modellaufruf, sobald der Anteil des Tagesrahmens für ihre Uhrzeit verbraucht oder nicht lesbar ist", async () => {
+    const TAGESENDE = Date.parse("2026-11-11T23:59:59.999Z"), MITTERNACHT = Date.parse("2026-11-12T00:00:00Z");
+    const lauf = async (doc, rahmen, jetzt = TAGESENDE) => {
       let weiter = false;
-      const r = await P.HANDLER.document_understanding({ priority: 70, payload: { dokumente: [doc] } }, { env: {}, now: () => JETZT,
+      const r = await P.HANDLER.document_understanding({ priority: 70, payload: { dokumente: [doc] } }, { env: {}, now: () => jetzt,
         leseRedenRahmen: rahmen, klassen: { belege: async () => { weiter = true; return { erlaubt: false, grund: "probe" }; } } });
       return weiter ? "weiter" : r.zurueckgestellt && r.grund;
     };
     const z = (remaining, limit = 300) => ({ ok: true, limit, remaining }), rede1 = EIGENE.docs[0], WARTET = "rede-wartet-auf-freien-tagesrahmen";
     const betrieb = (abgerechnetUsd, offenUsd = 0) => ({ verfuegbar: true, abgerechnetUsd, offenUsd });
-    for (const [rahmen, soll] of [[{ zaehler: z(150) }, "weiter"], [{ zaehler: z(149) }, WARTET], [{ zaehler: z(null, null) }, "weiter"],
-      [{ zaehler: { ok: false } }, WARTET], [{ zaehler: z(300), tagesbetragUsd: 2, betrieb: betrieb(0.6, 0.4) }, "weiter"],
+    for (const [rahmen, soll] of [[{ zaehler: z(151) }, "weiter"], [{ zaehler: z(149) }, WARTET], [{ zaehler: z(null, null) }, "weiter"],
+      [{ zaehler: { ok: false } }, WARTET], [{ zaehler: z(300), tagesbetragUsd: 2, betrieb: betrieb(0.6, 0.399) }, "weiter"],
       [{ zaehler: z(300), tagesbetragUsd: 2, betrieb: betrieb(0.7, 0.4) }, WARTET], [{ zaehler: z(300), tagesbetragUsd: 2, betrieb: { verfuegbar: false } }, WARTET]])
       A.equal(await lauf(rede1, async () => rahmen), soll, JSON.stringify(rahmen));
+    // Um 00:00 UTC beginnt der Rahmen neu. Vor der Morgenarbeit dürfen Reden nur wenig davon nutzen: um 05:10 UTC 32 von 300 Aufrufen.
+    for (const [jetzt, rest, soll] of [[MITTERNACHT, 299, WARTET], [JETZT, 268, "weiter"], [JETZT, 267, WARTET], [Date.parse("2026-11-11T12:00:00Z"), 225, "weiter"], [Date.parse("2026-11-11T12:00:00Z"), 224, WARTET]])
+      A.equal(await lauf(rede1, async () => ({ zaehler: z(rest) }), jetzt), soll, `${new Date(jetzt).toISOString()} ${rest}`);
+    A.equal(await lauf(rede1, async () => ({ zaehler: z(300), tagesbetragUsd: 1, betrieb: betrieb(0.15) }), JETZT), WARTET);
     A.equal(await lauf(rede1, async () => { throw new Error("Speicher weg"); }), WARTET);
     A.equal(await lauf(alt(1)[0].docs[0], () => { throw new Error("Für andere Arbeit darf niemand fragen"); }), "weiter");
   });
