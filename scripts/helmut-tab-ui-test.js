@@ -468,6 +468,7 @@ check("Lage Detail behauptet kein „Neu“ ohne belegten Zeitpunkt; ein belegte
     && ["data-dip-beratungsstand", "Kein gespeicherter Abrufbeleg vorhanden", "Verfahrensverlauf ist nicht vollständig belegt", "DIP-Vorgang 342265"].every(t => zu.includes(t)));
   check("Lage Detail: bekannter und fehlender Beratungsstand werden offen benannt",
     blatt([stand("Überwiesen")])[0].includes("Beratungsstand: Überwiesen. Spätere Änderungen sind nicht bestätigt.")
+    && blatt([{ ...stand("Überwiesen"), gelesenAm: "2027-01-02T05:00:00.000Z" }])[0].includes("Beratungsstand: Überwiesen (gelesen am 02.01.2027, 06:00 Uhr). Spätere")
     && blatt([])[0].includes("Spätere Änderungen") === false);
 
   // Briefing 01.01.2027: Vorbehalte und Profilblock standen mehrfach auf einer Seite.

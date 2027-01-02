@@ -131,6 +131,13 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
     } catch (error) {
       ergebnis.originaltexte = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };
     }
+    // Zuletzt, mit dem Rest der Fensterzeit: Beratungsstände aus DIP. Auch hier bleibt ein Fehler ohne Folgen.
+    try {
+      ergebnis.beratungsstaende = freigabe.profilnachlauf ? { uebersprungen: true, grund: "profilnachlauf" }
+        : await require("./lib/helmut/dip-stand-nachlesen").nachlesen({ deadlineMs: startMs + 290000 });
+    } catch (error) {
+      ergebnis.beratungsstaende = { ok: false, grund: String((error && error.message) || "fehler").slice(0, 120) };
+    }
     return ergebnis;
   } }).then(ergebnis => {
     if (ergebnis.lauftelemetrie?.start === true && ergebnis.lauftelemetrie.ende !== true) {
@@ -149,7 +156,8 @@ async function fuehreQuellenfensterAus(lauf, log) {
     quittungGespeichert: ergebnis.lauftelemetrie?.ende,
     grund: grund ? protokollGrund(grund) : undefined,
     erledigt: ergebnis.verarbeitung?.erledigt,
-    paketNachzug: protokollBilanz(ergebnis.paketNachzug), originaltexte: protokollBilanz(ergebnis.originaltexte) }));
+    paketNachzug: protokollBilanz(ergebnis.paketNachzug), originaltexte: protokollBilanz(ergebnis.originaltexte),
+    beratungsstaende: protokollBilanz(ergebnis.beratungsstaende) }));
   return ergebnis;
 }
 

@@ -193,7 +193,7 @@ test("Abgeschlossene Verfahren stehen nie im Büro, auch nicht bei „Beobachten
       for (const punkte of [25, 45]) assert.deepEqual(themen([["pflege", PFLEGE, punkte]]), [], `${stand}, ${punkte} Punkte`);
     });
   await mitStand({ [PFLEGE.url]: [{ stand: "Abgelehnt" }, { stand: "Überwiesen", vorgangId: "9002" }] }, () =>
-    assert.match(themen([["pflege", PFLEGE, 25]])[0].bueroBegruendung, /Beratungsstand laut DIP: Abgelehnt; Überwiesen\.$/u, "Ein Vorgang läuft noch"));
+    assert.match(themen([["pflege", PFLEGE, 25]])[0].bueroBegruendung, /Beratungsstand laut DIP: Abgelehnt; Überwiesen \(gelesen am 01\.01\.2027\)\.$/u, "Ein Vorgang läuft noch"));
 });
 
 test("Laufende und beantwortete Vorgänge bleiben; der Stand steht auf der Karte und im KI-Auftrag", async () => {
@@ -201,7 +201,7 @@ test("Laufende und beantwortete Vorgänge bleiben; der Stand steht auf der Karte
     [GESETZ, "Beschlussempfehlung liegt vor"], [GESETZ, "1. Durchgang im Bundesrat abgeschlossen"]])
     await mitStand({ [doc.url]: { stand } }, async () => {
       const b = briefing([["a", doc, 25]]), [t] = briefingsAusgabe(b, SAMSTAG).officeTopics;
-      assert.ok(t.bueroBegruendung.endsWith(` Beratungsstand laut DIP: ${stand}.`), t.bueroBegruendung);
+      assert.ok(t.bueroBegruendung.endsWith(` Beratungsstand laut DIP: ${stand} (gelesen am 01.01.2027).`), t.bueroBegruendung);
       assert.equal(t.bueroVorgaenge, undefined);
       antwort = "Dazu liegt ein Vorgang vor.";
       await route(t, { stand: b });
