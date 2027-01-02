@@ -7,8 +7,9 @@ Der Dienst speichert genau die letzte Stichprobe unter /var/lib/helmut-health-wa
 | Signal | Anfangsschwelle |
 | --- | --- |
 | Verfügbarer physischer Speicher | Unter 15 Prozent des sichtbaren RAM |
-| Festplattenauslastung (getrennt vom RAM, vollstes eingebundenes Volume) | Ab 70 Prozent belegt |
-| WAL-Größe (getrennt vom RAM und von der DB-Dateigröße) | Ab 512 MiB |
+| Festplattenauslastung (getrennt vom RAM; Datenplatte `/data`, ohne sie das vollste Volume) | Ab 70 Prozent belegt |
+| Systemplatte `/` (verwaltet Supabase) | Ab 95 Prozent belegt |
+| WAL-Größe (getrennt vom RAM und von der DB-Dateigröße) | Ab 5 GiB (oberhalb von `max_wal_size` 4 GB) |
 | Datenbankgröße (separater Messwert, keine Löschautomatik) | Nur Anzeige/Diagnose |
 | Virtuelle Speicherzusage | Ab 90 Prozent des vom Anbieter berichteten Zusagelimits, **und** RAM oder Swap knapp |
 | Swap-Reserve | Unter 10 Prozent freier Swap |

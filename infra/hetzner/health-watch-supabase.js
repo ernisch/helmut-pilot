@@ -39,8 +39,10 @@ for (const [field, metriken] of Object.entries(OPTIONAL_SERIES)) {
     OPTIONAL_BY_METRIC.get(metrik).push(field);
   }
 }
-const WAL_WARN_BYTES = 512 * 1024 * 1024;
+// Oberhalb von max_wal_size (4 GB): bis dahin ist WAL Normalbetrieb, den Platz prüft die Datenplatte.
+const WAL_WARN_BYTES = 5 * 1024 * 1024 * 1024;
 const DISK_WARN_RATIO = 0.70;
+const SYSTEM_DISK_WARN_RATIO = 0.95;
 // Speicherzusage und Swap-Aktivität sind allein noch kein Druck: gemeldet wird erst zusammen mit
 // knappem RAM oder knapper Swap-Reserve (Dauerbefund ohne Gefahr seit 17.12.2026).
 const KNAPP_RATIO = 0.25;
@@ -63,7 +65,7 @@ function parseMetrics(text) {
     if (optionalFields) {
       const labels = String(match[2] || "");
       for (const optionalField of optionalFields) {
-        optional[optionalField].push({ labels, value });
+        optional[optionalField].push({ labels, value, rang: OPTIONAL_SERIES[optionalField].indexOf(match[1]) });
       }
     }
     if (!field) continue;
@@ -75,24 +77,36 @@ function parseMetrics(text) {
     || values.swapFree > values.swap || values.connectionLimit <= 0) {
     throw Error("fehlende-oder-ungueltige-metrik");
   }
-  // Festplatte paarweise je Mountpoint/Label-Satz; der höchste Auslastungsgrad
-  // gewinnt, damit ein fast volles Daten-Volume nicht von einem leeren
-  // Root-Dateisystem verdeckt wird.
+  // Festplatte paarweise je Mountpoint/Label-Satz. Die Datenbank liegt auf /data; die Systemplatte
+  // verwaltet Supabase und ist regulär gut gefüllt. Ohne /data zählt das vollste Volume.
   if (optional.diskSize.length && optional.diskFree.length) {
-    const freeByLabel = new Map(optional.diskFree.map((e) => [e.labels, e.value]));
-    let best = null;
-    for (const size of optional.diskSize) {
-      if (!(size.value > 0) || !freeByLabel.has(size.labels)) continue;
-      const free = freeByLabel.get(size.labels);
-      if (free > size.value) continue;
-      const ratio = (size.value - free) / size.value;
-      if (!best || ratio > best.ratio || (ratio === best.ratio && size.value > best.size)) {
-        best = { ratio, size: size.value, free };
+    // „avail“ steht vor „free“: nur „avail“ lässt den für root reservierten Platz weg.
+    const freeByLabel = new Map([...optional.diskFree].sort((a, b) => b.rang - a.rang).map((e) => [e.labels, e.value]));
+    const vollstes = (passt) => {
+      let best = null;
+      for (const size of optional.diskSize) {
+        if (!(size.value > 0) || !freeByLabel.has(size.labels) || !passt(size.labels)) continue;
+        const free = freeByLabel.get(size.labels);
+        if (free > size.value) continue;
+        const ratio = (size.value - free) / size.value;
+        if (!best || ratio > best.ratio || (ratio === best.ratio && size.value > best.size)) {
+          best = { ratio, size: size.value, free };
+        }
       }
-    }
+      return best;
+    };
+    const istDaten = (labels) => /(?:^|,)\s*mountpoint="\/data(?:\/[^"]*)?"/.test(labels);
+    const istSystem = (labels) => /(?:^|,)\s*mountpoint="\/"/.test(labels);
+    const daten = vollstes(istDaten), system = vollstes(istSystem);
+    // Eine Datenplatte ohne Angabe zum freien Platz wird nicht durch eine andere Platte ersetzt.
+    const best = optional.diskSize.some(e => istDaten(e.labels)) ? daten : vollstes(() => true);
     if (best) {
       values.diskSize = best.size;
       values.diskFree = best.free;
+    }
+    if (daten && system) {
+      values.systemDiskSize = system.size;
+      values.systemDiskFree = system.free;
     }
   }
   if (optional.walBytes.length) values.walBytes = Math.max(...optional.walBytes.map((e) => e.value));
@@ -145,6 +159,10 @@ function bilanz(aktuell, vorher, now) {
     if ((aktuell.diskSize - aktuell.diskFree) / aktuell.diskSize >= DISK_WARN_RATIO) {
       befunde.push("festplattenauslastung-hoch");
     }
+  }
+  if (aktuell.systemDiskSize > 0
+      && (aktuell.systemDiskSize - aktuell.systemDiskFree) / aktuell.systemDiskSize >= SYSTEM_DISK_WARN_RATIO) {
+    befunde.push("systemplatte-fast-voll");
   }
   if (Number.isFinite(aktuell.walBytes) && aktuell.walBytes >= WAL_WARN_BYTES) {
     befunde.push("wal-hoch");
