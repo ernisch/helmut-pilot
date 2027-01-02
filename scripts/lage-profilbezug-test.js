@@ -206,7 +206,17 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       ]) A.deepEqual(arten(text, wahlkreis, land), ["region"], text);
       A.equal(P.bewerte({ headline: "Kontrollen auf Baustellen in Berlin" }, { constituency: "Berlin-Reinickendorf", state: "Berlin" })
         .erklaerung.satz, "Der Vorgang betrifft Ihr Bundesland „Berlin“.");
-      for (const wahlkreis of ["Berlin-Mitte", "Mitte 7"]) A.deepEqual(arten("Die Förderung endet Mitte Januar", wahlkreis), [], wahlkreis);
+      for (const wahlkreis of ["Berlin-Mitte", "Mitte 1", "Mitte 7"]) {
+        for (const text of ["Die Förderung endet Mitte Januar", "Die Förderung endet Mitte 7. Januar", "Die Stadt baut in ihrer Mitte"]) A.deepEqual(arten(text, wahlkreis), [], `${wahlkreis}: ${text}`);
+        for (const text of ["Die Messe beginnt in Berlin Mitte Januar", "Frist für Berlin Mitte des Jahres", "Treffen in Berlin Mitte 2027"]) A.deepEqual(arten(text, wahlkreis), ["region"], `${wahlkreis}: ${text}`);
+        for (const text of ["Neue Wohnungen in Berlin-Mitte", "Neue Wohnungen in Berlin Mitte", "Der Bezirk Mitte baut Schulen", "Das Bezirksamt Mitte schließt zwei Ämter",
+          "Streit im Bezirk Berlin-Mitte", "Die Pläne des Bezirksamts Mitte"]) A.equal(arten(text, wahlkreis)[0], "wahlkreis", `${wahlkreis}: ${text}`);
+      }
+      for (const text of ["Neue Wohnungen in Berlin-Mitte", "Der Bezirk Mitte baut Schulen"]) {
+        A(!arten(text, "Berlin-Reinickendorf").includes("wahlkreis"), text);
+        A(!arten(text, "Hamburg-Mitte", "Hamburg").includes("wahlkreis"), text);
+      }
+      A.equal(arten("Anfrage aus dem Wahlkreis Mitte 7.", "Mitte 7")[0], "wahlkreis");
       for (const [text, wahlkreis, land] of [
         ["Wartezeiten in Reinickendorf", "Berlin-Reinickendorf"],
         ["Wartezeiten in Berlin-Mitte und Neukölln", "Berlin-Mitte"],
