@@ -257,7 +257,7 @@ async function main(){
       A(html.includes("BT-Drs. 21/8119") && html.includes("Originaldaten kostenlos bei DIP"));
       A(html.includes("Beratungsstand laut DIP: Überwiesen"));
       A(html.includes(position.fundstelle.pdf_url));
-      A(html.includes("Verkündet am 2026-07-29") && html.includes("BGBl. I 2026 Nr. 228"));
+      A(html.includes("Verkündet am 29.07.2026") && html.includes("BGBl. I 2026 Nr. 228"));
       A(html.includes("https://www.recht.bund.de/eli/bund/BGBl_1/2026/228") && !html.includes("Inkrafttreten"));
       const falsch = structuredClone(shown);
       falsch.dipBeratungsstaende[0].verkuendungen[0].originalUrl += "?fremd";
@@ -1210,7 +1210,7 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
         const ctx=await T.leseKontext(profile,options),p=ctx.belege.find(b=>b.art==="plenum"),cal=ctx.belege.find(b=>b.art==="kalender");
         A.equal(p.sitzungen.length,4);A(p.sitzungen.every(m=>m.tops.length===0));A.equal(p.sitzungszuordnung,"unbekannt");
         A.equal(cal.termine[0].von,"2026-11-23");A.equal(cal.termine[0].bisExklusiv,"2026-11-28");A.equal(cal.termine[0].ganztags,true);
-        const h=client().renderParlamentsKontext(ctx);A(h.includes("Ende exklusiv"));A(h.includes("Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt"));
+        const h=client().renderParlamentsKontext(ctx);A(h.includes("Sitzungswoche 23.11.2026 bis 27.11.2026; geplant."));A(!/exklusiv|\d{4}-\d\d-\d\d[T<\s]/.test(h));A(h.includes("Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt"));
         const raw=(await T.mitGespeichertenStaenden([doc()],options))[0];A(!raw.parlamentsOriginalbelege.some(b=>b.art==="kalender"));
       }finally{require.cache[seedPath].exports=currentSeed;}
     });
@@ -1414,7 +1414,7 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
         A(state.text.includes("Einbringende Fraktionen: CDU/CSU, SPD"));
         A(state.text.includes("Originaldaten kostenlos bei DIP"));
         A(state.text.includes("Beratungsstand laut DIP: Überwiesen"));
-        A(state.text.includes("Verkündet am 2026-07-29") && state.text.includes("BGBl. I 2026 Nr. 228"));
+        A(state.text.includes("Verkündet am 29.07.2026") && state.text.includes("BGBl. I 2026 Nr. 228"));
         A(state.originalLinks.includes("https://www.recht.bund.de/eli/bund/BGBl_1/2026/228"));
         A(state.text.includes("Beschluss 207/2026") && state.originalLinks.includes(havel.url));
         A(state.text.includes("PARDOK-Datensatz") && state.originalLinks.includes(pardokBeleg.pardok.lizenzUrl));
