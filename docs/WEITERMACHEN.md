@@ -28,7 +28,7 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 | 14 | Anmeldung, Mailversand und Widerruf einmal echt prüfen | live | 4 | offen, Ja |
 | 15 | Wiederherstellung aus der Sicherung prüfen ([#1774](https://github.com/ernisch/helmut-pilot/pull/1774)) | lokal | – | neu umgesetzt in #2011, 18 von 18 Prüfgruppen mit erfundenen Daten |
 | 16 | Abbau H (Zeilen in der Datenbank), danach I | live | 11 | H am 02.01. 08:22 UTC angewendet (165 Google-Wege); Archiv `google_wege_archiv` bis 09.01., Entfernen braucht eigenes Ja; I: #2005 |
-| 17 | Offene Entwürfe entscheiden: Motor-Wächter [#1901](https://github.com/ernisch/helmut-pilot/pull/1901), Health Watch [#1903](https://github.com/ernisch/helmut-pilot/pull/1903) | lokal | 8 | #1903 neu umgesetzt in #2006; #1901 später; Schließen von #1886 und #1829 entscheidet der Betreiber |
+| 17 | Alte Entwürfe auf GitHub entscheiden | lokal | 8 | am 02.01. geschlossen: #1678, #1774, #1829, #1886, #1903 (neu umgesetzt oder überholt); 28 alte Zweige nach Sicherung gelöscht; offen mit eigener Arbeit: [#1901](https://github.com/ernisch/helmut-pilot/pull/1901), [#1882](https://github.com/ernisch/helmut-pilot/pull/1882), [#1880](https://github.com/ernisch/helmut-pilot/pull/1880) |
 | 18 | Berliner Parlamentsdaten (PARDOK): Schlüssel hinterlegt der Betreiber selbst | live | 8 | offen, Ja |
 | 19 | Betrieb auf Node 26 umstellen, spätestens 30.04.2027 | live | 7, 13 | erledigt: App, Briefing und Worker seit 02.01. auf 26.15.1 (#1958) |
 | 20 | Erster Kunde: Vertrag, Aufnahme, Preis | – | 5, 13, 14 | offen, Ja |
