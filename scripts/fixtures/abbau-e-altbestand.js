@@ -12,7 +12,14 @@ const altquellen = klon(daten.quellen);
 function imKatalog() {
   const { v1Sources } = require("../../lib/helmut/sources");
   const { ZUSAETZLICHE_QUELLEN } = require("../../lib/helmut/quellenarchitektur/seeds/fach-parteiquellen");
-  for (const quelle of klon(altquellen)) if (!v1Sources.some(q => q.id === quelle.id)) v1Sources.push(quelle);
+  // Gespeichert ist die Form vor der Rechteliste. Hier gilt dieselbe Regel wie in sources.js, mit der gerade geltenden Liste.
+  const { recht } = require("../../lib/helmut/quellenrechte");
+  for (const quelle of klon(altquellen)) {
+    if (v1Sources.some(q => q.id === quelle.id)) continue;
+    const wege = [...new Set([quelle.rssUrl, ...(quelle.rssUrls || [])].filter(Boolean))];
+    v1Sources.push(quelle.rechtePause === true || !(wege.length ? wege : [quelle.url]).some(weg => recht(weg).nutzung === "nein") ? quelle
+      : { ...quelle, active: false, rechtePause: true, rechtePauseSeit: "2026-12-30T00:00:00.000Z" });
+  }
   // Die Fach- und Parteiquellen zusätzlich in ihrer Seed-Form, also vor Anwendung der Rechteliste.
   for (const quelle of klon(daten.seedquellen)) if (!ZUSAETZLICHE_QUELLEN.some(q => q.id === quelle.id)) ZUSAETZLICHE_QUELLEN.push(quelle);
 }
