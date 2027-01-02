@@ -39,7 +39,7 @@ sudo sshd -t && sudo systemctl reload ssh
 
 ## 2. Docker und Node.js installieren
 
-Führe diese Befehle auf dem Hetzner Server aus. Docker installiert die Laufzeit. Node.js 22 steckt bereits im Docker Image und wird beim Bau geladen.
+Führe diese Befehle auf dem Hetzner Server aus. Docker installiert die Laufzeit. Node.js 26 steckt bereits im Docker Image und wird beim Bau geladen.
 
 ```bash
 sudo apt update
@@ -62,7 +62,7 @@ sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin d
 sudo systemctl enable --now docker
 ```
 
-**Test:** `sudo docker compose version` zeigt die Compose Version. `sudo docker run --rm node:22-bookworm-slim node --version` meldet Node.js 22.
+**Test:** `sudo docker compose version` zeigt die Compose Version. `sudo docker run --rm node:26-bookworm-slim node --version` meldet Node.js 26.
 
 [Docker Installation für Ubuntu](https://docs.docker.com/engine/install/ubuntu/) · [Docker Compose Dienstoptionen](https://docs.docker.com/reference/compose-file/services/)
 

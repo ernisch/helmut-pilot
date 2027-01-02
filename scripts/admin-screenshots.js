@@ -58,7 +58,7 @@ function req(port, method, reqPath, { headers = {}, body = null } = {}) {
 
 (async () => {
   const pw = loadPlaywright();
-  if (!pw) { console.error("Playwright nicht installiert — npm i --no-save playwright@1.56.1"); process.exit(1); }
+  if (!pw) { console.error("Playwright nicht installiert — npm i --no-save playwright@1.60.0"); process.exit(1); }
   fs.mkdirSync(outDir, { recursive: true });
 
   const handler = require("../server.js");
