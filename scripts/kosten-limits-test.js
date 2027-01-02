@@ -106,7 +106,9 @@ function check(name, cond, detail = "") {
     selected.includes("const { decision, format } = selectedOfficeDraft") &&
     (selected.match(/await generateStatementWithBackend\(/g) || []).length === 1);
   check("Laufende Anfrage und gültiger Cache verhindern weitere Aufrufe",
-    selected.includes("if (officeDraftsGenerating) return") && selected.includes("if (officeDraftEntry(decision, format)) return"));
+    selected.includes("if (officeDraftsGenerating) return") && selected.includes("const vorhanden = officeDraftEntry(decision, format);") &&
+    selected.includes("if (vorhanden && !(erneut && vorhanden.vorlaeufig)) return;") &&
+    (clientSource.match(/erneut: true/g) || []).length === 1);
 
   console.log(`\n${passed} PASS, ${failed} FAIL`);
   process.exit(failed ? 1 : 0);
