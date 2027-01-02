@@ -238,6 +238,23 @@ test("Eine Zeitspanne in der Liste zählt mit ihrem Beginn", () => {
   A.deepEqual(zeiten("9 bis 11 Uhr"), ["9:00"]);
   A.deepEqual(zeiten("9.30 Uhr und 11.00 Uhr"), ["9:30", "11:00"], "Zwei Zeiten bleiben ein Widerspruch");
 });
+test("Ein Vermerk vor dem ersten TOP zur ganzen Sitzung nimmt ihr den Termin, übliche Kopfzeilen nicht", () => {
+  const lies = zeile => { const text = body().replace("Tagesordnungspunkt 1", `${zeile}\nTagesordnungspunkt 1`);
+    return B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]); };
+  for (const zeile of ["Die Sitzung entfällt", "Die Sitzung fällt aus.", "Die 59. Sitzung am Mittwoch, dem 11. November 2026 fällt leider aus",
+    "Die Sitzung findet nicht statt.", "– ABGESAGT –", "a b g e s a g t", "Die Sitzung wird verschoben", "Die Sitzung wird auf den 20. November verlegt",
+    "Der Ausschuss tagt erst am 12. November", "Der Ausschuss tagt nicht.", "Die Sit-\nzung ent-\nfällt"]) {
+    const d = lies(zeile);
+    A(d.conflicts.includes("sitzung-nicht-eindeutig-gelesen"), zeile);
+    A.equal(B.fasseZusammen([d])[0].startsAt, null, zeile);
+  }
+  for (const zeile of ["Mitteilung", "Sitzungssaal: PLH E.600\tTelefon: +49 30 227-30480", "ACHTUNG! ABWEICHENDER SITZUNGSORT!", "Abweichende Sitzungszeit!",
+    "Die Sitzung ist öffentlich. Eine Anmeldung entfällt.", "Für die Sitzung entfällt die Anmeldung.", "Handys bitte ausschalten.",
+    "Die Sitzung wird in den Saal E.300 verlegt.", "Die Sitzung wurde in das Paul-Löbe-Haus verlegt.", "Die Sitzung wird auf Saal 4.900 verlegt.",
+    "Der Ausschuss tagt öffentlich.", "Der Ausschuss tagt nicht öffentlich.", "Verteiler: Mitglieder"])
+    A.deepEqual(lies(zeile).conflicts, [], zeile);
+  A.equal(require("../lib/helmut/quellen-bundestag-mitteilung").sitzungFaellt("Die 58. Sitzung entfällt.", "59"), false, "Eine andere Sitzung zählt nicht");
+});
 test("Fehlende Zwischenfassungen/gleicher Rang/Datumskonflikt werden nicht still aufgeloest", () => {
   A(B.fasseZusammen([doc(), doc(4, "09:00")])[0].conflicts.includes("fassungskette-unvollstaendig"));
   const sameRank = B.fasseZusammen([doc(), doc(1), doc(1, "09:00", { url: url(99) })])[0];
