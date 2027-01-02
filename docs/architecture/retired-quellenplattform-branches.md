@@ -78,3 +78,6 @@ durch Merge eines Generation-B-Branches übernommen.
 > **Hinweis:** Dieses Dokument löscht keine Branches und ändert keine Tags/Remotes. Das
 > endgültige Löschen/Archivieren der Branches ist ein separater, ausdrücklich freizugebender
 > Schritt.
+>
+> **Nachtrag 02.01.2027:** Mit ausdrücklicher Freigabe des Betreibers sind diese und weitere alte Zweige ohne offenen PR auf GitHub
+> gelöscht (28). Vollständige Sicherung samt Historie nur lokal auf der SSD: `.helmut-lokal/zweige-sicherung-20270102/`.

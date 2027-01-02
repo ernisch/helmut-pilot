@@ -1,5 +1,7 @@
 # Betreiberakte für Aufnahme, Rechteanfragen und Offboarding
 
+> **Teilweise überholt (02.01.2027):** Löschen eines Mandats ist seit 02.01.2027 in Betrieb. Aktueller Stand: [CURRENT_STATE](../CURRENT_STATE.md), [Arbeitsliste](../WEITERMACHEN.md#arbeitsliste-bis-zum-ersten-kunden).
+
 12.12.2026 · Ablauf zur Abnahme von [#1635](https://github.com/ernisch/helmut-pilot/issues/1635).
 Die technische [Kundenaufnahme](../betrieb/kundenweg-abnahme-20261112.md),
 [Einladungs-/Resetvorlagen](https://github.com/ernisch/helmut-pilot/pull/1638)
