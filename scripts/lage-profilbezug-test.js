@@ -286,11 +286,11 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       const faelle = {
         "Haushaltsausschuss": [["Eckwerte zum Bundesetat beschlossen", "Etat des Karnevalsvereins geprüft"], ["Streit über die Neuverschuldung", "Schuldner wartet auf Urteil"],
           ["Öffentliche Schulden im dritten Quartal höher", "Private Schulden: Beratung ausgebucht"], ["Empfehlungen des Bundesrechnungshofes umsetzen", "Gerichtshof verhandelt über Nachbarstreit"],
-          ["Sondervermögen Infrastruktur ausweisen", "Vermögen vererbt: Streit unter Geschwistern"], ["Kritik an der Haushaltslücke", "Haushaltsgeräte im Test"]],
+          ["Sondervermögen Infrastruktur ausweisen", "Vermögen vererbt: Streit unter Geschwistern"], ["Kritik an der Haushaltslücke", "Haushaltsgeräte im Test"], ["Streit im Haushaltsplan", "Haushaltsplanung für Familien"]],
         "Finanzausschuss": [["Mehrwertsteuer auf Schulessen senken", "Mehrweg im Restaurant"], ["Cum-Cum-Geschäfte aufklären", "Abschluss cum laude gefeiert"],
           ["Erstattung der Kapitalertragsteuer prüfen", "Ertrag der Apfelernte sinkt"], ["Vereinfachung der Steuerverwaltung", "Steuerrad gestohlen"]],
         "Digitales und Staatsmodernisierung": [["Offene Software in Behörden bevorzugen", "Offene Türen im Museum"], ["Europäische Brieftasche für Ausweise", "Brieftasche im Zug gefunden"],
-          ["Deutschland-App startet im Testbetrieb", "Dating-App im Vergleich"], ["Strategie zur Cybersicherheit", "Cybersicherheitsfirma zieht um"]],
+          ["Deutschland-App startet im Testbetrieb", "Dating-App im Vergleich"], ["Strategie zur Cybersicherheit", "Cybersicherheitsfirma zieht um"], ["Open Source in der Verwaltung", "Linux Mint: Open Source für alte Rechner"]],
         "Umwelt": [["Klimaziele verfehlt", "Klimaanlage im Zug defekt"], ["Kohleausstieg vorziehen", "Holzkohle zum Grillen"], ["Strategie zur Biodiversität", "Bio-Markt eröffnet"]],
         "Inneres": [["Einbürgerungen schneller abschließen", "Bürgerfest lockt Tausende"], ["Abschiebungen neu regeln", "Schiebetür klemmt"], ["Ende der Grenzkontrollen gefordert", "Grenzstein versetzt"]],
         "Wirtschaft und Energie": [["Gaskraftwerke zügig ausschreiben", "Gasgrill explodiert"], ["Importpreise gestiegen", "Parkplatzpreise am Zoo"], ["Ausbau der erneuerbaren Energien stockt", "Neue Energie nach dem Urlaub"],
@@ -304,6 +304,11 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
           A.equal(P.bewerte({ headline: treffer }, { committees: [fremd] }).passt, false, `${fremd}: ${treffer}`);
       }
       A.equal(P.bewerte({ headline: "Abschiebungen in den USA" }, { committees: ["Inneres"] }).passt, false);
+      for (const fremd of ["Staatsverschuldung der USA steigt", "Japans Staatsverschuldung steigt"])
+        A.equal(P.bewerte({ headline: fremd }, { committees: ["Haushaltsausschuss"] }).passt, false, fremd);
+      for (const eigen of ["Neuverschuldung: Deutsche Pläne beunruhigen Frankreichs Regierung", "Haushaltsplanung des Bundes stockt"])
+        A.equal(P.bewerte({ headline: eigen }, { committees: ["Haushaltsausschuss"] }).passt, true, eigen);
+      A.equal(P.bewerte({ headline: "Neuer Justizkrimi im Ersten" }, { committees: ["Recht und Verbraucherschutz"], focusTopics: ["Justiz"] }).passt, false);
     });
     await test("Jeder wählbare Schwerpunkt findet eine typische Überschrift, das bloße Wort „Wirtschaft“ trägt keinen", () => {
       const faelle = { Klima: ["Neues Klimaschutzgesetz beschlossen", "Klimaanlage im Zug defekt"], Energie: ["Energieversorgung wird umgebaut", "Energieriegel zurückgerufen"],
@@ -321,9 +326,16 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       const arten = (headline, was_ist_passiert = "", best_source_url = "") => P.bewerte({ headline, was_ist_passiert, best_source_url }, berlin).belege.map(b => b.art);
       for (const [titel, text] of [["Bundeskanzler empfängt Ministerpräsidenten in Berlin"], ["Ausstellung in Berlin eröffnet", "Der Kulturstaatsminister hat in Berlin eine Ausstellung eröffnet."],
         ["Bundeskanzler gratuliert dem Premierminister", "Er freue sich, ihn bald in Berlin begrüßen zu dürfen."], ["Tagung in der Staatsbibliothek zu Berlin"],
-        ["Viehbestand in Brandenburg gesunken", "Dies teilt das Amt für Statistik Berlin-Brandenburg mit."]]) A.deepEqual(arten(titel, text), [], titel);
+        ["Viehbestand in Brandenburg gesunken", "Dies teilt das Amt für Statistik Berlin-Brandenburg mit."],
+        ["Besuch des Staatspräsidenten von Beispielland in Berlin"], ["E3-Treffen in Berlin"], ["Bundeskanzler lädt zu Treffen am 19. November in Berlin ein"],
+        ["Neues Webportal vorgestellt", "Die Konferenz des Bundesministeriums für Gesundheit findet vom 25. bis 26. Februar in Berlin statt."]]) A.deepEqual(arten(titel, text), [], titel);
       for (const [titel, text, url] of [["Bund fördert Wohnungsbau in Berlin", "Die Bundesregierung gibt 50 Millionen Euro."], ["Berliner Senat empfängt Bundesminister"],
-        ["Ausstellung in Berlin eröffnet"], ["Bundesminister trifft Senat: Mehr Geld für Berlin"], ["Zahlen für Berlin und Brandenburg"], ["Denkmalschutz in Berlin", "Die Bundesregierung wird aufgefordert.", B]])
+        ["Ausstellung in Berlin eröffnet"], ["Bundesminister trifft Senat: Mehr Geld für Berlin"], ["Zahlen für Berlin und Brandenburg"],
+        // Echte Landesthemen bleiben, auch wenn der Bund vorkommt. Im Zweifel lieber ein Treffer zu viel.
+        ["Sparpaket der Bundesregierung trifft Kitas in Berlin"], ["Bezirke in Berlin schlagen Alarm", "Kürzungen der Bundesregierung treffen die Jugendhilfe."],
+        ["Abgeordnetenhaus stimmt über Verkehrsprojekt in Berlin ab", "Der Bundesminister kam zum Besuch."], ["Wohnungslose in Berlin", "Der Senat stockt auf. Die Bundesministerin besuchte eine Unterkunft."],
+        ["Wohnungslose in Berlin", "Die Bundesministerin besuchte in Berlin eine Unterkunft."], ["Humboldt-Universität zu Berlin streicht Studienplätze"], ["Bundesminister besucht Pflegeheim", "Beim Besuch in Berlin-Friedrichshain traf der Bundesminister Pflegekräfte."],
+        ["Mehr Besucher im Zoo in Berlin", "Die Bundesregierung begleitet den Umbau."], ["Bundesregierung kürzt Gedenkstätten in Berlin die Mittel"], ["Denkmalschutz in Berlin", "Die Bundesregierung wird aufgefordert.", B]])
         A.deepEqual(arten(titel, text, url), ["region"], titel);
       A.equal(arten("Bundeskanzler besucht Schule in Berlin-Pankow")[0], "wahlkreis");
       A.deepEqual(P.bewerte({ headline: "Viehbestand in Brandenburg gesunken", was_ist_passiert: "Dies teilt das Amt für Statistik Berlin-Brandenburg mit." }, { state: "Brandenburg" }).belege.map(b => b.art), ["region"]);

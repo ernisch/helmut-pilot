@@ -91,3 +91,14 @@ test("Der Ersatztext der App legt keinem Mandat eine sozialpolitische Position i
   A.match(funktion, /citizen_dialogue[\s\S]*linkedin/);
   A.doesNotMatch(funktion, /gute[rn]? Arbeit|Arbeitsbedingungen|soziale[rn]? Sicherheit|faire[rn]? Chancen/);
 });
+
+test("Fragen zur Aufgabe nennen den Ausschuss des Mandats, ohne Ausschuss bleiben sie neutral", () => {
+  const quelltext = require("node:fs").readFileSync(require("node:path").join(__dirname, "../client.js"), "utf8");
+  const funktion = /\nfunction taskBriefQuestions\([\s\S]*?\n\}\n/.exec(quelltext)[0];
+  const fragen = (profile, title) => new Function("profile", `${funktion}; return taskBriefQuestions(${JSON.stringify({ title })});`)(profile).join(" ");
+  for (const title of ["Wohngeld", "Arbeitszeit"]) {
+    A.match(fragen({ committees: ["Finanzen"] }, title), /Ihrem Ausschuss \(Finanzen\)/);
+    A.match(fragen({}, title), /Linie passt zu Ihrem Mandat/);
+    A.doesNotMatch(fragen({ committees: ["Finanzen"] }, title), /Arbeit und Soziales/);
+  }
+});

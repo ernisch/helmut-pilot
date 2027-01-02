@@ -10668,12 +10668,14 @@ function toTeamRiskText(value) {
 }
 
 function taskBriefQuestions(task) {
+  const committee = profile?.committee || profile?.committees?.[0] || "";
+  const linie = committee ? `Welche Linie passt zu Ihrem Ausschuss (${committee})?` : "Welche Linie passt zu Ihrem Mandat?";
   const text = `${task.title || ""} ${task.description || ""}`.toLowerCase();
   if (text.includes("wohngeld")) {
     return [
       "Was genau plant oder kritisiert die Bundesregierung beim Wohngeld?",
       "Welche soziale Wirkung hätte das für Menschen mit geringem Einkommen?",
-      "Welche Linie passt für Arbeit und Soziales?",
+      linie,
       "Reaktion heute ja oder nein?"
     ];
   }
@@ -10697,7 +10699,7 @@ function taskBriefQuestions(task) {
     return [
       "Was ist der konkrete Vorschlag oder Kritikpunkt beim Arbeitszeitgesetz?",
       "Welche Schutzrechte wären betroffen?",
-      "Welche Linie passt für Arbeit und Soziales?",
+      linie,
       "Welche Formulierung ist pressefähig?"
     ];
   }

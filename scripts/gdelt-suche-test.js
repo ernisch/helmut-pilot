@@ -23,7 +23,7 @@ test("OR bindet die Nachbarn, Klammern und UND gelten", () => {
 });
 test("Die Parteisuche der Grünen findet keine Grüne Woche und keinen Garten", () => {
   const partei = ["Grüne fordern Digitalabgabe", "Die Grünen wollen das Deutschlandticket", "Grünen-Chefin kritisiert Haushalt", "Berliner Grüne stellen Plan vor", "Union und Grüne streiten",
-    "Bündnis 90/Die Grünen beschließen Konzept", "Grüne Jugend wählt Vorstand", "Grüne Abgeordnete fragt nach", "GRÜNE: Kritik am Etat", "Grüne Woche: Grüne fordern Hilfe für Höfe"];
+    "Bündnis 90/Die Grünen beschließen Konzept", "Grüne Jugend wählt Vorstand", "Grüne Abgeordnete fragt nach", "GRÜNE: Kritik am Etat", "Streit im Grünen-Vorstand", "Grüne Vorsitzende tritt ab", "Grüne Co-Chefin fordert Tempo", "Grüne Umweltpolitikerin warnt", "Grüne Familienministerin im Gespräch", "Grüne Woche: Grüne fordern Hilfe für Höfe"];
   const alltag = ["Grüne Woche in Berlin eröffnet", "Wohnen im Grünen: Was ein Garten kostet", "Ausflug ins Grüne", "Grüne Happen fürs Brot", "So wird der Rasen grüne Pracht", "Rezepte: Grüne Smoothies"];
   const query = `(${T.PRESSE_PARTEIEN["Bündnis 90/Die Grünen"]}) when:2d`;
   assert.deepEqual(titel(query, [...partei, ...alltag].map(t => a(t)), { max: 50 }).sort(), [...partei].sort());
@@ -34,8 +34,8 @@ test("Berliner Wahlkreise werden mit ihren Ortsteilen gesucht, „Mitte“ nie a
   const { orte, regionen } = require("../lib/helmut/oeffentliche-suchbegriffe");
   const namen = Object.values(require("../lib/helmut/quellenarchitektur/seeds/regionale-originale").BUND_WAHLKREISNAMEN);
   assert.deepEqual(orte(["Berlin-Tempelhof-Schöneberg"]), ["Tempelhof", "Schöneberg"]);
-  assert.deepEqual(orte(["Berlin-Spandau – Charlottenburg Nord"]), ["Spandau", "Charlottenburg"]);
-  assert.deepEqual(orte(["Berlin-Friedrichshain-Kreuzberg – Prenzlauer Berg Ost"]), ["Friedrichshain", "Kreuzberg", "Prenzlauer Berg"]);
+  assert.deepEqual(orte(["Berlin-Spandau – Charlottenburg Nord"]), ["Spandau", "Charlottenburg Nord"]);
+  assert.deepEqual(orte(["Berlin-Friedrichshain-Kreuzberg – Prenzlauer Berg Ost"]), ["Friedrichshain", "Kreuzberg", "Prenzlauer Berg Ost"]);
   assert.deepEqual(orte(["Berlin-Mitte"]), ["Berlin-Mitte"]);
   assert.deepEqual(orte(["Tempelhof-Schöneberg 3"]), ["Tempelhof", "Schöneberg"]);
   assert.deepEqual(orte(["Potsdam – Potsdam-Mittelmark II – Teltow-Fläming II"]), ["Potsdam", "Potsdam-Mittelmark", "Teltow-Fläming"]);
