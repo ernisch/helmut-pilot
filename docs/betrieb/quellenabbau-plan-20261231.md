@@ -136,9 +136,9 @@ sperrt Google-Wege zusätzlich selbst. Gegenprobe: `scripts/quellen-abbau-d-goog
 
 Geblieben für Schritt I, nach H:
 
-- `oeffentliche-suchbegriffe.js` (`googleSuchurl`): Die Personenwege `rp-<mandat>-news` tragen den öffentlichen Namen teils
-  noch in einer Google-Adresse. **H darf diese Zeilen nicht löschen, bevor sie eine GDELT-Adresse tragen**, sonst endet die
-  erlaubte Personensuche.
+- `oeffentliche-suchbegriffe.js` (`googleSuchurl`): Die Sperre vom 30.12.2026 hat die aktiven Personenwege
+  `rp-<mandat>-news` auf GDELT umgestellt. Trägt eine Zeile den Namen doch noch in einer Google-Adresse, liest ihn dieser Code.
+  **H darf eine solche Zeile nicht löschen**, sonst endet die erlaubte Personensuche.
 - `source-demand.js` (`archivQuelleZumVergleich`, `istArchivweg`), `quellenstand-bindung.js`, `quellen-faelligkeit.js`
   (`gespeicherteGoogleLinks`), `quellen-auszug.js` samt `HELMUT_SUCHWEGAUSZUEGE`, Hinweise `google_proxy` in `crawler.js`.
 - Gespeicherte Läufe: `googleGate`, `googleUrlResolution`, `circuitOpenSources` in `storage.js`, `crawl-run-state.js`,
