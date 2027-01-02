@@ -144,7 +144,7 @@ async function run({browser=false,evidenceDir=null}={}){
     const result=await api.createCustomer({...mandate,name:'Fiktiv ohne Schwerpunkte',email,focusTopics});
     assert.equal(result.user.active,false);assert.equal((await accounts.listPendingInvites())[result.user.id],undefined);assert.deepEqual((await storage.getProfile(result.user.politicianId)).focusTopics,[]);
     assert.deepEqual(result.validierung.fehlendePflichtfelder,['mind. ein Schwerpunkt oder Ausschuss']);
-    const data=await api.load();assert.equal(customerState(data,data.customers.find(c=>c.userId===result.user.id)).label,'Schwerpunkte offen');
+    const data=await api.load();assert.equal(customerState(data,data.customers.find(c=>c.userId===result.user.id)).label,'Thema fehlt');
     await assert.rejects(api.activateProfile(result.user.politicianId),e=>e.status===409);assert.equal((await storage.getProfile(result.user.politicianId)).profileActive,false);
    }
   });
@@ -390,7 +390,7 @@ async function run({browser=false,evidenceDir=null}={}){
   await check('Status aus aktuellen gebundenen Antwortpositionen; Qualitaetsurteil bleibt offen',async()=>{
    const d=await api.load(),c=d.customers.find(c=>c.userId===user.id),pos={stufe:3,ursache:null};
    d.resultDay=berlinDay(d.now);d.results={[user.politicianId]:{positionen:{briefing:pos,zustellung:pos,lage:pos}}};
-   assert.equal(customerState(d,c).key,'current');assert.match(customerState(d,c).reason,/Beurteilung ist offen/);
+   assert.equal(customerState(d,c).key,'current');assert.match(customerState(d,c).reason,/lesen Sie es selbst/);
    d.resultDay='2000-01-01';assert.equal(customerState(d,c).key,'unknown');
    d.resultDay=berlinDay(d.now);d.results[user.politicianId].positionen.briefing={stufe:0,ursache:'fehlt'};assert.equal(customerState(d,c).key,'problem');
    d.customers.push({...c,userId:'zweite-zuordnung'});assert.equal(customerState(d,c).key,'setup');
@@ -461,6 +461,220 @@ async function run({browser=false,evidenceDir=null}={}){
     return new Response(JSON.stringify(value),{status:200,headers:{'Content-Type':'application/json'}});
    }});await p.load();p.sourceRun.subscribe(s=>events.push(s));await p.sourceRun.start();assert.ok(events.some(s=>s.accessStatus===401));assert.equal(saved.has('helmut-admin-quellenauftrag-v1'),false);await assert.rejects(p.sourceRun.start());p.dispose();
   });
+  // ---- Kundenpflege: vollständig löschen, pausieren, Ausschüsse, Wortlaut (02.01.2027) ----
+  // Die echte Oberfläche ohne Browser: Gezeigtes HTML lesen, Klicks nur auf sichtbare, freie Knöpfe.
+  async function bedienung(client,{antwort=()=>true}={}){
+   const {mountAdministration}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/app.mjs')));
+   const handlers={},fragen=[];let html='';
+   const fenster={confirm:text=>{fragen.push(text);return antwort(text);},scrollTo(){},addEventListener(){},removeEventListener(){}};
+   const wurzel={dataset:{},ownerDocument:{defaultView:fenster},get innerHTML(){return html;},set innerHTML(v){html=v;},querySelector:()=>null,querySelectorAll:()=>[],
+    addEventListener:(type,fn)=>{handlers[type]=fn;},removeEventListener(){},replaceChildren(){html='';}};
+   const mounted=mountAdministration(wurzel,{api:client});await mounted.ready;
+   const knopf=(attribut,wert)=>[...html.matchAll(/<button\b[^>]*>/g)].map(m=>m[0]).find(tag=>tag.includes(`data-${attribut}="${wert}"`));
+   const klick=(attribut,wert)=>{
+    const tag=knopf(attribut,wert);assert.ok(tag,`Knopf ${attribut}=${wert} fehlt`);assert.doesNotMatch(tag,/ disabled/);
+    const dataset=Object.fromEntries([...tag.matchAll(/data-([a-z]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+    return handlers.click({target:{closest:sel=>sel===`[data-${attribut}]`?{dataset}:null},preventDefault(){}});
+   };
+   const formular=(id,values={})=>{
+    const teile={submit:{disabled:true},confirm:{value:''},count:{textContent:''},container:{innerHTML:''},ausschuesse:{innerHTML:''}};
+    const form={id,values,elements:{},querySelectorAll:()=>[],reportValidity:()=>true,
+     querySelector:sel=>sel.includes('submit')?teile.submit:sel==='#erase-confirm'?teile.confirm:sel.includes('pick-count')?teile.count:sel==='[data-committees]'?teile.ausschuesse:teile.container};
+    const ziel=rest=>({...rest,closest:sel=>sel==='form'?form:null});
+    return {teile,felder:elements=>{form.elements=elements;},eingabe:rest=>handlers.input({target:ziel(rest)}),
+     bestaetigung:value=>{teile.confirm.value=value;handlers.input({target:ziel({id:'erase-confirm',name:'confirm',value})});},
+     absenden:()=>handlers.submit({target:ziel({}),preventDefault(){}})};
+   };
+   return {html:()=>html,text:()=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' '),fragen,knopf,klick,formular,
+    kunde:async id=>{await klick('nav','customers');await klick('customer',id);},dispose:()=>mounted.dispose()};
+  }
+  const merkzettel=()=>{const daten=new Map();return {daten,localStorage:{getItem:k=>daten.has(k)?daten.get(k):null,setItem:(k,v)=>daten.set(k,v),removeItem:k=>daten.delete(k)}};};
+  const neuerKunde=async(name,rest={})=>(await api.createCustomer({...mandate,name,email:name.toLowerCase().replace(/[^a-z]+/g,'-')+'@example.invalid',...rest})).user;
+  const istLoeschung=(url,options)=>url.startsWith('/api/privacy/delete')&&options.method==='POST';
+  await api.load();
+  await check('Vollständige Löschung trifft genau dieses Mandat und nur mit Administratorrecht',async()=>{
+   const ziel=await neuerKunde('Fiktive Löschprobe'),nachbar=await neuerKunde('Fiktive Nachbarin');
+   const profilNachbar=await storage.getProfile(nachbar.politicianId),vorher=(await accounts.listUsers()).map(u=>u.id);
+   const fremdCsrf=(await (await fetch(base+'/api/security/csrf',{headers:{Cookie:memberCookie}})).json()).token;
+   const fremd=await fetch(base+'/api/privacy/delete?politicianId='+ziel.politicianId,{method:'POST',headers:{Cookie:memberCookie,'Content-Type':'application/json','X-CSRF-Token':fremdCsrf},body:'{"confirm":"DELETE"}'});
+   assert.ok(fremd.status>=400&&fremd.status<500);assert.ok(await storage.getProfile(ziel.politicianId));
+   assert.deepEqual((await accounts.listUsers()).map(u=>u.id),vorher);
+   assert.deepEqual(await api.deleteMandate(ziel.politicianId,[ziel.id]),{state:'done'});
+   assert.equal(await storage.getProfile(ziel.politicianId),null);
+   assert.deepEqual((await accounts.listUsers()).map(u=>u.id),vorher.filter(id=>id!==ziel.id));
+   assert.deepEqual(await storage.getProfile(nachbar.politicianId),profilNachbar);
+   assert.deepEqual(api.openDeletions(),[]);
+  });
+  await check('Löschung verlangt Name oder Kennung, sendet bei Doppelklick einmal und meldet erst nach Bestätigung Erfolg',async()=>{
+   const ziel=await neuerKunde('Fiktive Doppelklickprobe');let gesendet=0,weiter;const halt=new Promise(resolve=>{weiter=resolve;});
+   const client=createSimpleApi({origin:base,host:merkzettel(),fetcher:async(url,options={})=>{if(istLoeschung(url,options)){gesendet++;assert.equal(url,'/api/privacy/delete?politicianId='+ziel.politicianId);await halt;}return authenticated(url,options);}});
+   const ui=await bedienung(client);await ui.kunde(ziel.id);await ui.klick('action','erase');
+   assert.match(ui.text(),/Kunden vollständig löschen\?/);assert.match(ui.text(),/nicht rückgängig/);assert.match(ui.text(),/Bitte genau so schreiben\./);
+   const form=ui.formular('erase-form');
+   for(const falsch of ['','Fiktive','Fiktive Nachbarin',ziel.email]){form.bestaetigung(falsch);assert.equal(form.teile.submit.disabled,true);await form.absenden();}
+   assert.equal(gesendet,0);
+   form.bestaetigung(ziel.politicianId);assert.equal(form.teile.submit.disabled,false);
+   form.bestaetigung(' Fiktive  Doppelklickprobe ');assert.equal(form.teile.submit.disabled,false);
+   const erster=form.absenden();await form.absenden();
+   while(!gesendet)await new Promise(resolve=>setImmediate(resolve));
+   assert.match(ui.text(),/Löschung läuft/);assert.doesNotMatch(ui.text(),/wurde vollständig gelöscht/);assert.ok(await storage.getProfile(ziel.politicianId));
+   weiter();await erster;
+   assert.equal(gesendet,1);assert.match(ui.text(),/Fiktive Doppelklickprobe wurde vollständig gelöscht\. Der Server hat das bestätigt\./);
+   assert.equal(await accounts.getUserByIdRaw(ziel.id),null);assert.equal(ui.knopf('customer',ziel.id),undefined);ui.dispose();
+  });
+  await check('Offene, unklare und abgelehnte Löschungen heißen nie gelöscht und bleiben fortsetzbar',async()=>{
+   const {deletionStatus}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/model.mjs')));
+   const quelle=fs.readFileSync(path.join(root,'client.js'),'utf8').match(/function privacyDeleteStatus\(result\) \{[\s\S]*?\n\}/)[0];
+   const codes=[...quelle.matchAll(/case "([^"]+)"/g)].map(m=>m[1]);assert.ok(codes.length>=8);
+   const allgemein=deletionStatus({ok:false}).text;
+   for(const code of codes){const r=deletionStatus({ok:false,loeschstatus:code});assert.equal(r.state,code==='mandatsloeschung-nicht-freigegeben'?'none':'open',code);assert.notEqual(r.text,allgemein,code);}
+   const ziel=await neuerKunde('Fiktive Unterbrechung'),host=merkzettel();let modus,gesendet=0;
+   const json=(status,body)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
+   const neu=()=>createSimpleApi({origin:base,host,fetcher:async(url,options={})=>{
+    if(!istLoeschung(url,options))return authenticated(url,options);gesendet++;
+    if(modus==='abbruch'){await authenticated(url,options);throw new Error('Synthetischer Verbindungsabbruch');}
+    return modus?modus():authenticated(url,options);
+   }});
+   let client=neu();await client.load();const loesche=()=>client.deleteMandate(ziel.politicianId,[ziel.id]);
+   modus=()=>json(409,{error:'Dieser Versuch hat nichts gelöscht. Synthetisch.'});
+   await assert.rejects(loesche(),e=>e.status===409&&/nichts gelöscht\. Synthetisch/.test(e.message));assert.deepEqual(client.openDeletions(),[]);
+   modus=()=>json(200,{ok:false,loeschstatus:'mandatsloeschung-nicht-freigegeben'});
+   assert.equal((await loesche()).state,'none');assert.deepEqual(client.openDeletions(),[]);
+   for(const antwort of [()=>json(500,{}),()=>json(200,{}),()=>json(200,{ok:true}),()=>json(200,{ok:true,politicianId:user.politicianId}),()=>json(200,{ok:false,loeschstatus:'wartet-auf-mandatsarbeit'}),()=>json(200,{ok:false,loeschstatus:'neuer-code'})]){
+    modus=antwort;assert.equal((await loesche()).state,'open');assert.deepEqual(client.openDeletions(),[ziel.politicianId]);
+   }
+   // Eine spätere Ablehnung hebt eine schon bestehende Sperre nicht auf.
+   modus=()=>json(409,{error:'Belegt.'});await assert.rejects(loesche());assert.deepEqual(client.openDeletions(),[ziel.politicianId]);
+   client.dispose();client=neu();let ui=await bedienung(client);await ui.kunde(ziel.id);
+   assert.match(ui.text(),/Löschung noch nicht abgeschlossen/);assert.equal(ui.knopf('action','access-enable'),undefined);assert.equal(ui.knopf('action','activate'),undefined);
+   modus='abbruch';await ui.klick('action','erase-resume');
+   assert.match(ui.text(),/noch nicht bestätigt/);assert.doesNotMatch(ui.text(),/wurde vollständig gelöscht/);ui.dispose();
+   // Das Konto ist serverseitig schon weg. Auch nach neuem Öffnen bleibt die offene Löschung sichtbar.
+   assert.equal(await accounts.getUserByIdRaw(ziel.id),null);assert.deepEqual([...host.daten.values()],[JSON.stringify([ziel.politicianId])]);
+   client=neu();ui=await bedienung(client);await ui.klick('nav','customers');
+   assert.equal(ui.knopf('customer',ziel.id),undefined);assert.match(ui.text(),new RegExp('Löschung noch nicht abgeschlossen.*'+ziel.politicianId));
+   modus=null;await ui.klick('action','erase-resume');
+   assert.match(ui.text(),/wurde vollständig gelöscht/);assert.equal(host.daten.size,0);ui.dispose();
+  });
+  const offenerKunde=async(name,antwort)=>{
+   const ziel=await neuerKunde(name);await api.activateProfile(ziel.politicianId);await api.setAccess(ziel.id,true);
+   const ui=await bedienung(createSimpleApi({origin:base,host:merkzettel(),fetcher:(url,options={})=>istLoeschung(url,options)?antwort(ui):authenticated(url,options)}));
+   await ui.kunde(ziel.id);await ui.klick('action','erase');const form=ui.formular('erase-form');form.bestaetigung(name);await form.absenden();return {ziel,ui};
+  };
+  await check('Ungeklärte Quellen behaupten keine Sperre; Pausieren und Sperren bleiben erreichbar',async()=>{
+   const {deletionStatus}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/model.mjs')));
+   for(const loeschstatus of ['quellenbesitz-unklar','quellenherkunft-der-ablagen-offen','geteilte-analysen-der-quellen-offen'])
+    assert.equal(deletionStatus({ok:false,loeschstatus}).text,'Der Kunde ist noch nicht gelöscht. Ob er schon gesperrt ist, steht nicht fest. Gemeinsam genutzte Quellen müssen erst geklärt werden. Bitte geben Sie das an die Technik.');
+   const {ziel,ui}=await offenerKunde('Fiktive Quellenklärung',()=>Response.json({ok:false,loeschstatus:'quellenbesitz-unklar'}));
+   assert.match(ui.text(),/steht nicht fest/);await ui.klick('action','pause');
+   assert.equal((await storage.getProfile(ziel.politicianId)).profileActive,false);assert.match(ui.text(),/Briefings pausiert\./);assert.match(ui.text(),/Löschung noch nicht abgeschlossen/);
+   await ui.klick('action','access-disable');assert.equal((await accounts.getUserByIdRaw(ziel.id)).active,false);assert.match(ui.text(),/Löschung noch nicht abgeschlossen/);ui.dispose();
+  });
+  await check('Nach einem Verbindungsfehler bleibt der Kunde bedienbar und der Hinweis stehen; während der Löschung fehlt „fortsetzen“',async()=>{
+   let waehrend='';const {ziel,ui}=await offenerKunde('Fiktiver Funkabbruch',async ui=>{waehrend=ui.html();throw new Error('Synthetischer Verbindungsfehler');});
+   assert.match(waehrend,/Löschung läuft/);assert.doesNotMatch(waehrend,/erase-resume|data-action="pause"/);
+   await ui.kunde(ziel.id);assert.ok(ui.knopf('action','erase-resume'));
+   await ui.klick('action','pause');assert.match(ui.fragen.at(-1),/Ein schon eingeplantes oder laufendes Briefing kann heute noch fertig werden\./);
+   await ui.klick('action','access-disable');
+   assert.equal((await storage.getProfile(ziel.politicianId)).profileActive,false);assert.equal((await accounts.getUserByIdRaw(ziel.id)).active,false);assert.ok(ui.knopf('action','erase-resume'));ui.dispose();
+  });
+  await check('Übersicht zählt offene Löschungen, auch ohne Konto',async()=>{
+   const {createPreviewApi}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/preview.mjs')));
+   const uebersicht=async(offen,userIds)=>{const vorschau=createPreviewApi(),laden=vorschau.load;vorschau.openDeletions=()=>offen;vorschau.load=async()=>{const d=await laden();return {...d,customers:d.customers.filter(c=>userIds.includes(c.userId))};};const ui=await bedienung(vorschau),text=ui.text();ui.dispose();return text;};
+   assert.match(await uebersicht([],['preview-mitte']),/Keine offenen Hinweise\./);
+   const mitKonto=await uebersicht(['mandat-mitte'],['preview-mitte']);assert.match(mitKonto,/1 Kunde braucht eine Prüfung\./);assert.match(mitKonto,/Beispiel Mitte.*Löschung offen/);
+   for(const ids of [['preview-mitte'],[]]){const ohne=await uebersicht(['kunde-weg'],ids);assert.match(ohne,/1 Kunde braucht eine Prüfung\./);assert.doesNotMatch(ohne,/Keine offenen Hinweise|Noch keine Kunden|Legen Sie Ihren ersten/);}
+  });
+  await check('Nachgetragenes Parlament behält gespeicherte Ausschüsse, ein Wechsel leert sie',async()=>{
+   const ziel=await neuerKunde('Fiktive Altangabe');await storage.saveProfile({...(await storage.getProfile(ziel.politicianId)),committees:['Gesundheit'],committee:'Gesundheit'});
+   const ui=await bedienung(createSimpleApi({origin:base,host:merkzettel(),fetcher:async(url,options={})=>{
+    const r=await authenticated(url,options);if(!url.endsWith('/profile/'+ziel.politicianId))return r;const d=await r.json();d.profile.parliamentType='';return Response.json(d);}}));
+   await ui.kunde(ziel.id);await ui.klick('action','profile');const form=ui.formular('profile-form');
+   form.felder({constituency:{},parliamentType:{value:'Bundestag'},state:{value:'Berlin'}});
+   for(let i=0;i<2;i++)form.eingabe({name:'parliamentType',value:'Bundestag'});
+   assert.match(form.teile.ausschuesse.innerHTML,/value="Gesundheit" checked/);
+   form.eingabe({name:'parliamentType',value:'Landtag'});assert.doesNotMatch(form.teile.ausschuesse.innerHTML,/ checked/);ui.dispose();
+  });
+  await check('Vollständige Löschung rührt Administratoren und unbekannte Mitkonten nicht an',async()=>{
+   const ziel=await neuerKunde('Fiktive Schutzprobe');let gesendet=0,fremd;
+   const client=createSimpleApi({origin:base,host:merkzettel(),fetcher:async(url,options={})=>{
+    if(istLoeschung(url,options))gesendet++;
+    const r=await authenticated(url,options);
+    return url==='/api/admin/users'?Response.json([...(await r.json()),{id:'fremdes-konto',politicianId:ziel.politicianId,...fremd}]):r;
+   }});await client.load();
+   for(fremd of [{role:'admin'},{role:'abgeordneter'}])await assert.rejects(client.deleteMandate(ziel.politicianId,[ziel.id]),e=>e.status===409&&/nichts gelöscht/.test(e.message));
+   fremd={role:'admin'};await assert.rejects(client.deleteMandate(ziel.politicianId,[ziel.id,'fremdes-konto']),e=>e.status===409);
+   for(const id of ['','Kunde-Gross','a--b','../x',null])await assert.rejects(client.deleteMandate(id,[]),e=>e.status===400);
+   assert.equal(gesendet,0);assert.ok(await accounts.getUserByIdRaw(ziel.id));assert.ok(await accounts.getUserByIdRaw(admin.id));client.dispose();
+   let posts=0;const vorschau=createSimpleApi({host:merkzettel(),fetcher:async(url,options={})=>{if(options.method!=='GET')posts++;return Response.json(url.includes('customers')?{kunden:[],customerScope:'regular'}:url.includes('overview')?{mandates:[],system:{deploy:{environment:'preview'}}}:{verfuegbar:false});}});
+   await vorschau.load();await assert.rejects(vorschau.deleteMandate('kunde-x',[]),/Vorschau/);await assert.rejects(vorschau.pauseProfile('kunde-x'),/Vorschau/);assert.equal(posts,0);vorschau.dispose();
+  });
+  await check('Nur Zugang löschen nennt ehrlich, was bleibt',async()=>{
+   const ziel=await neuerKunde('Fiktive Zugangslöschung'),ui=await bedienung(createSimpleApi({fetcher:authenticated,origin:base,host:merkzettel()}));
+   await ui.kunde(ziel.id);assert.match(ui.text(),/Nur Zugang löschen/);assert.doesNotMatch(ui.text(),/Nutzer löschen/);
+   await ui.klick('action','delete-customer');
+   assert.match(ui.fragen.at(-1),/laufende Briefings laufen weiter/);assert.match(ui.text(),/Zugang gelöscht\. Angaben und Briefings des Kunden sind weiter gespeichert\./);
+   assert.equal(await accounts.getUserByIdRaw(ziel.id),null);assert.ok(await storage.getProfile(ziel.politicianId));ui.dispose();
+  });
+  await check('Briefings lassen sich pausieren und starten, der Zugang bleibt unberührt',async()=>{
+   const {isActiveMandate}=require(path.join(clone,'lib/helmut/tenant-context'));
+   const ziel=await neuerKunde('Fiktive Pausenprobe');await api.activateProfile(ziel.politicianId);await api.setAccess(ziel.id,true);
+   const vorher=await storage.getProfile(ziel.politicianId),konto=await accounts.getUserByIdRaw(ziel.id);let schreibt=0;
+   const ui=await bedienung(createSimpleApi({origin:base,host:merkzettel(),fetcher:(url,options={})=>{if(options.method==='PATCH'){schreibt++;assert.match(options.body,/^\{"profileActive":(true|false)\}$/);}return authenticated(url,options);}}));
+   await ui.kunde(ziel.id);assert.match(ui.text(),/Zugang sperren Der Kunde kann sich nicht mehr anmelden\. Briefings laufen weiter\./);
+   const erster=ui.klick('action','pause');await new Promise(resolve=>setImmediate(resolve));assert.match(ui.knopf('action','pause'),/ disabled/);await erster;
+   assert.equal(schreibt,1);assert.match(ui.text(),/Briefings pausiert\./);
+   const pausiert=await storage.getProfile(ziel.politicianId);assert.equal(isActiveMandate(pausiert),false);
+   const ohneZeit=p=>{const {updatedAt,profileActive,...rest}=p;return rest;};assert.deepEqual(ohneZeit(pausiert),ohneZeit(vorher));
+   assert.deepEqual(await accounts.getUserByIdRaw(ziel.id),konto);
+   await ui.klick('action','activate');assert.equal(isActiveMandate(await storage.getProfile(ziel.politicianId)),true);assert.equal(schreibt,2);
+   await assert.rejects(api.activateProfile(ziel.politicianId),e=>e.status===409);
+   await accounts.updateUser(ziel.id,{active:false});await api.pauseProfile(ziel.politicianId);await ui.klick('action','refresh');
+   assert.match(ui.text(),/Briefings starten/,'Auch bei gesperrtem Zugang bleibt der Weg zurück sichtbar');
+   await assert.rejects(api.pauseProfile(ziel.politicianId),e=>e.status===409);ui.dispose();
+  });
+  await check('Unklare Pause bleibt offen und wird nach dem Neuladen wieder bedienbar',async()=>{
+   const ziel=await neuerKunde('Fiktive Pausenstörung');await api.activateProfile(ziel.politicianId);let verloren=true;
+   const ui=await bedienung(createSimpleApi({origin:base,host:merkzettel(),fetcher:async(url,options={})=>{const r=await authenticated(url,options);if(options.method==='PATCH'&&verloren)throw new Error('Synthetischer Antwortverlust');return r;}}));
+   await ui.kunde(ziel.id);await ui.klick('action','pause');
+   assert.doesNotMatch(ui.text(),/Briefings pausiert\. /);assert.match(ui.knopf('action','pause'),/ disabled/);
+   verloren=false;await ui.klick('action','refresh');assert.equal(ui.knopf('action','pause'),undefined);assert.ok(ui.knopf('action','activate'));ui.dispose();
+  });
+  await check('Ausschüsse ordentlich und stellvertretend reichen ohne Thema zum Start',async()=>{
+   const {profileCommittees,committeeChoices}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/profil-auswahl.mjs')));
+   const {resolveBundestagsausschuss}=require(path.join(root,'lib/helmut/profile-readiness'));
+   assert.equal(fs.readFileSync(path.join(root,'verwaltung/einfach/profil-auswahl.mjs'),'utf8'),require('./profil-auswahl-paket').profileChoiceModule());
+   assert.equal(profileCommittees.Bundestag.length,24);assert.ok(profileCommittees.Bundestag.every(name=>resolveBundestagsausschuss(name).ok));
+   assert.ok(profileCommittees.Landtag.includes('Kommunales'));
+   const bestand=committeeChoices('Bundestag',['Gesundheit']);assert.ok(bestand.includes('Gesundheit')&&!bestand.includes('Ausschuss für Gesundheit'));
+   const ziel=await neuerKunde('Fiktive Ausschussprobe',{focusTopics:[],committees:['Verkehrsausschuss'],deputyCommittees:['Haushaltsausschuss']});
+   let profil=await storage.getProfile(ziel.politicianId);assert.deepEqual(profil.committees,['Verkehrsausschuss']);assert.deepEqual(profil.deputyCommittees,['Haushaltsausschuss']);
+   assert.equal((await api.activateProfile(ziel.politicianId)).profile.profileActive,true);
+   const anzahl=(await accounts.listUsers()).length;
+   await assert.rejects(neuerKunde('Fiktive Doppelrolle',{committees:['Sportausschuss'],deputyCommittees:['Sportausschuss']}),e=>/nur einmal/.test(e.fieldErrors.committees));
+   assert.equal((await accounts.listUsers()).length,anzahl);
+   const gesendet=[],ui=await bedienung(createSimpleApi({origin:base,host:merkzettel(),fetcher:(url,options={})=>{if(options.method==='PATCH')gesendet.push(JSON.parse(options.body));return authenticated(url,options);}}));
+   const AlteFormData=globalThis.FormData;globalThis.FormData=class{constructor(form){return new Map(Object.entries(form.values));}};
+   try{
+    const werte={fullName:ziel.name,party:'SPD',faction:'SPD',parliamentType:'Bundestag',state:'Berlin',constituency:'Kein Wahlkreis (Landesliste)',regionNote:'',topics:''};
+    await ui.kunde(ziel.id);await ui.klick('action','profile');
+    assert.match(ui.html(),/value="Verkehrsausschuss" checked/);assert.match(ui.text(),/Ausschüsse \(Stellvertretung\) 1 ausgewählt/);
+    await ui.formular('profile-form',werte).absenden();
+    assert.equal(Object.hasOwn(gesendet[0],'committees'),false,'Unveränderte Ausschüsse werden nicht mitgeschickt');
+    await ui.klick('action','profile');const form=ui.formular('profile-form',werte);
+    for(let i=0;i<2;i++)form.eingabe({name:'committees',value:'Petitionsausschuss',checked:true});
+    form.eingabe({name:'deputyCommittees',value:'Haushaltsausschuss',checked:false});assert.equal(form.teile.count.textContent,'Keine ausgewählt');
+    await form.absenden();
+   }finally{globalThis.FormData=AlteFormData;}
+   profil=await storage.getProfile(ziel.politicianId);assert.deepEqual(profil.committees,['Verkehrsausschuss','Petitionsausschuss']);assert.equal(profil.committee,'Verkehrsausschuss');assert.deepEqual(profil.deputyCommittees,[]);assert.equal(profil.profileActive,true);ui.dispose();
+  });
+  await check('Beschriftungen verwenden keine Fachwörter aus dem Betrieb',async()=>{
+   const ziel=await neuerKunde('Fiktive Wortprobe'),ui=await bedienung(createSimpleApi({fetcher:authenticated,origin:base,host:merkzettel()}));
+   const seiten=[ui.text()];await ui.klick('nav','customers');seiten.push(ui.text());await ui.klick('action','new');seiten.push(ui.text());
+   await ui.kunde(ziel.id);seiten.push(ui.text());await ui.klick('action','profile');seiten.push(ui.text());await ui.klick('nav','settings');seiten.push(ui.text());await ui.klick('setting','sources');seiten.push(ui.text());
+   for(const text of seiten)assert.doesNotMatch(text.replaceAll('Fiktiv ohne Schwerpunkte','')/* erfundener Kundenname */,/Mandat ergänzen|Versorgung|Quittung|Aufnahme in Vorbereitung|Heute bereit|Schwerpunkt|Nutzer löschen/);
+   assert.match(seiten[3],/Noch nicht freigegeben/);assert.match(seiten[3],/Briefings starten/);assert.match(seiten[3],/Angaben bearbeiten/);ui.dispose();
+  });
   if(browser){
    const oldProfile=await storage.getProfile(user.politicianId);
    await storage.saveProfile({...oldProfile,party:'Fiktive Regionalpartei',faction:'Fiktive Fraktion',constituency:'Fiktive Region'});
@@ -483,7 +697,7 @@ async function run({browser=false,evidenceDir=null}={}){
    await check('Vorhandene freie Bezeichnungen bleiben beim Oeffnen im Dropdown erhalten',async()=>{assert.equal(await page.locator('#party').inputValue(),'Fiktive Regionalpartei');assert.equal(await page.locator('#faction').inputValue(),'Fiktive Fraktion');assert.equal(await page.locator('#constituency').inputValue(),'Fiktive Region');});
    await page.locator('[data-nav="customers"]').click();
    await page.locator('[data-action="new"]').first().click();
-   await check('Ein Formular enthaelt Kontaktdaten und alle Mandatsangaben ohne Adminpasswort',async()=>{assert.equal(await page.locator('#new-customer input').count(),2);assert.equal(await page.locator('#new-customer select').count(),5);assert.equal(await page.locator('#new-customer textarea').count(),1);assert.equal(await page.getByText('Ansprechpartner',{exact:true}).count(),0);});
+   await check('Ein Formular enthaelt Kontaktdaten und alle Mandatsangaben ohne Adminpasswort',async()=>{assert.equal(await page.locator('#new-customer input:not([type="checkbox"])').count(),2);assert.equal(await page.locator('#new-customer select').count(),5);assert.equal(await page.locator('#new-customer textarea').count(),1);assert.equal(await page.getByText('Ansprechpartner',{exact:true}).count(),0);});
    await page.locator('#name').fill('Fiktiver Browserkunde');await page.locator('#email').fill('browser@example.invalid');
    await page.locator('#new-customer button[type="submit"]').click();
    await check('Fehlende Mandatsangaben verhindern die Anlage im Browser',async()=>{assert.equal((await accounts.listUsers()).some(u=>u.email==='browser@example.invalid'),false);assert.equal(await page.locator('#new-customer').count(),1);});
@@ -502,7 +716,7 @@ async function run({browser=false,evidenceDir=null}={}){
    if(evidenceDir){await page.setViewportSize({width:390,height:1100});await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(evidenceDir,'app-mandat-dropdown-mobil.png'),fullPage:true});}
    await page.locator('#new-customer button[type="submit"]').click();
    await page.getByRole('heading',{name:'Fiktiver Browserkunde',exact:true}).waitFor();
-   await check('Browser speichert die Landesliste mit Regionalbezug, ohne den Kunden als versorgt auszugeben',async()=>{const c=(await accounts.listUsers()).find(u=>u.email==='browser@example.invalid');const p=await storage.getProfile(c.politicianId);assert.equal(p.parliamentType,'Landtag');assert.equal(p.party,'SPD');assert.equal(p.faction,'SPD');assert.equal(p.constituency,'');assert.equal(p.listenmandat,true);assert.equal(p.regionNote,'Berlin-Neukölln');assert.equal(p.profileActive,false);assert.match(await page.locator('main').innerText(),/Aufnahme in Vorbereitung/);});
+   await check('Browser speichert die Landesliste mit Regionalbezug, ohne den Kunden als versorgt auszugeben',async()=>{const c=(await accounts.listUsers()).find(u=>u.email==='browser@example.invalid');const p=await storage.getProfile(c.politicianId);assert.equal(p.parliamentType,'Landtag');assert.equal(p.party,'SPD');assert.equal(p.faction,'SPD');assert.equal(p.constituency,'');assert.equal(p.listenmandat,true);assert.equal(p.regionNote,'Berlin-Neukölln');assert.equal(p.profileActive,false);assert.match(await page.locator('main').innerText(),/Noch nicht freigegeben/);});
    await check('Anlage lässt den Kundenzugang gesperrt und erzeugt keinen Zugangslink',async()=>{
     const c=await accounts.getUserByEmailRaw('browser@example.invalid');assert.equal(c.active,false);assert.equal(c.status,'eingeladen');assert.equal(c.passwordHash,null);
     assert.equal(mailCalls.filter(m=>m.message.to===c.email).length,0);
@@ -527,8 +741,8 @@ async function run({browser=false,evidenceDir=null}={}){
    });
    async function releaseCustomer(){
     await page.locator('[data-action="activate"]').click();
-    await page.getByText('Aktiv',{exact:true}).waitFor();
-    assert.equal(await page.getByText('Heute bereit',{exact:true}).count(),0);
+    await page.locator('[data-action="pause"]').waitFor();
+    assert.equal(await page.getByText('Heute in der App',{exact:true}).count(),0);
     const c=await accounts.getUserByEmailRaw(await page.locator('main .head .sub').innerText());
     assert.equal(c.active,false);
     await page.locator('[data-action="access-enable"]').click();
@@ -649,7 +863,7 @@ async function run({browser=false,evidenceDir=null}={}){
    await check('Teilabbruch bewahrt Formulardaten, sperrt erneute Anlage und bietet bestehenden Kunden an',async()=>{assert.equal(await page.locator('#new-customer button[type="submit"]').isDisabled(),true);assert.equal(await page.locator('#name').inputValue(),'Fiktiver Formularabbruch');assert.equal(await page.locator('#party').inputValue(),'SPD');assert.equal(mailCalls.filter(m=>m.message.to==='formularabbruch@example.invalid').length,0);assert.equal((await accounts.listUsers()).filter(u=>u.email==='formularabbruch@example.invalid').length,1);});
    await context.unroute(profilePattern);await page.locator('[data-action="check-created"]').click();
    await page.getByRole('heading',{name:'Fiktiver Formularabbruch',exact:true}).waitFor();
-   await check('Teilabbruch laesst sich ohne doppelte Anlage am bestehenden Kunden pruefen',async()=>{assert.equal(await page.getByRole('button',{name:'Mandat ergänzen',exact:true}).count(),1);assert.equal((await accounts.getUserByEmailRaw('formularabbruch@example.invalid')).active,false);});
+   await check('Teilabbruch laesst sich ohne doppelte Anlage am bestehenden Kunden pruefen',async()=>{assert.equal(await page.getByRole('button',{name:'Angaben ergänzen',exact:true}).count(),1);assert.equal((await accounts.getUserByEmailRaw('formularabbruch@example.invalid')).active,false);});
    assert.ok(consoleErrors.every(message=>message.includes('400 (Bad Request)')),'Nur der bewusst erzwungene Profilfehler darf einen HTTP400-Konsolenhinweis erzeugen');consoleErrors.length=0;
    await page.locator('[data-nav="settings"]').click();await page.locator('[data-setting="budget"]').click();await page.getByRole('heading',{name:'Kosten',exact:true}).waitFor();
    await check('Kostenansicht liest die vorhandene Route',async()=>assert.ok(requests.some(r=>r.url==='/api/admin/stats/budget-today')));
@@ -693,7 +907,7 @@ async function run({browser=false,evidenceDir=null}={}){
    await page.locator('[data-action="source-status"]').click();await page.getByRole('status').filter({hasText:'Quellen werden verarbeitet'}).waitFor();
    await check('Ein Quellenauftrag blockiert Doppelklicks und bleibt ueber lesenden Status pruefbar',async()=>{assert.equal(sourcePosts,1);assert.equal(await page.locator('[data-action="source-start"]').isDisabled(),true);});
    releaseSource();await page.getByRole('heading',{name:'Quellenlauf abgeschlossen.',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('[data-action="source-start"]').disabled);
-   await check('Quellenabschluss erzeugt keinen erfundenen Briefingerfolg',async()=>{const readiness=page.locator('.check').filter({hasText:'Heute bereit'});assert.match(await readiness.innerText(),/0 von/);assert.equal(sourcePosts,1);});
+   await check('Quellenabschluss erzeugt keinen erfundenen Briefingerfolg',async()=>{const readiness=page.locator('.check').filter({hasText:'Heute in der App'});assert.match(await readiness.innerText(),/0 von/);assert.equal(sourcePosts,1);});
    for(const width of [1440,390,360,320]){await page.setViewportSize({width,height:1000});await check('Quellen und Versorgung ohne Ueberlauf bei '+width,async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true));if(evidenceDir&&width===390){await page.locator('h1').focus();await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(evidenceDir,'app-quellen-versorgung-mobil.png'),fullPage:true});}}
    const followupStarted=new Promise(resolve=>{sourceStarted=resolve;});
    await page.locator('[data-action="source-start"]').click();await followupStarted;assert.equal(sourcePosts,2);
