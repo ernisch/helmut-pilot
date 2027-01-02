@@ -42,6 +42,7 @@ const anfrage = (fragen, kopf = "Das Beispielamt stellt 1.200.000 Euro für 400 
 const client = require("./lib/briefing-ansichten").loadClient("2027-01-02T09:00:00Z", `
   globalThis.__helmutTest = { ...globalThis.__helmutTest,
     formate: (p, d) => { profile = p; return activeOfficeFormats(d).map(f => f.id); },
+    namen: (p, d) => { profile = p; return activeOfficeFormats(d).map(f => f.label); },
     wahl: (p, d) => { profile = p; activePoliticianId = p.id; officeTopicPool = [d]; currentView = "office"; officeDraftsGenerating = false;
       officeFormatTarget = { profileId: p.id, id: d.id, knowledgeObjectId: d.knowledgeObjectId, vorgangId: d.vorgangId, decisionSnapshot: d };
       return renderOfficeFormatSheet(); },
@@ -111,8 +112,8 @@ async function fall(name, pruefe) {
     assert.equal((await entwurf("rede", "Wort ".repeat(201))).text, "");
     assert.equal((await entwurf("rede", "Ich spreche für [Wahlkreis].")).text, "");
   });
-  await fall("Erfundene Zahlen und Zitate erreichen in keinem Format das Büro", async () => {
-    for (const kanal of ["press", "committee_question", "citizen_dialogue", "internal_line", "rede"]) {
+  await fall("Ziffern und Zitate ab vier Wörtern ohne Beleg werden in allen Textformaten gesperrt", async () => {
+    for (const kanal of ["press", "x", "linkedin", "instagram", "committee_question", "citizen_dialogue", "internal_line", "rede"]) {
       const profil = bund, mitAusschuss = anlass.bueroAusschuesse;
       anlass.bueroAusschuesse = ["Ausschuss für Gesundheit"];
       for (const text of ["Dafür fließen 12 Milliarden Euro.", "Das Programm endet am 31.12.2029.",
@@ -125,6 +126,68 @@ async function fall(name, pruefe) {
         assert.equal((await entwurf(kanal, text, profil)).text, text, `${kanal}: ${text}`);
       anlass.bueroAusschuesse = mitAusschuss;
     }
+  });
+  const { pruefe } = require("../lib/helmut/buero-entwurfspruefung");
+  const jetzt = new Date("2027-01-02T09:00:00Z");
+  const belege = [{ title: "Förderung für Stadtbäume", sourceName: "Beispielamt", publishedAt: "2026-12-18T10:00:00Z",
+    excerpt: "Der Anteil steigt von 12 auf 15 Prozent. Dafür stehen 10.000 Euro und 3,5 Millionen Euro bereit. Im Schuljahr 2027/28 gilt das. Es gibt 400 Bäume und drei Jahre Zeit.",
+    absaetze: [{ abschnitt: "Forderung", sprecher: "Fraktion Beispielpartei", text: "Wir müssen jetzt handeln – für alle Städte. Die Frist endet am 31. März 2027." }] }];
+  const geht = (text, kanal = "press") => pruefe({ kanal, text, belege, titel: "Stadtbäume", jetzt }) !== "";
+  await fall("Zahl und Einheit gehören zusammen", () => {
+    for (const ja of ["Der Anteil liegt bei 12 Prozent.", "Der Anteil liegt bei 15 %.", "Es sind 3,5 Mio. Euro.", "Es sind 3.500.000 €.", "Es geht um 400 Bäume.", "Das gilt 3 Jahre."])
+      assert.equal(geht(ja), true, ja);
+    for (const nein of ["Es sind 12 Milliarden Euro.", "Es sind 12 Euro.", "Es sind 12 Millionen Menschen.", "Der Anteil steigt um 15 Prozentpunkte.", "Es sind 3,5 Milliarden Euro.",
+      "Es sind 3,5 Prozent.", "Es sind 10.000 Menschen.", "Es sind 400 Euro.", "Das gilt 3 Monate.", "Es sind zwölf Milliarden Euro.", "Es sind 31 Prozent."]) assert.equal(geht(nein), false, nein);
+  });
+  await fall("Gleichwertige Schreibweisen gelten, andere Werte nicht", () => {
+    for (const ja of ["Es sind 10 000 Euro.", "Es sind 10\u00a0000 Euro.", "Es sind 10\u202f000 Euro.", "Es sind 10000 Euro.", "Im Schuljahr 2027/2028 gilt das.", "Im Schuljahr 2027/28 gilt das.",
+      "„Wir müssen jetzt handeln - für alle Städte“, heißt es.", "„Wir müssen jetzt handeln — für alle Städte.“", "Heute, am 2. Januar 2027, liegt das vor.", "Stand: 02.01.2027.",
+      "Veröffentlicht am 18.12.2026.", "Die Frist endet am 31.03.2027."]) assert.equal(geht(ja), true, ja);
+    for (const nein of ["Es sind 100 000 Euro.", "Im Schuljahr 2028/29 gilt das.", "Im Schuljahr 2027/29 gilt das.", "„Wir müssen jetzt handeln - für alle Länder“, heißt es.",
+      "Am 3. Januar 2027 liegt das vor.", "Die Frist endet am 31. März 2028.", "„Drei Jahre Zeit. Wir müssen jetzt handeln“, heißt es."]) assert.equal(geht(nein), false, nein);
+    // Das heutige Datum belegt nicht die Jahreszahl für sich.
+    const ohneJahr = text => pruefe({ kanal: "press", text, belege: [{ title: "Bäume", excerpt: "Die Stadt pflanzt Bäume." }], titel: "Bäume", jetzt });
+    assert.notEqual(ohneJahr("Heute, am 2. Januar 2027, pflanzt die Stadt Bäume."), "");
+    assert.equal(ohneJahr("Die Stadt pflanzt 2027 Bäume."), "");
+  });
+  await fall("Jahreszahlen: in Fragen als Zeitraum erlaubt, in Aussagen belegpflichtig", () => {
+    const mit = (frage, kopf) => pruefe({ kanal: "kleine_anfrage", text: anfrage([...FRAGEN.slice(0, 4), frage], kopf || "Der Anteil steigt auf 15 Prozent.\n"), belege, titel: "Stadtbäume", jetzt }) !== "";
+    for (const ja of ["Welche Mittel sind bis 2030 geplant?", "Wie viele Bäume wurden in den Jahren 2024 und 2025 gepflanzt?", "Wie hoch waren die Kosten seit 2019?",
+      "Welche Ausgaben sind für die Jahre 2028 bis 2031 vorgesehen?", "Plant die Bundesregierung, die Mittel bis 2030 aufzustocken?"]) assert.equal(mit(ja), true, ja);
+    for (const nein of ["Warum wurde das Programm im Jahr 2019 beendet?", "Wie bewertet die Bundesregierung das Gesetz, das im Jahr 2019 beschlossen wurde?",
+      "Im Jahr 2019 wurde das Programm beendet. Welche Folgen hat das?", "Welche Folgen hatte der Beschluss vom 4. Mai 2019?", "Wie viele der 2019 Bäume stehen noch?",
+      "Welche Mittel sind bis 2030 geplant, nachdem 12 Milliarden Euro zugesagt wurden?"]) assert.equal(mit(nein), false, nein);
+    assert.equal(mit(FRAGEN[4], "Bis 2030 werden alle Bäume ersetzt.\n"), false, "Vorbemerkung ist eine Aussage");
+    for (const kanal of ["press", "rede", "committee_question"]) assert.equal(geht("Was geschieht bis 2030?", kanal), false, `${kanal}: nur die Kleine Anfrage ist ausgenommen`);
+  });
+  await fall("Gliederung: Fettung und ein Satz nach der Frage sind erlaubt, ein Datum ist keine Nummer", () => {
+    const fett = anfrage(FRAGEN).replace(/^(\d)\. /gmu, "**$1.** "), eigene = [{ title: quelle.title, excerpt: quelle.excerpt }];
+    const k = text => pruefe({ kanal: "kleine_anfrage", text, belege: eigene, titel: quelle.title, jetzt });
+    assert.equal(k(fett), anfrage(FRAGEN));
+    const satz = `${FRAGEN[3]} Bitte nach Ländern aufschlüsseln.`;
+    assert.ok(k(anfrage([...FRAGEN.slice(0, 3), satz, FRAGEN[4]])).includes(satz));
+    for (const [grund, frage] of [["zwei Sätze danach", `${FRAGEN[3]} Das ist schlecht. Das muss enden.`], ["erfundene Zahl danach", `${FRAGEN[3]} Es sind 17 Prozent.`]])
+      assert.equal(k(anfrage([...FRAGEN.slice(0, 3), frage, FRAGEN[4]])), "", grund);
+    assert.equal(geht("**1.** Sachstand prüfen.\n**2.** Frist beachten."), true);
+    assert.equal(geht("31. März ist Stichtag."), true, "belegtes Datum");
+    assert.equal(geht("30. April ist Stichtag."), false, "erfundenes Datum am Zeilenanfang");
+    assert.equal(geht("17. Sachstand prüfen."), false, "keine Folge ab 1");
+    assert.equal(geht("1. März ist Stichtag."), false, "auch der Monatserste ist ein Datum");
+  });
+  await fall("Abgeordnetenhaus Berlin: Das Format heißt überall Schriftliche Anfrage, sonst Kleine Anfrage", async () => {
+    const berlin = { id: "b", parliamentType: "Landtag", state: "Berlin" };
+    const r = await entwurf("kleine_anfrage", anfrage(FRAGEN), berlin);
+    assert.deepEqual([r.channel, r.channelLabel, r.text], ["kleine_anfrage", "Schriftliche Anfrage", anfrage(FRAGEN)]);
+    assert.ok(auftraege[0].prompt.includes("Kanal: Schriftliche Anfrage") && auftraege[0].prompt.includes('"anfrageform": "Schriftliche Anfrage"'));
+    for (const profil of [bund, { id: "c", parliamentType: "Landtag", state: "Brandenburg" }, { id: "e", parliamentType: "Bundestag", state: "Berlin" }]) {
+      assert.equal((await entwurf("kleine_anfrage", anfrage(FRAGEN), profil)).channelLabel, "Kleine Anfrage");
+      assert.ok(auftraege.at(-1).prompt.includes("Kanal: Kleine Anfrage"));
+      const namen = client.namen(profil, anlass);
+      assert.ok(namen.includes("Kleine Anfrage") && !namen.includes("Schriftliche Anfrage"));
+    }
+    const namen = client.namen(berlin, anlass), wahl = client.wahl(berlin, anlass);
+    assert.ok(namen.includes("Schriftliche Anfrage") && !namen.includes("Kleine Anfrage"));
+    assert.ok(wahl.includes("Schriftliche Anfrage") && !wahl.includes("Kleine Anfrage"));
   });
   await fall("Zu knappe Grundlage ist ein ehrlicher Leerzustand ohne Aufforderung zum Wiederholen", async () => {
     for (const kanal of ["press", "rede", "kleine_anfrage"]) {
@@ -187,5 +250,5 @@ async function fall(name, pruefe) {
   if (process.argv.includes("--anweisungen")) for (const channel of ["rede", "kleine_anfrage"]) {
     await entwurf(channel, channel === "rede" ? REDE : anfrage(FRAGEN)); console.log(`\n=== ${channel}\n${auftraege.at(-1).prompt}`);
   }
-  console.log(`${n} von 10 bestanden`);
+  console.log(`${n} von 15 bestanden`);
 })();
