@@ -30,7 +30,7 @@ async function run(profiles, options = {}) {
     require: id => id === "./lib/helmut/quellen-versorgungsstand"
       ? { lese: options.leseVersorgung || (async ({ mandat }) => options.versorgung?.[mandat] || null) }
       : serverRequire(id), crypto, Date: Clock,
-    releaseWartung: require("../lib/helmut/release-wartung"),
+    releaseWartung: require("../lib/helmut/release-wartung"), ...require("../lib/helmut/redact"),
     console: { log() {}, warn() {}, error() {} },
     accounts: { recordSystemError: async () => {} },
     tenantContext: { resolveCronTenants: () => tenants.resolveCronTenants({ listProfiles: async () => {

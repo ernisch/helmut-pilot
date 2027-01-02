@@ -230,6 +230,7 @@ const STANDARD = new Set([
   "profil-zulassung-test.js",
   // — Schutz, Sicherheit, Mandantentrennung, Secrets, Auth, CAS/Schreibschutz —
   "netzschutz-test.js",                     // lokaler Netz-/Production-Schutz (fail closed)
+  "op01-arbeitsordner-test.js",             // Wiederherstellungsprobe nur auf verschluesselter externer SSD
   "mandantentrennung-test.js",              // Mandantentrennung (user_id-Filter)
   "cross-tenant-security-test.js",          // Cross-Tenant-Angriffe
   "tenant-guard-test.js",                   // assertTenant/assertTenantRows
@@ -243,6 +244,7 @@ const STANDARD = new Set([
   "privacy-vollstaendigkeit-test.js",       // Datenschutz-Vollstaendigkeit
   "cache-isolation-test.js",                // Cache-Isolation je Mandant
   "secret-redaction-test.js",               // keine Secrets in Ausgaben
+  "protokoll-ohne-kundenbezug-test.js",     // keine Kundenkennung und kein Fehlertext in Dienstprotokollen
   "env-inventar-test.js",                   // Umgebungsvariablen vollstaendig/dokumentiert
   "speicherpfad-schutz-test.js",            // Schutz des gemeinsamen Speicherpfads
   "azure-endpunkt-guard-test.js",           // Azure-Endpunkt Pruefung vor Budget/Senden
@@ -383,6 +385,7 @@ const FAST_CORE = new Set([
   "tenant-neutrality-test.js",
   "zugang-haertung-test.js",
   "secret-redaction-test.js",
+  "protokoll-ohne-kundenbezug-test.js",
   "source-mode-test.js",
   "flags-test.js",
   "p1-security-check.js",

@@ -69,6 +69,9 @@ ersten Messpunkt 17.12. (Ausnahme kurze Phasen 21.12.) und ist kein neuer Code-L
 512 MiB `shared_buffers` plus Betreiber-/PostgREST-Dienste auf Small/2 GB; ein Codefehler
 ist nicht belegt.
 
+**Nachtrag 02.01.2027:** Die Überwachung meldet die Speicherzusage nur noch zusammen mit knappem RAM
+oder knappem Swap ([Regel](supabase-health-watch.md)). Wirksam erst nach Übernahme auf den Server.
+
 **Tabellen/Zähler (rein lesend, ohne Inhalte):** `gate_shadow_events` 151.281 Zeilen
 (126.796 älter als 90 Tage), `source_crawl_telemetry` 99.667 (57.190 >90 d),
 `raw_documents` 50.146 (0 >180 d), `document_findings` 47.493, `helmut_jobs` 45.783,

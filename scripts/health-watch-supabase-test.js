@@ -42,6 +42,34 @@ test("Hohe Speicherzusage und wenig freier Swap sind vom Ein- und Auslagern getr
   assert(b.befunde.includes("speicher-prozessabbruch"));
 });
 
+// Echte Messwerte vom 02.01.2027, 11:08 UTC: Zusage 128 %, RAM 35 % frei, Swap 55 % frei, 300 s Intervall.
+const echt = {
+  ...gesund, ram: 1924177920, available: 679456768, commit: 2600177664, commitLimit: 2035826688,
+  swap: 1073737728, swapFree: 589606912, swapIn: 5000, swapOut: 9000, connections: 7
+};
+const nachEcht = aenderung => S.bilanz({ ...echt, ...aenderung }, historisch(echt), 301000).befunde;
+
+test("Echte Messwerte ohne Speicherdruck melden nichts und bleiben sichtbar", () => {
+  assert.deepEqual(nachEcht({}), []);
+  assert.deepEqual(nachEcht({ swapIn: echt.swapIn + 1169 }), []);
+  assert.deepEqual(nachEcht({ swapIn: echt.swapIn + 1169, swapOut: echt.swapOut + 599 }), []);
+  assert.deepEqual(S.bilanz(echt, null, 301000).befunde, []);
+});
+
+test("Speicherzusage und Swap-Aktivität melden bei knappem RAM, knappem Swap oder ohne Swap", () => {
+  const ein = { swapIn: echt.swapIn + 1169 };
+  const beide = ["speicherzusage-nahe-grenze", "swap-aktivitaet-hoch"];
+  assert.deepEqual(nachEcht({ ...ein, available: Math.floor(echt.ram * 0.24) }), beide);
+  assert.deepEqual(nachEcht({ ...ein, swapFree: Math.floor(echt.swap * 0.24) }), beide);
+  assert.deepEqual(S.bilanz({ ...echt, swap: 0, swapFree: 0 }, null, 301000).befunde, ["speicherzusage-nahe-grenze"]);
+  // Genau an der Grenze ist noch nicht knapp.
+  assert.deepEqual(nachEcht({ ...ein, ram: 4000, available: 1000, swap: 4000, swapFree: 1000 }), []);
+});
+
+test("Nennenswertes Auslagern meldet auch bei ausreichendem Speicher", () => {
+  assert.deepEqual(nachEcht({ swapOut: echt.swapOut + 600 }), ["swap-aktivitaet-hoch"]);
+});
+
 test("Kritische Verbindungen, Transaktionsdauer und SQL-Last brauchen keine Rohabfragen", () => {
   const sample = { ...gesund, connections: 70, transactionSeconds: 35, tempBytes: 40 * 1024 * 1024,
     statements: 2020, statementSeconds: 26 };
