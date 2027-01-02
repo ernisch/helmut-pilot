@@ -4,6 +4,7 @@
 // ausschließlich vorhandene Resolver, Planer und Briefing-Leser auf.
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
 const { resolveProfilePackages } = require("../lib/helmut/quellenarchitektur/profile-packages");
 const { buildRelationalCrawlPlan } = require("../lib/helmut/quellenarchitektur/source-mode");
