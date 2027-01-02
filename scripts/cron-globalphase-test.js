@@ -593,6 +593,7 @@ function sechsProfile() {
     // Ausfuehrung garantiert jedoch keinen vollstaendigen Abruf. Die echte
     // Deadline muss unabhaengig von der Planreihenfolge vor dem Netz stoppen.
     let netzaufrufe = 0;
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
     const gestoppt = await require(path.join(ROOT, "lib/helmut/crawler.js")).crawlAllSources([
       { id: "fixture-frist", name: "Deklarierte Offlinequelle", active: true,
         crawlMethod: "rss", url: "https://example.test/feed.xml" }

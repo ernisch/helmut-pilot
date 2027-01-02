@@ -2,6 +2,7 @@
 // Zusatzmeldungen des Radars fehlen nie still: Der App-Start meldet eine Leselücke, die App lädt
 // nach, und der Radar-Abruf nutzt den schnellen gespeicherten Weg. Rein offline.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const R = require("../lib/helmut/radar-veroeffentlichungen");
 let ok = 0;
 async function test(name, fn) { await fn(); ok++; console.log("PASS " + name); }

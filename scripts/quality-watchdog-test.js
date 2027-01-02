@@ -201,15 +201,15 @@ check("Ehrlichkeit: ohne Signale -> Frische-Achsen 'unbekannt' (nicht 'frisch')"
 const telReport = q.buildQualityReport({
   catalog: { retrievalPaths: M.retrievalPaths, packages: M.packages, packagePaths: M.packagePaths },
   activation, rawDocs: [], koSourceLinks: [], dedupDocuments: [], profiles: [], llmUsage: [], signals: {},
-  telemetry: [{ source_id: "bundestag", created_at: new Date(NOW - 10 * 60 * 1000).toISOString(), status: "ok", error_code: null }],
+  telemetry: [{ source_id: "bundesregierung", created_at: new Date(NOW - 10 * 60 * 1000).toISOString(), status: "ok", error_code: null }],
   now: NOW
 });
 check("F2: geladene Telemetrie -> availability.pathTelemetry=true", telReport.availability.pathTelemetry === true);
-check("F2: Telemetrie wird dem Abrufweg zugeordnet (letzter Erfolg belegt)", telReport.pathQuality.some((p) => p.legacy_source_id === "bundestag" && p.telemetry.available === true && typeof p.telemetry.lastSuccessAt === "string"));
+check("F2: Telemetrie wird dem Abrufweg zugeordnet (letzter Erfolg belegt)", telReport.pathQuality.some((p) => p.legacy_source_id === "bundesregierung" && p.telemetry.available === true && typeof p.telemetry.lastSuccessAt === "string"));
 check("F2: ohne geladene Telemetrie bleibt der Wert ehrlich false", emptyReport.availability.pathTelemetry === false);
-check("F2: kein erfundener Zeitpunkt fuer Wege ohne Telemetrie", telReport.pathQuality.filter((p) => p.legacy_source_id !== "bundestag").every((p) => p.telemetry.available === false && p.telemetry.lastSuccessAt === null));
+check("F2: kein erfundener Zeitpunkt fuer Wege ohne Telemetrie", telReport.pathQuality.filter((p) => p.legacy_source_id !== "bundesregierung").every((p) => p.telemetry.available === false && p.telemetry.lastSuccessAt === null));
 check("echter Katalog: jeder Abrufweg bekommt eine Bewertung (keine Luecke)", report.pathQuality.length === M.retrievalPaths.length);
-check("P1-5: Bundesregierung nicht mehr defekt, sondern 'pruefen'; die gesperrte Bundestagswebsite gilt nicht als defekt (needs_review, noch keine Dokumente in diesem Fixture)", report.pathQuality.some((p) => p.legacy_source_id === "bundestag" && p.technicalHealth !== "defekt") && report.pathQuality.some((p) => p.legacy_source_id === "bundesregierung" && p.technicalHealth === "pruefen"));
+check("P1-5: Bundesregierung nicht mehr defekt, sondern 'pruefen'; (needs_review, noch keine Dokumente in diesem Fixture); die Bundestagswebsite steht nicht mehr im Katalog", !report.pathQuality.some((p) => p.legacy_source_id === "bundestag") && report.pathQuality.some((p) => p.legacy_source_id === "bundesregierung" && p.technicalHealth === "pruefen"));
 check("P1-5: keine Pflichtquelle mehr technicalHealth='defekt' (alle 6 vormals broken markierten Wege repariert)", !report.pathQuality.some((p) => p.technicalHealth === "defekt"));
 
 console.log(`\n== Ergebnis: ${pass} PASS, ${fail} FAIL ==`);

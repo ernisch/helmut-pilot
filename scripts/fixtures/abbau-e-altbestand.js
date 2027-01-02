@@ -1,0 +1,30 @@
+"use strict";
+
+// Eingefrorener Altbestand: die Quellen ohne Erlaubnis, die bis Abbauplan Schritt E im Katalog standen. Tests, die eine
+// allgemeine Mechanik an diesen Quellen prüfen (Radar, Fälligkeit, Morgenabdeckung), setzen sie für ihren Prozess wieder
+// ein. Kein Produktcode liest diese Datei. Die Rechteliste sperrt die Quellen auch hier unverändert.
+const daten = require("./abbau-e-altbestand.json");
+
+const klon = wert => JSON.parse(JSON.stringify(wert));
+const altquellen = klon(daten.quellen);
+
+// Vor dem Laden weiterer Produktmodule aufrufen: Einige bauen beim Laden eigene Verzeichnisse aus dem Katalog.
+// Gibt eine Funktion zurück, die das Eingesetzte wieder herausnimmt, für Prüfungen am heutigen Katalog und Seed.
+function imKatalog() {
+  const { v1Sources } = require("../../lib/helmut/sources");
+  const { ZUSAETZLICHE_QUELLEN } = require("../../lib/helmut/quellenarchitektur/seeds/fach-parteiquellen");
+  // Gespeichert ist die Form vor der Rechteliste. Hier gilt dieselbe Regel wie in sources.js, mit der gerade geltenden Liste.
+  const { recht } = require("../../lib/helmut/quellenrechte");
+  const vorher = [v1Sources.length, ZUSAETZLICHE_QUELLEN.length];
+  for (const quelle of klon(altquellen)) {
+    if (v1Sources.some(q => q.id === quelle.id)) continue;
+    const wege = [...new Set([quelle.rssUrl, ...(quelle.rssUrls || [])].filter(Boolean))];
+    v1Sources.push(quelle.rechtePause === true || !(wege.length ? wege : [quelle.url]).some(weg => recht(weg).nutzung === "nein") ? quelle
+      : { ...quelle, active: false, rechtePause: true, rechtePauseSeit: "2026-12-30T00:00:00.000Z" });
+  }
+  // Die Fach- und Parteiquellen zusätzlich in ihrer Seed-Form, also vor Anwendung der Rechteliste.
+  for (const quelle of klon(daten.seedquellen)) if (!ZUSAETZLICHE_QUELLEN.some(q => q.id === quelle.id)) ZUSAETZLICHE_QUELLEN.push(quelle);
+  return () => { v1Sources.length = vorher[0]; ZUSAETZLICHE_QUELLEN.length = vorher[1]; };
+}
+
+module.exports = { altquellen, imKatalog };

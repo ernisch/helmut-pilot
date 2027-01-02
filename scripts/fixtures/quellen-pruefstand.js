@@ -6,6 +6,10 @@ const assert = require("node:assert/strict");
 const { createHash, randomBytes } = require("node:crypto");
 const { once } = require("node:events");
 
+// Die eingefrorene Planprobe enthält auch die Wege, die Abbauplan Schritt E aus dem Katalog nahm. Der Prüfstand öffnet
+// die Rechteliste und antwortet selbst.
+require("./abbau-e-altbestand").imKatalog();
+
 const BT = "https://www.bundestag.de";
 const GOOGLE = "https://news.google.com";
 const VERLAG = "https://nachrichten.fixture.invalid";

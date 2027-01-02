@@ -14,6 +14,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const heutigerKatalog = require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const {
   BUND_CLASSES, PACKAGE_REQUIREMENTS, ZULAESSIGE_UEBERSCHNEIDUNGEN, MIN_NICHT_AGGREGATOR_WEGE,
   catalogPathClasses, buildCompletenessModel, assessPackageCompleteness,
@@ -121,15 +122,12 @@ check("Leere Pakete werden ausdrücklich blockiert ausgewiesen",
   A.pakete.filter((p) => p.wege === 0).every((p) => p.ergebnis === "blockiert" && p.maengel.includes("kein-abrufweg")));
 for (const key of ["regional-berlin", "regional-brandenburg"]) {
   const paket = byKey.get(key);
-  const hatVorbereitetesAmtsblatt = key === "regional-brandenburg"
-    && CM.packagePaths.some(p => p.package_id === "pkg-regional-brandenburg" && p.retrieval_path_id === "rp-bb-havel-amtsblatt")
-    && CM.paths.some(p => p.id === "rp-bb-havel-amtsblatt" && p.status === "paused" && p.activation_mode === "manual");
   // Die Pressemitteilungen des Amtes für Statistik sind vorbereitet und besetzen keine der sechs Pflichtklassen.
   const hatVorbereiteteStatistik = CM.packagePaths.some(p => p.package_id === `pkg-${key}` && p.retrieval_path_id === "rp-amt-statistik-bbb-presse")
     && CM.paths.some(p => p.id === "rp-amt-statistik-bbb-presse" && p.status === "paused" && p.activation_mode === "manual");
   check(`${key}: belegte Regionalbindung lässt alle sechs Versorgungsklassen bis zur Freigabe offen`,
     paket.status === "prepared" && hatVorbereiteteStatistik && paket.ergebnis === "teilweise"
-    && (key === "regional-berlin" ? paket.wege === 1 : hatVorbereitetesAmtsblatt && paket.wege === 2)
+    && paket.wege === 1
     && JSON.stringify(paket.pflichtklassen) === JSON.stringify(byKey.get("regional-niedersachsen").pflichtklassen)
     && paket.fehlend.length === 6 && paket.pflichtrollen.includes("official_primary") && paket.pflichtrollen.includes("journalistic")
     && paket.einschraenkungen.length === 2);
@@ -437,6 +435,8 @@ check("Negativkontrolle: eine geleerte Pflichtklassenliste macht das Paket nicht
   return p.ergebnis === "blockiert" && p.maengel.includes("keine-fachliche-anforderung-definiert");
 })());
 
+heutigerKatalog(); // Ab hier zählen Seed und Katalog so, wie sie heute sind.
+
 // ============ 12 · Paketdefinition == generierter Seed ============
 console.log("== 12 · Definition == Seed ==");
 const bundSeedSql = fs.readFileSync(path.join(__dirname, "..", "supabase/seeds/20260713_source_architecture_seed.sql"), "utf8");
@@ -452,7 +452,7 @@ check("required_classes jedes Pakets steht im Seed", PACKAGE_DEFINITIONS.every((
 }));
 check("kein Paket traegt mehr leere required_classes", PACKAGE_DEFINITIONS.every((p) => Array.isArray(p.required_classes) && p.required_classes.length > 0));
 check("Seed enthaelt genau die Paketzeilen des Codes", PACKAGE_DEFINITIONS.every((p) => bundSeedSql.includes(`'${p.id}', '${p.key}'`)));
-check("Gemeinsamer Seed enthält neue Landesquellen, historische Spezialwege bleiben separat", /rp-be-landtag-pardok-wp20/.test(bundSeedSql) && !/rp-rbb24-politik/.test(bundSeedSql));
+check("Gemeinsamer Seed enthält neue Landesquellen, historische Spezialwege bleiben separat", !/rp-be-landtag-pardok-wp20/.test(bundSeedSql) && !/rp-rbb24-politik/.test(bundSeedSql));
 
 // ============ 13 · Production-Betrieb bleibt unveraendert ============
 console.log("== 13 · Production-Sicherheit ==");
@@ -467,8 +467,7 @@ check("Alle Katalogquellen sowie DIP und die vorbereiteten amtlichen Serien sind
   const serien = require("../lib/helmut/landesfakten-abruf").katalogQuellen();
   return ids.length === v1Sources.length + serien.length + 1
     && serien.every(quelle => ids.includes(`rp-${quelle.id}`))
-    && ["rp-dip", "rp-be-landtag-termine-plenum", "rp-be-landtag-termine-ausschuesse",
-      "rp-bb-landtag-beschlossene-gesetze"].every(id => ids.includes(id));
+    && ["rp-dip", "rp-bb-landtag-beschlossene-gesetze"].every(id => ids.includes(id));
 })());
 check("Vorbereitete Erweiterungen erzeugen keine zusätzlichen automatischen Quellen", (() => {
   const m = buildFullModel();
@@ -478,7 +477,7 @@ check("Vorbereitete Erweiterungen erzeugen keine zusätzlichen automatischen Que
 })());
 check("Der Google-Abbau nimmt nur Google-Bindungen weg: jeder Katalogweg behaelt ein Paket", (() => {
   const m = buildFullModel(), gebunden = new Set(m.packagePaths.map((pp) => pp.retrieval_path_id));
-  return m.packagePaths.length === 117 && m.retrievalPaths.every((p) => gebunden.has(p.id));
+  return m.packagePaths.length === 45 && m.retrievalPaths.every((p) => gebunden.has(p.id));
 })());
 check("kein Katalogweg laeuft ueber Google News", CM.paths.every((p) => p.method !== "googlenews_search" && !/news\.google\.com/.test(p.url || "")));
 check("Nur DIP ist als bestätigter Weg healthy", (() => {
@@ -511,7 +510,7 @@ console.log("== 14 · Reproduzierbarkeit ==");
 check("zwei Bewertungslaeufe liefern dasselbe Ergebnis",
   JSON.stringify(assessPackageCompleteness()) === JSON.stringify(assessPackageCompleteness()));
 check("Vereinigtes Modell enthält beide Kataloge ohne doppelte IDs",
-  CM.herkunft.bundWege === buildFullModel().retrievalPaths.length && CM.herkunft.landWege === buildLandesmodulSeed().retrievalPaths.length && new Set(CM.paths.map((p) => p.id)).size === CM.paths.length);
+  buildCompletenessModel().herkunft.bundWege === buildFullModel().retrievalPaths.length && CM.herkunft.landWege === buildLandesmodulSeed().retrievalPaths.length && new Set(CM.paths.map((p) => p.id)).size === CM.paths.length);
 check("Vereinigte Paketbindungen sind eindeutig", new Set(CM.packagePaths.map((p) => p.package_id + "|" + p.retrieval_path_id)).size === CM.packagePaths.length);
 check("Neue Lücken bleiben sichtbar und Summe enthält jedes Paket genau einmal",
   A.summary.vollstaendig + A.summary.vollstaendigMitAusnahmen + A.summary.teilweise + A.summary.blockiert === A.pakete.length && A.summary.teilweise > 0);

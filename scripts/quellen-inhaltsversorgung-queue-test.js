@@ -3,6 +3,7 @@
 // Kleine isolierte Fortsetzung: vorhandene Originalfixtures, keine Netz-/Modellaufrufe.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 process.env.HELMUT_VORBEDINGUNG_WARTE_MS = "10000";
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const P = require("../lib/helmut/scalable-pipeline"), D = require("../lib/helmut/dedup");
 const C = require("../lib/helmut/crawler");
 const G = require("../lib/helmut/artikelkontext-gewinnung");
