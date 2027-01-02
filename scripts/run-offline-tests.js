@@ -226,6 +226,7 @@ const STANDARD = new Set([
   "helmut-lokal-test.js",
   "helmut-hybrid-test.js",
   "auth-store-partial-test.js",            // Revision, Feldpatch und Konflikt
+  "kontenspeicher-entlastung-test.js",     // Feldwege, fremde Felder, Nutzungsring und Kostendeckel
   // Verbindlicher Kundenausschluss: Import/Write/Aktivierung/Verarbeitung sperren.
   "profil-zulassung-test.js",
   // — Schutz, Sicherheit, Mandantentrennung, Secrets, Auth, CAS/Schreibschutz —
