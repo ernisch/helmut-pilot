@@ -35,6 +35,8 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 
 ## Aktueller Arbeitsstand / Übergabe
 
+- **02.01.2027, Abbau H (teilweise abgeschlossen: Migration gebaut und lokal geprobt, Merge erst nach [#1998](https://github.com/ernisch/helmut-pilot/pull/1998), nicht angewendet).**
+  Branch `claude/abbau-h-google-eintraege-20270102`, [Plan, Stand Schritt H](betrieb/quellenabbau-plan-20261231.md). Nächster Schritt: Abnahme, Merge, Anwendung durch den Betreiber.
 - **02.01.2027, Abbau D (teilweise abgeschlossen: gebaut, Abnahme und Merge offen, erst nach [#1991](https://github.com/ernisch/helmut-pilot/pull/1991)).**
   [#1998](https://github.com/ernisch/helmut-pilot/pull/1998), Branch `claude/abbau-d-google-abruf-20270102`. Der ungenutzte Google-News-Abruf ist aus dem Code entfernt, Altaufträge enden
   weiter ohne Abruf, GDELT und die Abrufabstände laufen unverändert. Bereichstests 583/583, `live-plan` und `live-woche` bestanden. Kein Serverschalter muss geändert werden. Was für Schritt I
