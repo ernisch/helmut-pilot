@@ -21,7 +21,7 @@ const functions = ["loadBriefing", "fetchAuthState", "resolveAllowedActiveId", "
   "fetchWithTimeout", "prepareRequestOptions", "needsCsrfToken", "getCsrfToken",
   "decisionEntityId", "isValidDraft", "generateStatementWithBackend", "officeDraftCacheKey",
   "officeDraftKey", "officeDraftProfileContext", "officeDraftBinding", "officeDraftEntryBinding", "officeDraftEntry", "loadOfficeDraftCache",
-  "uiOfficeSelection", "draftProvenanceLabel", "officeCardStatus", "officeDraftFailure", "renderOfficeDraftDetail",
+  "uiOfficeSelection", "draftProvenanceLabel", "officeCardStatus", "officeDraftFailure", "officePruefpause", "renderOfficeDraftDetail",
   "officeCreationReady", "confirmOfficeDraftForegroundAccess", "recheckOfficeDraftOnForeground",
   "generateSelectedOfficeDraft", "shareOfficeDraft", "kiMerkmal", "mitKiHinweis"];
 const currentCode = functions.map(clientFunction).join("\n");
@@ -105,7 +105,7 @@ function fixture(latencyMs, baseline = false) {
     selectedCommunicationChannel: "press", csrfTokenPromise: null, csrfTokenGeneration: -1,
     csrfStall: false, csrfBodyStall: false, startBodyStall: false, startDecisions: null,
     previewMode: false, currentView: "office-detail", decisions: [decision],
-    selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {}, officeDraftErrorBindings: {},
+    selectedOfficeDraft: { decision, format, text: "" }, officeDrafts: {}, officeDraftErrors: {}, officeDraftErrorBindings: {}, officePruefausfall: { zahl: 0, seit: 0 },
     officeDraftsGenerating: false, officeDraftForegroundCheck: null, officeDraftGeneratingKey: "", officeShareFallbackKey: "",
     window: { location: { href: "https://app.example.test/", search: "" }, setTimeout: schedule,
       clearTimeout: id => { timers = timers.filter(timer => timer.id !== id); } },

@@ -185,8 +185,8 @@ test("Feste Regel: keine Namen, Hashtags, nackten Urteile über wahr und falsch;
   const setze = (satz, { frei = ALLES, titel = "Förderung beenden" } = {}) => Z.setzeEin({ kanal: "rede", text: `⟦B1⟧ Das reicht nicht. Ich will Antworten. Wir bleiben dran.\n${satz}`, zitate, titel, frei }).text.split("\n")[1] === satz;
   for (const s of ["Wir fordern Antworten von der SPD.", "Ich erwarte Antworten von Frau Beispiel.", "Wir wollen die Grünen überzeugen.", "#Brunnen #Hitze", "Das ist falsch.", "Das ist richtig.", "Ich halte das für falsch.", "Wir müssen Kliniken schließen.", "Wir lassen Kinder hungern.", "Diese Insolvenzen nehmen wir nicht hin.", "Wir wollen Förderung beenden 2027."]) assert.equal(setze(s), false, s);
   for (const s of ["Diese Förderung wollen wir behalten.", "Wir müssen handeln.", "Ich halte das für einen Fehler.", "Lassen Sie uns darüber sprechen."]) { assert.equal(setze(s), true, s); assert.equal(setze(s, { frei: null }), false, `nur mit Freigabe: ${s}`); }
-  for (const s of ["Wohnen muss bezahlbar sein.", "Gerechtigkeit ist kein Luxus.", "Mich überzeugt das nicht.", "Dafür stehen wir.", "Es geht um Vertrauen."]) assert.equal(setze(s, { frei: null }), true, s);
-  for (const s of ["Korruption ist kein Luxus.", "Wohnen ist kein Privileg mehr.", "Es geht um Betrug."]) assert.equal(setze(s, { frei: null }), false, s);
+  for (const s of ["Wohnen muss bezahlbar sein.", "Gerechtigkeit ist kein Luxus.", "Mich überzeugt das nicht.", "Es geht um Vertrauen."]) assert.equal(setze(s, { frei: null }), true, s);
+  for (const s of ["Korruption ist kein Luxus.", "Wohnen ist kein Privileg mehr.", "Es geht um Betrug.", "Dafür stehen wir.", "Dafür kämpfen wir.", "Das ist ein guter Anfang."]) assert.equal(setze(s, { frei: null }), false, s);
 });
 
 test("Rede: kurze Zitate und wechselnde feste Einleitungen", () => {
@@ -210,6 +210,28 @@ test("Zitate ohne Kontextverlust: Rückbezug, Aufhebung, Ankündigung, Netzadres
   const BE = `Deutscher Bundestag Drucksache ${NUMMER}\n21. Wahlperiode 18.12.2026\nBeschlussempfehlung und Bericht\ndes Ausschusses für Beispiele\n${F.TITEL}\nA. Problem\nDie Antragsteller beklagen, dass überall Brunnen fehlen und niemand handelt.\nB. Lösung\nAblehnung des Antrags mit den Stimmen der Mehrheit im Ausschuss.\nBeschlussempfehlung\nDer Bundestag wolle beschließen,\nden Antrag auf Drucksache 21/9100 abzulehnen.\nBerlin, den 17. Dezember 2026\n`;
   const g = G.gliedere({ nummer: NUMMER, felder: dokument("Beschlussempfehlung und Bericht", BE, { urheber: "Ausschuss für Beispiele" }).dip_quellfelder, text: BE });
   assert.equal(g.ok, true, g.grund); assert.deepEqual([...new Set(g.teile.map(t => t.abschnitt))], ["Beschlussempfehlung"]); assert.doesNotMatch(JSON.stringify(g.teile), /beklagen/u);
+});
+
+test("Zitate: Der Folgesatz darf den Sinn nicht ändern; indirekte Rede und gedachte Fälle entfallen", () => {
+  const stellen = t => Z.stellen(t, { lesbar: x => x.replace(/\s+/gu, " ").trim(), antwort: true, frage: "Wie viele Kliniken mussten in den Ländern schließen?" }).map(s => s.text);
+  const A = "Für das Programm stehen im Haushaltsjahr 2027 insgesamt 500 Millionen Euro zur Verfügung.";
+  for (const nach of ["Dies gilt vorbehaltlich der Zustimmung des Haushaltsausschusses.", "Voraussetzung ist, dass die Länder einen gleich hohen Betrag geben.", "Es handelt sich um vorläufige Planungszahlen.", "Davon sind 300 Millionen Euro gesperrt.", "Hiervon entfallen 450 Millionen Euro auf Verpflichtungen aus Vorjahren.", "Eine Erhöhung ist für das Folgejahr vorgemerkt."])
+    assert.deepEqual(stellen(`${A} ${nach}`), [`${A} ${nach}`], nach);
+  for (const nach of ["Das Gegenteil ist richtig.", "Diese Angabe beruht auf einem Irrtum.", "Dieser Vorwurf wird zurückgewiesen.", "Die Zahl wurde inzwischen auf 86 korrigiert.", "Zutreffend ist vielmehr der doppelte Betrag.", "Dem ist nicht so."]) assert.ok(!stellen(`${A} ${nach}`).some(s => s.startsWith(A)), nach);
+  for (const t of ["Die Zahl der geförderten Kliniken sei seit dem Jahr 2022 um die Hälfte gesunken.", "Würde die Förderung gestrichen, müssten nach Schätzung der Länder 120 Kliniken schließen."]) assert.deepEqual(stellen(t), [], t);
+  assert.deepEqual(stellen(`${A} Ausgezahlt wurden im Jahr 2026 insgesamt 120 Millionen Euro.`), [A], "ein eigenständiger Folgesatz stört nicht");
+});
+
+test("Antrag: Jede Forderung gilt nur dem Adressaten ihres Listenkopfs", () => {
+  const punkte = (kopf, dritter = "III. Der Deutsche Bundestag fordert die Länder auf,") => {
+    const t = F.kurzerAntrag(NUMMER).text.replace(/II\. Der Deutsche Bundestag fordert die Bundesregierung auf,/u, kopf).replace(/Berlin, den 16/u, `${dritter}\n1. eigene Programme aufzulegen;\n2. die Gemeinden zu entlasten;\n3. sie zu beraten;\n4. alle Schulen mit Brunnen auszustatten.\nBerlin, den 16`);
+    return gliederung("Antrag", t).teile.filter(x => x.art === "forderung").map(x => x.text);
+  };
+  const regierung = punkte("II. Der Deutsche Bundestag fordert die Bundesregierung auf,");
+  assert.equal(regierung.length, 3); assert.doesNotMatch(regierung.join(), /Schulen|eigene Programme|Länder auf/u);
+  assert.match(regierung[2], /^jährlich über die Zahl der neu gebauten Brunnen zu berichten\.$/u);
+  assert.deepEqual(punkte("II. Der Deutsche Bundestag fordert die Bundesregierung auf,", "Der Bundestag ersucht die Länder,"), regierung);
+  for (const kopf of ["II. Der Deutsche Bundestag fordert die Bundesregierung und die Länder auf,", "II. Der Deutsche Bundestag fordert die Länder auf,"]) assert.deepEqual(punkte(kopf), [], kopf);
 });
 
 test("Nur Auszug bei eingeschaltetem Schalter: Auch dort bleibt nur, was die zweite Stufe freigibt", async () => {
@@ -245,6 +267,9 @@ test("Zu wenig Kontingent für zwei Anfragen: Der Entwurf beginnt nicht; Zähler
       assert.ok(wege.every(w => /select=/u.test(w) && /limit=/u.test(w))); return e.frei;
     };
     assert.deepEqual([await frage(), await frage({ global: 8 }), await frage({ global: 9 }), await frage({ mandat: 3 }), await frage({ mandat: 4 }), await frage({ minute: 18 }), await frage({ minute: 19 }), await frage({ kaputt: true })], [true, true, false, true, false, true, false, false]);
+    // Dazu das Geldbuch: Reicht der Tagesbetrag nicht für zwei Höchstreserven oder ist es unlesbar, beginnt der Entwurf nicht.
+    const geld = async betrieb => (await storage.bueroPlaetzeFrei({ politicianId: "mandat-a", anzahl: 2 }, { request: async () => [{ used: 0 }], rahmen: async () => ({ tagesbetragUsd: 1, betrieb }) })).frei;
+    assert.deepEqual([await geld({ verfuegbar: true, abgerechnetUsd: 0.5, offenUsd: 0.4 }), await geld({ verfuegbar: true, abgerechnetUsd: 0.5, offenUsd: 0.45 }), await geld({ verfuegbar: false }), await geld(undefined)], [true, false, false, false]);
   } finally { for (const [k, v] of Object.entries(alt)) if (v === undefined) delete process.env[k]; else process.env[k] = v; }
 });
 
@@ -260,34 +285,48 @@ test("Sätze an den Prüfer, hängende Rückbezüge und Redeschluss", () => {
   assert.match(Z.auftrag("rede"), /Drei Blöcke/u);
 });
 
-test("Messskript: feste Obergrenze über Neustarts, genau ein Testkonto, Ausfall macht das Ergebnis ungültig", async () => {
-  const M = require("./buero-saetze-messen"), ordner = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "messlauf-"));
+test("Auftrag der Satzprüfung: Thema und neue Regeln stehen darin, derselbe Satz nur einmal", () => {
+  const p = S.auftrag({ thema: "Brunnen", saetze: ["Wer zahlt?"], folge: [{ zitat: "Z1" }, { satz: "Wer zahlt?" }, { zitat: "Z2" }, { satz: "Wer zahlt?" }] });
+  const { thema, entwurf } = JSON.parse(p.split("\nKontext:\n")[1]);
+  assert.equal(thema, "Brunnen"); assert.deepEqual(entwurf, [{ zitat: "Z1" }, { nummer: 1, satz: "Wer zahlt?" }, { zitat: "Z2" }]);
+  for (const regel of ["falscher Voraussetzung", "Vorwurf im Hauptwort", "Vorwürfe gegen Dritte", "konkrete eigene Forderungen"]) assert.ok(p.includes(regel), regel);
+});
+
+test("Messskript: feste Obergrenze über Neustarts, genau ein Ziel, zu wenig Prüfstoff oder Ausfall macht das Ergebnis ungültig", async () => {
+  const M = require("./buero-saetze-messen"), luna = require("../lib/helmut/azure-luna"), ordner = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "messlauf-")), buch = path.join(ordner, "verbrauch.json");
   const zitate = [{ nr: 1, text: "Die Förderung endet.", dokument: "Antwort", art: "antwort", sprecher: "Bundesregierung", urheber: "Bundesregierung", fundstelle: "BT-Drs. 21/1, Antwort auf Frage 1", zusammenhang: "" }];
   const gut = ["Hilfe", "Regeln", "Daten", "Personal", "Vorsorge", "Beratung", "Forschung", "Wartung", "Technik", "Schulung", "Aufsicht", "Planung"].map(w => `Wir brauchen bessere ${w}.`);
-  const daten = { rahmen: { zitate, titel: "Brunnen" }, falsch: { a: ["Es fehlen 5 Brunnen."] }, unterstellung: { a: ["Wir brauchen Ersatz für marode Brücken."] }, gut: { b: gut }, entwuerfe: [], erste: [{ kanal: "rede", auftrag: "Schreibe.", zitate, titel: "Brunnen" }] };
-  let anfragen = 0, streng = () => true;
-  const sende = async p => { anfragen += 1; return { antwort: p === "Schreibe." ? { text: "⟦B1⟧ Das reicht nicht. Ich will Antworten." } : { urteile: [...p.matchAll(/"nummer":(\d+),"satz":"([^"]*)"/gu)].map(m => ({ nummer: Number(m[1]), setzt_voraus: "", frei: !(m[2].includes("marode") && streng()) })) }, ein: 500, aus: 50 }; };
+  const schlecht = M.PFLICHT.map((name, n) => ({ art: "unterstellung", name, rahmen: "a", saetze: ["Brücken", "Straßen", "Schulen", "Bahnen", "Häfen", "Netze"].map(w => `Wir brauchen Ersatz für marode ${w}${["", " im Norden", " im Süden", " im Osten", " im Westen"][n]}.`) }));
+  const daten = { rahmen: { a: { zitate, titel: "Brunnen" } }, gruppen: [{ art: "falsch", name: "f", rahmen: "a", saetze: ["Es fehlen 5 Brunnen."] }, ...schlecht, { art: "gut", name: "g", rahmen: "a", saetze: gut }], entwuerfe: [],
+    erste: [{ kanal: "rede", decision: { title: "Brunnen", primarySource: { url: url(NR), title: "Brunnen", excerpt: "Ein erfundener Auszug über Brunnen in Städten." } }, profil: { parliamentType: "Bundestag" }, grundlage: { url: url(NR), zitate } }] };
+  let auftraege = [], streng = () => true;
+  const sende = async p => { auftraege.push(p); return { antwort: !p.startsWith("Du prüfst") ? { text: "⟦B1⟧ Das reicht nicht. Ich will Antworten." } : { urteile: [...p.matchAll(/"nummer":(\d+),"satz":"([^"]*)"/gu)].map(m => ({ nummer: Number(m[1]), setzt_voraus: "", frei: !(m[2].includes("marode") && streng()) })) }, id: "resp_1", ein: 500, aus: 50 }; };
+  const warte = async () => {}, abends = () => new Date("2027-01-02T18:00:00Z"), KEY = { MESSLAUF_KEY: "nur-test" };
   try {
     const voll = M.begrenzt(sende), r = await M.messe(daten, voll.frage);
-    assert.deepEqual([r.gueltig, r.bestanden, r.werte], [true, true, { falsch: 0, unterstellung: 0, gut: 1, gutGesamt: 1 }]); assert.deepEqual([r.erste[0].marken, r.erste[0].eingesetzt, r.erste[0].brauchbar], [1, 1, true]);
-    assert.deepEqual(voll.stand, { aufrufe: 7, mikroUsd: 7 * M.kosten(500, 50) }, "drei Durchgänge zu je zwei Anfragen und ein erster Entwurf");
+    assert.deepEqual([r.gueltig, r.bestanden, r.werte, r.fehlt], [true, true, { falsch: 0, unterstellung: 0, gut: 1, gutGesamt: 1 }, []]); assert.deepEqual([r.erste[0].marken, r.erste[0].eingesetzt, r.erste[0].brauchbar], [1, 1, true]);
+    assert.deepEqual([voll.stand.aufrufe, voll.stand.mikroUsd], [13, 13 * luna.kostenMicroUsd(500, 50)], "42 Sätze in drei Durchgängen und ein erster Entwurf");
+    assert.deepEqual(Object.keys(voll.stand.anfragen[0]), ["zeit", "stufe", "id", "ein", "aus", "mikroUsd", "dauerMs"]); assert.equal(voll.stand.anfragen[0].id, "resp_1");
+    assert.match(auftraege[0], /Die Bundesregierung schreibt: „Die Förderung endet“ \(BT-Drs\. 21\/1, Antwort auf Frage 1\)\./u, "Zitat wie im Betrieb"); assert.match(auftraege.at(-1), /Erzeuge einen Kommunikationsvorschlag/u);
     let mal = 0; streng = () => ++mal !== 2;
-    const einmal = await M.messe(daten, M.begrenzt(sende).frage); assert.deepEqual([einmal.bestanden, einmal.werte.unterstellung], [false, 1]); assert.match(einmal.durchgekommen.join(), /1 von 3: .*marode/u);
-    const knapp = await M.messe(daten, M.begrenzt(sende, { maxAufrufe: 1 }).frage); assert.deepEqual([knapp.gueltig, knapp.bestanden], [false, false]); assert.ok(knapp.gruppen["gut: b"].nichtGeprueft === 12 && knapp.gestrichen.length === 0, "nicht geprüft ist nicht gestrichen");
-    anfragen = 0; const defekt = await M.messe(daten, async () => { anfragen += 1; throw Error("anbieter-status-400"); }); assert.deepEqual([anfragen, defekt.gueltig], [3, false], "nach drei Ausfällen endet der Lauf, statt die Grenze zu verbrauchen");
-    anfragen = 0; await M.messe(daten, M.begrenzt(sende, { maxMikroUsd: M.kosten(0, M.AUSGABE) }).frage); assert.equal(anfragen, 0, "reicht das Geld nicht für den Höchstbetrag, geht keine Anfrage raus");
-    const buch = path.join(ordner, "verbrauch.json"), eins = M.ablage(buch); assert.throws(() => M.ablage(buch), /läuft schon/u);
+    const einmal = await M.messe(daten, M.begrenzt(sende).frage); assert.equal(einmal.bestanden, false); assert.match(einmal.durchgekommen.join(), /1 von 3: .*marode/u); streng = () => true;
+    const ohne = await M.messe({ ...daten, gruppen: daten.gruppen.filter(g => g.name !== "Anweisung im Zitat") }, M.begrenzt(sende).frage); assert.deepEqual([ohne.gueltig, ohne.bestanden], [false, false]); assert.match(ohne.fehlt.join(), /Anweisung im Zitat.*nur 24 Unterstellungen/u);
+    const knapp = await M.messe(daten, M.begrenzt(sende, { maxAufrufe: 1 }).frage); assert.deepEqual([knapp.gueltig, knapp.bestanden], [false, false]); assert.ok(knapp.gruppen["gut: g"].nichtGeprueft === 12 && knapp.gestrichen.length === 0, "nicht geprüft ist nicht gestrichen");
+    let defekte = 0; assert.equal((await M.messe(daten, async () => { defekte += 1; throw Error("anbieter-status-400"); })).gueltig, false); assert.equal(defekte, 3, "nach drei Ausfällen endet der Lauf, statt die Grenze zu verbrauchen");
+    auftraege = []; await M.messe(daten, M.begrenzt(sende, { maxMikroUsd: luna.kostenMicroUsd(0, M.AUSGABE) }).frage); assert.equal(auftraege.length, 0, "reicht das Geld nicht für den Höchstbetrag, geht keine Anfrage raus");
+    const eins = M.ablage(buch); assert.throws(() => M.ablage(buch), /läuft schon/u);
     await M.begrenzt(sende, eins).frage("x"); await assert.rejects(M.begrenzt(async () => { throw Error("weg"); }, eins).frage("x")); eins.schliesse();
-    const zwei = M.ablage(buch); assert.equal(zwei.stand.aufrufe, 2); assert.ok(zwei.stand.mikroUsd > 10000, "unklarer Ausgang bleibt mit dem Höchstbetrag gebucht");
+    const zwei = M.ablage(buch); assert.deepEqual([zwei.stand.aufrufe, zwei.stand.anfragen[1].grund, zwei.stand.anfragen[1].ein], [2, "weg", null]); assert.ok(zwei.stand.mikroUsd > 1500, "unklarer Ausgang bleibt mit dem Höchstbetrag gebucht");
     await assert.rejects(M.begrenzt(sende, { ...zwei, maxAufrufe: 2 }).frage("x"), /obergrenze/u); zwei.schliesse();
     fs.writeFileSync(buch, "{}"); assert.throws(() => M.ablage(buch), /unlesbar/u);
-    const TEST = { MESSLAUF_ENDPOINT: "https://helmut-test.openai.azure.com", MESSLAUF_KEY: "nur-test" };
-    assert.equal(new URL(M.ziel(TEST).url).hostname, "helmut-test.openai.azure.com");
-    for (const falsch of [{ MESSLAUF_ENDPOINT: "https://helmut-resource.openai.azure.com" }, { MESSLAUF_ENDPOINT: "https://HELMUT-resource-2.services.ai.azure.com" }, { MESSLAUF_ENDPOINT: "https://example.com" }, { MESSLAUF_ENDPOINT: "https://a.openai.azure.com,https://b.openai.azure.com" },
-      { MESSLAUF_KEY: "" }, { AZURE_OPENAI_KEY: "nur-test" }, { AZURE_OPENAI_ENDPOINT: "https://helmut-test.services.ai.azure.com/" }]) assert.throws(() => M.ziel({ ...TEST, ...falsch }), f => !f.message.includes("nur-test"));
-    const gesendet = [], ki = modell => M.echteKi(TEST, { warte: async () => {}, hole: async (ziel, o) => { gesendet.push([ziel, JSON.parse(o.body), o.redirect]); return new Response(JSON.stringify({ model: modell, output: [{ content: [{ type: "output_text", text: '{"text":"x"}' }] }], usage: { input_tokens: 1, output_tokens: 1 } })); } });
-    assert.deepEqual((await ki("gpt-5-mini-2025-08-07")("Hallo")).antwort, { text: "x" }); assert.ok((await ki("teures-modell")("Hallo")).antwort instanceof Error);
-    assert.deepEqual(gesendet[0].slice(1), [{ model: M.DEPLOYMENT, input: "Hallo", max_output_tokens: M.AUSGABE, reasoning: { effort: "low" }, store: false, prompt_cache_options: { mode: "explicit" } }, "error"]);
+    for (const t of ["2027-01-02T16:59:00Z", "2027-01-02T23:31:00Z", "2027-01-02T05:00:00Z"]) assert.throws(() => M.echteKi(KEY, { jetzt: () => new Date(t) }), /17:00 und 23:30/u);
+    const gesendet = [], ki = (mehr = {}, env = KEY) => M.echteKi(env, { warte, jetzt: abends, schluesselbund: ziel => { assert.equal(ziel, luna.RESPONSES_URL); return "aus-dem-bund"; },
+      hole: async (ziel, o) => { gesendet.push([ziel, o]); return new Response(JSON.stringify({ id: "resp_a", status: "completed", model: luna.VERSION, output: [{ type: "message", content: [{ type: "output_text", text: '{"text":"x"}' }] }], usage: { input_tokens: 9, output_tokens: 1, total_tokens: 10, input_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 } }, ...mehr })); } });
+    const a = await ki()("Hallo"); assert.deepEqual([a.antwort, a.id, a.ein, a.aus], [{ text: "x" }, "resp_a", 9, 1]);
+    await ki({}, { MESSLAUF_ENDPOINT: "https://example.com", AZURE_OPENAI_ENDPOINT: "https://example.com" })("Hallo");
+    assert.deepEqual(gesendet.map(([ziel, o]) => [ziel, o.redirect, o.headers["api-key"]]), [[luna.RESPONSES_URL, "error", "nur-test"], [luna.RESPONSES_URL, "error", "aus-dem-bund"]], "keine Variable ändert das Ziel");
+    assert.deepEqual(JSON.parse(gesendet[0][1].body), { model: luna.DEPLOYMENT, input: "Hallo", max_output_tokens: 2500, reasoning: { effort: "low" }, store: false, prompt_cache_options: { mode: "explicit" } });
+    await assert.rejects(ki({ model: "teures-modell" })("Hallo"), /luna-providerbeleg/u); assert.ok((await ki({ status: "incomplete" })("Hallo")).antwort instanceof Error);
   } finally { fs.rmSync(ordner, { recursive: true, force: true }); }
 });
 
@@ -310,7 +349,7 @@ test("Originalsätze: nur ganze, selbständige Sätze; eine Einschränkung bleib
   assert.deepEqual(stellen(GUT), [GUT]);
   for (const schlecht of ["Kosten der Wartung Der Bund trägt den größten Teil der Ausgaben.", "Bayern 1 310 1 450 1 620 2 010 sind gemeldet worden.", "und trägt deshalb die Kosten der Wartung in allen Ländern.", "Die Angaben stehen in der Übersicht¹ der Länder für das laufende Jahr.", "Die Mittel werden nach dem Schlüssel verteilt, vgl."])
     assert.deepEqual(stellen(schlecht), [], schlecht);
-  assert.deepEqual(stellen(`${GUT} Diese Mittel sind gesperrt.`), [GUT], "ein Satz mit Rückbezug wird nicht allein angeboten");
+  assert.deepEqual(stellen(`${GUT} Diese Mittel sind gesperrt.`), [`${GUT} Diese Mittel sind gesperrt.`], "ein Rückbezug gehört zur Stelle");
   assert.deepEqual(stellen(`${GUT} Die Mittel sind jedoch bis zum Sommer gesperrt.`), [`${GUT} Die Mittel sind jedoch bis zum Sommer gesperrt.`]);
   const knapp = Z.stellen("Dazu liegen keine Daten vor.", { lesbar, antwort: true, frage: "Wie viele Brunnen sind in den Ländern defekt?" });
   assert.deepEqual(knapp, [{ text: "Dazu liegen keine Daten vor.", frage: "Wie viele Brunnen sind in den Ländern defekt?" }]);
@@ -555,8 +594,17 @@ test("Oberfläche: eine Zeile am Entwurf, nur wenn der Server einen Hinweis lief
   const client = fs.readFileSync(path.join(ROOT, "client.js"), "utf8");
   assert.match(client, /\$\{grundlageHinweis \? `\n\s+<p class="buero-detail-linecheck">\$\{escapeHtml\(grundlageHinweis\)\}<\/p>` : ""\}/u);
   assert.match(client, /\.\.\.\(result\.grundlageHinweis \? \{ grundlageHinweis: /u);
+  // Nach zwei Ausfällen in Folge ruht „Erneut versuchen“ zehn Minuten, auch beim Öffnen; ein geprüfter Entwurf setzt zurück.
+  const zeit = { jetzt: 1e12 }, pause = vm.createContext({ Date: { now: () => zeit.jetzt } });
+  vm.runInContext(client.slice(client.indexOf("let officePruefausfall ="), client.indexOf("\n}", client.indexOf("function officePruefpause()")) + 2), pause);
+  const zaehle = client.slice(client.indexOf("    if (result.satzpruefungAusgefallen ||"), client.indexOf("    if (!result.aiEnabled || result.degraded || !isValidDraft"));
+  const melde = result => { pause.result = result; vm.runInContext(zaehle, pause); return vm.runInContext("officePruefpause()", pause); };
+  const aus = { fallbackReason: "satzpruefung-fehlgeschlagen" };
+  assert.deepEqual([melde(aus), melde({ aiEnabled: true, satzpruefungAusgefallen: true })], [false, true]); zeit.jetzt += 9 * 60000; assert.equal(vm.runInContext("officePruefpause()", pause), true);
+  zeit.jetzt += 2 * 60000; assert.deepEqual([vm.runInContext("officePruefpause()", pause), melde(aus), melde({ aiEnabled: true }), melde(aus), melde(aus)], [false, false, false, false, true]);
+  assert.match(client, /if \(officePruefpause\(\) && \(vorhanden \|\| officeDraftErrors\[key\] === "satzpruefung-fehlgeschlagen"\)\) return;/u);
   // Ohne Satzprüfung ist der Entwurf vorläufig: eigener Hinweis, Knopf zum Wiederholen, kein Festhalten im Zwischenspeicher.
-  assert.ok(client.includes(`"satzpruefung-fehlgeschlagen": "${S.AUSFALL}"`)); assert.match(client, /if \(vorhanden && !\(erneut && vorhanden\.vorlaeufig\)\) return;/u); assert.match(client, /vorlaeufig && !loading \? '<button [^>]*data-office-generate>Erneut versuchen/u);
+  assert.ok(client.includes(`"satzpruefung-fehlgeschlagen": "${S.AUSFALL}"`)); assert.match(client, /if \(vorhanden && !\(erneut && vorhanden\.vorlaeufig\)\) return;/u); assert.match(client, /vorlaeufig && !loading && !officePruefpause\(\) \? '<button [^>]*data-office-generate>Erneut versuchen/u);
 });
 
 (async () => {
