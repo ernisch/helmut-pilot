@@ -477,11 +477,11 @@ async function run({browser=false,evidenceDir=null}={}){
     return handlers.click({target:{closest:sel=>sel===`[data-${attribut}]`?{dataset}:null},preventDefault(){}});
    };
    const formular=(id,values={})=>{
-    const teile={submit:{disabled:true},confirm:{value:''},count:{textContent:''},container:{innerHTML:''}};
+    const teile={submit:{disabled:true},confirm:{value:''},count:{textContent:''},container:{innerHTML:''},ausschuesse:{innerHTML:''}};
     const form={id,values,elements:{},querySelectorAll:()=>[],reportValidity:()=>true,
-     querySelector:sel=>sel.includes('submit')?teile.submit:sel==='#erase-confirm'?teile.confirm:sel.includes('pick-count')?teile.count:teile.container};
+     querySelector:sel=>sel.includes('submit')?teile.submit:sel==='#erase-confirm'?teile.confirm:sel.includes('pick-count')?teile.count:sel==='[data-committees]'?teile.ausschuesse:teile.container};
     const ziel=rest=>({...rest,closest:sel=>sel==='form'?form:null});
-    return {teile,eingabe:rest=>handlers.input({target:ziel(rest)}),
+    return {teile,felder:elements=>{form.elements=elements;},eingabe:rest=>handlers.input({target:ziel(rest)}),
      bestaetigung:value=>{teile.confirm.value=value;handlers.input({target:ziel({id:'erase-confirm',name:'confirm',value})});},
      absenden:()=>handlers.submit({target:ziel({}),preventDefault(){}})};
    };
@@ -509,7 +509,7 @@ async function run({browser=false,evidenceDir=null}={}){
    const ziel=await neuerKunde('Fiktive Doppelklickprobe');let gesendet=0,weiter;const halt=new Promise(resolve=>{weiter=resolve;});
    const client=createSimpleApi({origin:base,host:merkzettel(),fetcher:async(url,options={})=>{if(istLoeschung(url,options)){gesendet++;assert.equal(url,'/api/privacy/delete?politicianId='+ziel.politicianId);await halt;}return authenticated(url,options);}});
    const ui=await bedienung(client);await ui.kunde(ziel.id);await ui.klick('action','erase');
-   assert.match(ui.text(),/Kunden vollständig löschen\?/);assert.match(ui.text(),/nicht rückgängig/);
+   assert.match(ui.text(),/Kunden vollständig löschen\?/);assert.match(ui.text(),/nicht rückgängig/);assert.match(ui.text(),/Bitte genau so schreiben\./);
    const form=ui.formular('erase-form');
    for(const falsch of ['','Fiktive','Fiktive Nachbarin',ziel.email]){form.bestaetigung(falsch);assert.equal(form.teile.submit.disabled,true);await form.absenden();}
    assert.equal(gesendet,0);
@@ -555,6 +555,45 @@ async function run({browser=false,evidenceDir=null}={}){
    assert.equal(ui.knopf('customer',ziel.id),undefined);assert.match(ui.text(),new RegExp('Löschung noch nicht abgeschlossen.*'+ziel.politicianId));
    modus=null;await ui.klick('action','erase-resume');
    assert.match(ui.text(),/wurde vollständig gelöscht/);assert.equal(host.daten.size,0);ui.dispose();
+  });
+  const offenerKunde=async(name,antwort)=>{
+   const ziel=await neuerKunde(name);await api.activateProfile(ziel.politicianId);await api.setAccess(ziel.id,true);
+   const ui=await bedienung(createSimpleApi({origin:base,host:merkzettel(),fetcher:(url,options={})=>istLoeschung(url,options)?antwort(ui):authenticated(url,options)}));
+   await ui.kunde(ziel.id);await ui.klick('action','erase');const form=ui.formular('erase-form');form.bestaetigung(name);await form.absenden();return {ziel,ui};
+  };
+  await check('Ungeklärte Quellen behaupten keine Sperre; Pausieren und Sperren bleiben erreichbar',async()=>{
+   const {deletionStatus}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/model.mjs')));
+   for(const loeschstatus of ['quellenbesitz-unklar','quellenherkunft-der-ablagen-offen','geteilte-analysen-der-quellen-offen'])
+    assert.equal(deletionStatus({ok:false,loeschstatus}).text,'Der Kunde ist noch nicht gelöscht. Ob er schon gesperrt ist, steht nicht fest. Gemeinsam genutzte Quellen müssen erst geklärt werden. Bitte geben Sie das an die Technik.');
+   const {ziel,ui}=await offenerKunde('Fiktive Quellenklärung',()=>Response.json({ok:false,loeschstatus:'quellenbesitz-unklar'}));
+   assert.match(ui.text(),/steht nicht fest/);await ui.klick('action','pause');
+   assert.equal((await storage.getProfile(ziel.politicianId)).profileActive,false);assert.match(ui.text(),/Briefings pausiert\./);assert.match(ui.text(),/Löschung noch nicht abgeschlossen/);
+   await ui.klick('action','access-disable');assert.equal((await accounts.getUserByIdRaw(ziel.id)).active,false);assert.match(ui.text(),/Löschung noch nicht abgeschlossen/);ui.dispose();
+  });
+  await check('Nach einem Verbindungsfehler bleibt der Kunde bedienbar und der Hinweis stehen; während der Löschung fehlt „fortsetzen“',async()=>{
+   let waehrend='';const {ziel,ui}=await offenerKunde('Fiktiver Funkabbruch',async ui=>{waehrend=ui.html();throw new Error('Synthetischer Verbindungsfehler');});
+   assert.match(waehrend,/Löschung läuft/);assert.doesNotMatch(waehrend,/erase-resume|data-action="pause"/);
+   await ui.kunde(ziel.id);assert.ok(ui.knopf('action','erase-resume'));
+   await ui.klick('action','pause');assert.match(ui.fragen.at(-1),/Ein schon eingeplantes oder laufendes Briefing kann heute noch fertig werden\./);
+   await ui.klick('action','access-disable');
+   assert.equal((await storage.getProfile(ziel.politicianId)).profileActive,false);assert.equal((await accounts.getUserByIdRaw(ziel.id)).active,false);assert.ok(ui.knopf('action','erase-resume'));ui.dispose();
+  });
+  await check('Übersicht zählt offene Löschungen, auch ohne Konto',async()=>{
+   const {createPreviewApi}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/preview.mjs')));
+   const uebersicht=async(offen,userIds)=>{const vorschau=createPreviewApi(),laden=vorschau.load;vorschau.openDeletions=()=>offen;vorschau.load=async()=>{const d=await laden();return {...d,customers:d.customers.filter(c=>userIds.includes(c.userId))};};const ui=await bedienung(vorschau),text=ui.text();ui.dispose();return text;};
+   assert.match(await uebersicht([],['preview-mitte']),/Keine offenen Hinweise\./);
+   const mitKonto=await uebersicht(['mandat-mitte'],['preview-mitte']);assert.match(mitKonto,/1 Kunde braucht eine Prüfung\./);assert.match(mitKonto,/Beispiel Mitte.*Löschung offen/);
+   for(const ids of [['preview-mitte'],[]]){const ohne=await uebersicht(['kunde-weg'],ids);assert.match(ohne,/1 Kunde braucht eine Prüfung\./);assert.doesNotMatch(ohne,/Keine offenen Hinweise|Noch keine Kunden|Legen Sie Ihren ersten/);}
+  });
+  await check('Nachgetragenes Parlament behält gespeicherte Ausschüsse, ein Wechsel leert sie',async()=>{
+   const ziel=await neuerKunde('Fiktive Altangabe');await storage.saveProfile({...(await storage.getProfile(ziel.politicianId)),committees:['Gesundheit'],committee:'Gesundheit'});
+   const ui=await bedienung(createSimpleApi({origin:base,host:merkzettel(),fetcher:async(url,options={})=>{
+    const r=await authenticated(url,options);if(!url.endsWith('/profile/'+ziel.politicianId))return r;const d=await r.json();d.profile.parliamentType='';return Response.json(d);}}));
+   await ui.kunde(ziel.id);await ui.klick('action','profile');const form=ui.formular('profile-form');
+   form.felder({constituency:{},parliamentType:{value:'Bundestag'},state:{value:'Berlin'}});
+   for(let i=0;i<2;i++)form.eingabe({name:'parliamentType',value:'Bundestag'});
+   assert.match(form.teile.ausschuesse.innerHTML,/value="Gesundheit" checked/);
+   form.eingabe({name:'parliamentType',value:'Landtag'});assert.doesNotMatch(form.teile.ausschuesse.innerHTML,/ checked/);ui.dispose();
   });
   await check('Vollständige Löschung rührt Administratoren und unbekannte Mitkonten nicht an',async()=>{
    const ziel=await neuerKunde('Fiktive Schutzprobe');let gesendet=0,fremd;

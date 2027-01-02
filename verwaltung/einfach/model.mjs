@@ -80,9 +80,10 @@ export function deletionStatus(result) {
   const open=text=>({state:'open',text});
   switch(result?.loeschstatus) {
     case 'wartet-auf-mandatsarbeit': return open('Der Kunde ist gesperrt. Laufende Arbeit muss erst enden. Bitte setzen Sie die Löschung in einigen Minuten fort.');
+    // Diese drei Antworten kommen, bevor der Server die Sperre schreibt.
     case 'quellenbesitz-unklar':
     case 'quellenherkunft-der-ablagen-offen':
-    case 'geteilte-analysen-der-quellen-offen': return open('Der Kunde ist gesperrt, aber noch nicht gelöscht. Gemeinsam genutzte Quellen müssen erst geklärt werden. Bitte geben Sie das an die Technik.');
+    case 'geteilte-analysen-der-quellen-offen': return open('Der Kunde ist noch nicht gelöscht. Ob er schon gesperrt ist, steht nicht fest. Gemeinsam genutzte Quellen müssen erst geklärt werden. Bitte geben Sie das an die Technik.');
     case 'mandatsloeschung-nicht-freigegeben': return {state:'none',text:'Die vollständige Löschung ist hier noch nicht freigeschaltet. Dieser Versuch hat nichts gelöscht.'};
     case 'gesperrt-bitte-erneut':
     case 'mandatsdaten-verblieben':

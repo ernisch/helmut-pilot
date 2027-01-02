@@ -5,7 +5,7 @@ import { profilePartyOptions, profileFactionOptions, federalStateOptions, consti
 import { createQuellenlauf } from '../original-quellenlauf.mjs';
 // Länger als die Löschfrist des Servers: Eine Löschung kann bis zu einer Minute dauern.
 const DELETE_TIMEOUT_MS=90000;
-// Nur Kennungen, keine Namen. Nach einer teilweisen Löschung fehlt der Kunde schon in der Liste; ohne diese
+// Nur Kennungen; ältere können aus dem Namen abgeleitet sein. Nach einer teilweisen Löschung fehlt der Kunde schon in der Liste; ohne diese
 // Merkliste ließe sie sich nach einem Neuladen nicht fortsetzen.
 const OPEN_KEY='helmut-admin-loeschung-offen-v1';
 const committeeKeys=['committees','deputyCommittees'];

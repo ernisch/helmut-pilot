@@ -59,6 +59,8 @@ Das geht bei Bundestag sowie bei den Landtagen Berlin und Brandenburg.
 | Kunde soll nicht mehr in die App | „Zugang sperren“ | Briefings entstehen weiter. |
 | Beides | beide Knöpfe | Die Daten bleiben gespeichert. |
 
+Ein schon eingeplantes oder laufendes Briefing kann heute noch fertig werden.
+
 Zurück geht es mit „Briefings starten“ und „Zugang freigeben“.
 
 ## 7. Löschen (endgültig)
@@ -68,12 +70,13 @@ Erst überlegen, ob eine Pause reicht.
 **Alles löschen:**
 
 1. Kunde öffnen, „Kunden vollständig löschen“.
-2. Den Namen oder die Kennung eintippen, dann „Endgültig löschen“.
+2. Den Namen oder die Kennung genau so eintippen, wie sie dort stehen. Dann „Endgültig löschen“.
 3. Fenster offen lassen. Das kann bis zu eine Minute dauern.
 4. Fertig ist es erst bei „wurde vollständig gelöscht“.
 
 Steht dort „Löschung noch nicht abgeschlossen“: kurz warten, dann „Löschung fortsetzen“.
 Nutzen Sie dafür dasselbe Gerät und denselben Browser. Andere Geräte zeigen die offene Löschung nicht an.
+Das steht dort auch nach einem Verbindungsfehler. Solange können Sie den Kunden weiter pausieren und sperren.
 Wird eine Klärung verlangt: an die Technik geben.
 
 **Nur Zugang löschen** entfernt nur das Konto. Angaben und Briefings bleiben, und laufende Briefings laufen weiter.
