@@ -433,6 +433,14 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       A.match(bezug.satz, /berührt das Fachgebiet des Ausschusses für Inneres und Kommunales/u);
       A.doesNotMatch(bezug.satz, /Aufgabenbereich|Stellvertretung|Mitgliedschaft/u);
     });
+    await test("Jeder bisher ausgelassene wählbare Ausschuss findet seine Vorlagen", () => {
+      for (const [ausschuss, headline] of [["Petitionen", "Sammelübersicht zu Petitionen"], ["Landwirtschaft", "Änderung des Agrarrechts und der Tierhaltung"],
+        ["Forschung", "Bericht zur Raumfahrt"], ["Kultur", "Kulturförderung des Bundes"], ["Entwicklungszusammenarbeit", "Haushaltsmittel der Entwicklungszusammenarbeit"],
+        ["Bauen und Wohnen", "Beschleunigung des Wohnungsbaus"], ["Kommunales", "Entlastung der Kommunen bei Altschulden"],
+        ["Wissenschaft", "Bau und Sanierung von Hochschulen"], ["Digitales und Staatsmodernisierung", "Digitale Verwaltung umsetzen"]])
+        A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).belege[0]?.art, "haupt", ausschuss);
+      A.equal(P.bewerte({ headline: "Wissenschaftliche Begleitung einer Umfrage" }, { committees: ["Wissenschaft"] }).passt, false);
+    });
     await test("Gleiche Vorgangsmenge verwendet Cache nur beim selben fachlichen Profilstand", async () => {
       const pool = [F.positive[0]], docs = setup(F.profile, pool);
       const Q = require("../lib/helmut/lage-quellenbeleg"), B = require("../lib/helmut/briefing-speicher");
