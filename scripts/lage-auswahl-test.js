@@ -55,10 +55,13 @@ const nur = async (profile, x) => (await lage(profile, [x, vorgang("bund", "Bund
     A.equal(ids.length, 12, "Die Obergrenze von zwölf Vorgängen bleibt");
     A.equal(ids.filter(id => id.startsWith("alt")).length, 11, "Nur ein Platz wird für die neue Meldung gebraucht");
   });
-  await test("Neues steht vor älteren Vorgängen ohne Anlass, deren Reihenfolge bleibt", async () => {
+  await test("Neues steht vorn, verdrängt aber höchstens fünf ältere Vorgänge", async () => {
     const ohne = (await lage(NORD, alt(14))).ids, { ids } = await lage(NORD, [...alt(14), ...["a", "b", "c", "d", "e", "f"].map(x => klinik(x))]);
     A.equal(ids.length, 12);
-    A.deepEqual(ids.slice(0, 6).sort(), ["a", "b", "c", "d", "e", "f"]); A.deepEqual(ids.slice(6), ohne.slice(0, 6));
+    A(ids.slice(0, 5).every(id => /^[a-f]$/.test(id)), ids.join()); A.deepEqual(ids.slice(5), ohne.slice(0, 7));
+    // Warten keine anderen passenden Vorgänge, belegt Neues auch mehr Plätze.
+    const wenig = (await lage(NORD, [...alt(3), ...["a", "b", "c", "d", "e", "f", "g", "h"].map(x => klinik(x))])).ids;
+    A.equal(wenig.length, 11); A.equal(wenig.filter(id => /^[a-h]$/.test(id)).length, 8);
   });
   await test("Ohne freie Not ändert sich nichts: wenige Vorgänge, nichts Neues, Neues schon in der Auswahl", async () => {
     A.equal((await lage(NORD, [...alt(5), klinik("neu")])).ids.length, 6);
