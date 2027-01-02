@@ -1,4 +1,4 @@
-# Übergabe: Morgenabnahme cem-ince → Claude Code Sonnet
+# Übergabe: Morgenabnahme pilotmandat → Claude Code Sonnet
 
 Stand: 08.12.2026. Technische Übergabe, keine offenen Änderungen im Arbeitsbaum.
 Schreibbereich dieses Auftrags: nur diese Datei (`docs/betrieb/`).
@@ -10,13 +10,13 @@ Schreibbereich dieses Auftrags: nur diese Datei (`docs/betrieb/`).
 | Repository | `ernisch/helmut-pilot`, Basis `origin/main` = **`0c65ad48`** (Merge #1577) |
 | Arbeitsbranch der Übergabe | `codex/uebergabe-claude-morgenabnahme-20261208` |
 | Vorheriger Abnahmebranch | `codex/morgenabnahme-20261208`, Commit `e574a68c`, gemergt als `5ed3a770` (#1578) |
-| Abnahmebeleg | [`morgenabnahme-cem-ince-20261208.md`](morgenabnahme-cem-ince-20261208.md) |
+| Abnahmebeleg | [`morgenabnahme-pilotmandat-20261208.md`](morgenabnahme-pilotmandat-20261208.md) |
 | Zugriff auf Production | **nur rein lesend** über Supabase (Rolle `supabase_read_only_user`) |
 | Nicht verfügbar | `.env.local` ohne `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`/`CRON_SECRET`; Vercel-Statusendpunkt HTTP 403; lokal kein PostgreSQL/PostgREST (`psql`, `postgrest`, `pg_ctl`, `HELMUT_TEST_PG_*` fehlen) |
 | Konsequenz | Kein lokaler Cron-, Deploy- oder Produktionsschreibpfad. `scripts/quellen-pruefstand.js` ist hier **nicht** lauffähig (Umgebungsgrenze, kein Produktfehler). |
 
 Ziel des Gesamtauftrags: Produktabnahme des automatischen Morgenbetriebs für das
-einzige aktive Mandat `cem-ince` unter den Bedingungen des 09.12.2026.
+einzige aktive Mandat `pilotmandat` unter den Bedingungen des 09.12.2026.
 
 ## 2. Bereits erledigte Reparaturen (nicht wiederholen)
 

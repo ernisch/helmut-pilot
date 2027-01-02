@@ -196,11 +196,11 @@ flowchart TD
 | noGo-Themen | ✅ | Penalty |
 
 **Ehrliche Einordnung: Die Personalisierung ist eine Fassade über einem Ein-Personen-System.** Belege im Code:
-- **committee-Score 92** wird vergeben, sobald der Text `["arbeit","soziales","bmas","pflege","mindestlohn","rente","bürgergeld","tarif","arbeitszeit"]` enthält – **unabhängig vom Profil**. Das ist die Ausschussdomäne des Pilotmandanten, universell einkodiert.
+- **committee-Score 92** wird vergeben, sobald der Text Schlüsselwörter der Ausschussdomäne (Liste privat) enthält – **unabhängig vom Profil**. Das ist die Ausschussdomäne des Pilotmandanten, universell einkodiert.
 - **Literaler Namens-Check** in der Ranking-Mathematik: Items, die den Namen des Pilotmandanten enthalten, umgehen die Einzelquellen-Deckelung (79).
-- `speaksAboutUser` defaultet auf den Vornamen des Pilotmandanten; Fallback-Texte nennen „deinen Ausschuss Arbeit und Soziales".
+- `speaksAboutUser` defaultet auf den Vornamen des Pilotmandanten; Fallback-Texte nennen „deinen Ausschuss (privat)".
 
-Ein zweiter Abgeordneter würde denselben Arbeit-&-Soziales-Boost erben und der auf den Namen des Pilotmandanten verdrahtete Bypass würde für ihn nie greifen. **→ De facto nicht personalisiert, sondern auf den Piloten getunt.**
+Ein zweiter Abgeordneter würde denselben Fach-Boost (privat) erben und der auf den Namen des Pilotmandanten verdrahtete Bypass würde für ihn nie greifen. **→ De facto nicht personalisiert, sondern auf den Piloten getunt.**
 
 ---
 
@@ -277,7 +277,7 @@ Zwei Ebenen:
 | **Quellen** | **6** | 133 kuratiert, breit. Aber ~massive Google-News-Abhängigkeit (inoffiziell, fragiler `batchexecute`), TLS-Verifikation aus, DIP brach. |
 | **KI-Bewertung** | **4** | Das LLM *entscheidet nichts*. Klassifikation = handgetunte Keyword-Regeln mit hartkodierten Pilotmandanten-Biases. Clever, aber nicht „KI" und schlecht generalisierbar. |
 | **Priorisierung** | **6** | Transparent, debuggbar, nachvollziehbar. Aber Dutzende Magic Numbers, Hero-Sonderranking, hartkodierte Boosts. |
-| **Personalisierung** | **3** | Struktur profilfähig, real aber auf 1 MP verdrahtet (Namens-Check + Arbeit-&-Soziales-92-Boost universell). Für MP #2 faktisch nicht personalisiert. |
+| **Personalisierung** | **3** | Struktur profilfähig, real aber auf 1 MP verdrahtet (Namens-Check + Fach-92-Boost universell). Für MP #2 faktisch nicht personalisiert. |
 | **Architektur** | **4** | Saubere Modul-Struktur in `lib/`, aber: 1 HTTP-Mega-Funktion (2665 Z.), 1 JSON-Blob als „DB", kein Framework, camel/snake-Naht. |
 | **Skalierbarkeit** | **2** | Read-modify-write eines einzigen JSON-Dokuments, last-write-wins, keine Locks, serielle Per-MP-Pipeline in einer 300-s-Funktion. Bricht früh. |
 | **Wartbarkeit** | **4** | Modular positiv; aber Riesendateien, Magic Numbers, aspirationales vs. reales Schema, nur Smoke-Test, kein CI-Test. |
@@ -322,7 +322,7 @@ Zwei Ebenen:
 - JSON-Blob-Storage durch die **bereits definierten relationalen Tabellen** ersetzen (RLS statt Service-Role) – zumindest die heißen Collections. Beseitigt Contention & Leak-Fläche.
 - **Single-Flight/Lock** (oder atomare Upserts) für die Pipeline; Cron-Zeiten entzerren.
 - Google-News-Abhängigkeit diversifizieren: **DIP-API aktivieren** (offiziell, strukturiert), echte RSS der Ministerien/Ausschüsse priorisieren.
-- Hartkodierte Pilotmandanten-/Arbeit-&-Soziales-Biases aus dem Scoring **ins Profil** verlagern (echte Personalisierung).
+- Hartkodierte Pilotmandanten-/Fach-Biases aus dem Scoring **ins Profil** verlagern (echte Personalisierung).
 - Request-/Latenz-/Fehler-Logging + Dashboard.
 
 **P3 — Später (Sauberkeit & Skalierung):**
@@ -351,7 +351,7 @@ Zwei Ebenen:
 1. **Persistenz:** echtes relationales Postgres/Supabase mit pro-Mandant-Zeilen und **RLS** (Schema liegt schon vor, wird nur nicht genutzt) – weg vom Einzel-Blob.
 2. **Pipeline-Orchestrierung:** Job-Queue + Worker (ein Job pro Mandat), idempotent, mit Single-Flight – raus aus der Web-Funktion.
 3. **Datenbeschaffung:** geteilter Crawl **einmal** → Fanout-Scoring pro Mandat; offizielle APIs (DIP, Ministerien) statt Google-News-Monokultur.
-4. **Personalisierung:** komplett datengetrieben pro Profil – alle hartkodierten Pilotmandanten-/Arbeit-&-Soziales-Annahmen raus.
+4. **Personalisierung:** komplett datengetrieben pro Profil – alle hartkodierten Pilotmandanten-/Fach-Annahmen raus.
 5. **Observability & Kostenkontrolle:** Metriken, Token-/€-Budgets, Alerting – als Fundament, nicht als Nachtrag.
 
 **CTO-Gesamturteil:** Helmut ist ein **beeindruckend durchdachter Single-Tenant-Prototyp** mit echtem Produktdenken (Trichter-Transparenz, robuste Fallbacks, DSGVO-EU-KI, Watchdog). Aber der „Datenmotor" ist **kein KI-Motor, sondern eine regelbasierte Engine mit KI-Lack**, verankert auf **einem** Abgeordneten, gespeichert in **einer** JSON-Datei, ausgeliefert aus **einer** Funktion. Für einen Piloten: gut genug. Für ein Investment mit „500 MPs"-Narrativ: **Persistenz, Orchestrierung und Personalisierung sind vor jeder Skalierung neu zu bauen**, und drei Sicherheits-/Kostenrisiken (Fail-open-Cron, TLS aus, blinde KI-Kosten) sind sofort zu schließen.

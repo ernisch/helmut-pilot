@@ -11,7 +11,7 @@
 // WICHTIG (Design-Entscheidung, explizit getestet): normalizeCommittee/slugCommittee selbst
 // bleiben UNVERAENDERT — sie speisen die Aehnlichkeits-/Embedding-Pipeline (Ranking/Score/
 // Top-50-Cut). Eine Aenderung DORT hatte nachweislich Ranking-Nebenwirkungen (Dynamiken
-// verschoben sich 7->8, obwohl Cems eigener Ausschuss nicht betroffen war — geteilter
+// verschoben sich 7->8, obwohl der eigene Ausschuss des Pilotmandats nicht betroffen war — geteilter
 // Feature-Vektor-Raum). committeeMatchKey ist eine SEPARATE, kollisionssichere Funktion NUR
 // fuer Mitgliedschafts-/Belegvergleiche (Radar-Ausschuss-Reiter). Dieser Test PINNT beide
 // Verhalten explizit, damit ein spaeteres "Aufraeumen" (Zusammenlegen beider Funktionen) die
@@ -45,7 +45,7 @@ const docArbeitSoziales = { title: "Der Ausschuss für Arbeit und Soziales hat g
 const docGesundheit = { title: "Der Ausschuss für Gesundheit beriet die GKV-Novelle", url: "https://dip.bundestag.de/vorgang/gesundheit" };
 const docMenschenrechte = { title: "Der Ausschuss für Menschenrechte und humanitäre Hilfe tagt", url: "https://dip.bundestag.de/vorgang/menschenrechte" };
 const docRecht = { title: "Der Ausschuss für Recht und Verbraucherschutz hat getagt", url: "https://dip.bundestag.de/vorgang/recht" };
-const docSalzgitter = { title: "Investitionen in Salzgitter-Wolfenbüttel", url: "https://www.sz-online.de/nachrichten/salzgitter-wolfenbuettel" };
+const docWahlkreis = { title: "Investitionen in Musterstadt-Beispielhausen", url: "https://www.example.org/nachrichten/musterstadt-beispielhausen" };
 
 // Fuehrt die ECHTE Kette aus: profileFeatures + knowledgeObjectFeatures -> matchedFeatures
 // -> buildCurrentRadarState -> environment.committees. Gibt zurueck, ob der Vorgang im
@@ -212,15 +212,15 @@ check("9d Fuer Arbeit-und-Soziales (kein Kollisionsfall) liefern beide Funktione
 // 10) Regression: Partei/Wahlkreis unveraendert durch die Ausschuss-Aenderung
 // =============================================================================
 {
-  const profile = { id: "p", fullName: "Test Person", party: "Die Linke", committee: "Arbeit und Soziales", constituency: "Salzgitter-Wolfenbüttel" };
-  const koParty = { ...KOBASE, id: "kp", vorgang_id: "vp", display_title: "Die Linke fordert Reform", parteien: ["Die Linke"], created_at: iso(3600e3), best_source_url: "https://example.org/p" };
-  const koRegion = { ...KOBASE, id: "kr", vorgang_id: "vr", display_title: "Investitionen im Wahlkreis", mentioned_locations: ["Salzgitter-Wolfenbüttel"], created_at: iso(3600e3), best_source_url: "https://example.org/r" };
+  const profile = { id: "p", fullName: "Test Person", party: "SPD", committee: "Arbeit und Soziales", constituency: "Musterstadt-Beispielhausen" };
+  const koParty = { ...KOBASE, id: "kp", vorgang_id: "vp", display_title: "Die SPD fordert Reform", parteien: ["SPD"], created_at: iso(3600e3), best_source_url: "https://example.org/p" };
+  const koRegion = { ...KOBASE, id: "kr", vorgang_id: "vr", display_title: "Investitionen im Wahlkreis", mentioned_locations: ["Musterstadt-Beispielhausen"], created_at: iso(3600e3), best_source_url: "https://example.org/r" };
   const mfParty = matching.matchedFeatures(matching.profileFeatures(profile), matching.knowledgeObjectFeatures(koParty));
   const decisions = [
     { knowledge_object_id: "kp", vorgang_id: "vp", score: 60, matched_features: mfParty },
-    { knowledge_object_id: "kr", vorgang_id: "vr", score: 58, matched_features: [{ type: "wahlkreis", value: "Salzgitter-Wolfenbüttel" }] }
+    { knowledge_object_id: "kr", vorgang_id: "vr", score: 58, matched_features: [{ type: "wahlkreis", value: "Musterstadt-Beispielhausen" }] }
   ];
-  const st = radarState.buildCurrentRadarState({ profile, decisions, kosById: { kp: koParty, kr: koRegion }, knowledgeObjects: [koParty, koRegion], sourcesByVorgang: { vp: [{ title: koParty.display_title, source_type: "party", url: "https://example.org/p", published_at: iso(3600e3) }], vr: [docSalzgitter] }, now: nowDate });
+  const st = radarState.buildCurrentRadarState({ profile, decisions, kosById: { kp: koParty, kr: koRegion }, knowledgeObjects: [koParty, koRegion], sourcesByVorgang: { vp: [{ title: koParty.display_title, source_type: "party", url: "https://example.org/p", published_at: iso(3600e3) }], vr: [docWahlkreis] }, now: nowDate });
   check("10 Partei-Segment unveraendert funktionsfaehig (unabhaengig von Ausschuss-Fix)", st.environment.party.some((e) => e.vorgangId === "vp"));
   check("10b Wahlkreis-Segment unveraendert funktionsfaehig (unabhaengig von Ausschuss-Fix)", st.environment.constituency.some((e) => e.vorgangId === "vr"));
 }

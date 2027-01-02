@@ -5,7 +5,7 @@ gemessen bzw. lokal geprueft; keine Production-Aenderung ausser dem Code selbst.
 
 ## 1. Befund: wo der Text verloren geht
 
-Fertiges Briefing `bf-cem-ince-mandatsbriefing-2026-11-30`, 57 Karten:
+Fertiges Briefing `bf-pilotmandat-mandatsbriefing-2026-11-30`, 57 Karten:
 
 | Kriterium | Karten | Anteil |
 |---|---|---|
@@ -214,7 +214,7 @@ geschätzt 0,10 bis 0,35 USD. Bestanden nur, wenn kein glatt falscher Satz und h
 durchkommen und Stufe 2 mindestens 80 % der guten Sätze erhält. Jeder Ausfall macht das Ergebnis ungültig. Der Lauf nutzt den
 Anfragebau der Luna-Route mit dem Testdeployment von gpt-5-mini und braucht das Ja des Betreibers.
 
-**Kosten der zweiten Stufe.** Rund 1.300 bis 2.000 Token Eingabe und geschätzt 300 bis 1.000 Token Ausgabe samt Denken: etwa 0,002 bis
+**Kosten der zweiten Stufe.** Rund 800 bis 1.200 Token Eingabe (ohne Dokument; beim Auszug bis etwa 3.000) und geschätzt 300 bis 1.000 Token Ausgabe samt Denken: etwa 0,002 bis
 0,005 USD je Entwurf zur Buchungsobergrenze (0,50/4,00 USD je Million), höchstens 0,011 USD. Jede Prüfung verbraucht einen weiteren
 Platz im Tageslimit der KI-Aufrufe.
 

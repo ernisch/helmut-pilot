@@ -127,11 +127,11 @@ und `published_at:null`. Deshalb wurde die inhaltsgleiche Dublette als
   21 Feeds können danach überwiegend weiter `teilweise` bleiben, weil 317
   Stände sichtbar bleiben. Das ist kein neuer Fehler, sondern die ehrliche
   Restlücke.
-- **Vollständige Pflichtquellenversorgung für `cem-ince` ist mit den
+- **Vollständige Pflichtquellenversorgung für `pilotmandat` ist mit den
   Quittungen vom 04.12. nicht belegbar.** Neue Belege frühestens nach dem
   regulären Lauf am 05.12. um 01:00 Berlin.
 - Nächster Prüfschritt (rein lesend, kein manueller Lauf): Quittungen des
-  05.12.-Laufs und `quellen-versorgungsstand` für `cem-ince` vergleichen.
+  05.12.-Laufs und `quellen-versorgungsstand` für `pilotmandat` vergleichen.
 
 ## Rückweg
 

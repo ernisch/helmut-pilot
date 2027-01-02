@@ -26,7 +26,7 @@ Aktiv: App und Worker `06ada95e054f7c4f1c00f196120910baeb0becb7` (App seit 19:42
 ## Wirkung der Korrekturen in den letzten Quittungen
 
 - Letzte Quellenquittung: `warteschlange-crawl` 21:45 Uhr Berlin `success` (2 verarbeitet, 0 Fehler, 1 vertagt); `quellen-abdeckung` 21:45 Uhr Berlin `partial` mit `eingeschraenkt` (bisherige Abdeckungsgrenze).
-- Letzte regelmäßige Briefingquittung: `bf-cem-ince-morgenlage-2026-12-24`, erzeugt 07:10 Uhr Berlin (vor #1831/#1832/#1835/#1836), Status `incomplete`, Grund `morgenpaket-unvollstaendig`. Die nächste regelmäßige Morgenquittung ist am 25.12. um 07:10 Uhr Berlin fällig.
+- Letzte regelmäßige Briefingquittung: `bf-pilotmandat-morgenlage-2026-12-24`, erzeugt 07:10 Uhr Berlin (vor #1831/#1832/#1835/#1836), Status `incomplete`, Grund `morgenpaket-unvollstaendig`. Die nächste regelmäßige Morgenquittung ist am 25.12. um 07:10 Uhr Berlin fällig.
 - #1819: aktiv; kein Auftrag endete seitdem mit `neuere-bundestagsseite` (0 Treffer). Ein positiver Einzelfall in den Quittungen ist nicht belegt.
 - #1820: aktiv; `artikelkontext-offen: befund-ohne-grund` tritt seit 22.12. nicht mehr auf (0). Ein Auftrag wurde am 24.12. um 20:30 Uhr Berlin als `titel-only: mandatsthema-nicht-erkannt` vertagt; die wartenden Rechte-Fälle (`herausgeber-nicht-freigegeben`) bleiben offen.
 - #1825: aktiv; seit 23.12. 08:10 Uhr Berlin 49 neue hib-Dokumente. 48 sind mit genau einem Wissensobjekt verknüpft; ein Dokument (angelegt 24.12. 01:15 Uhr Berlin) hängt an einem alten Vorgang vom 14.12. und an einem neuen vom 24.12. 02:18 Uhr Berlin. Dieser eine Fall ist offen; ein Feedauszug-Doppel wie in #1825 ist nicht belegt.

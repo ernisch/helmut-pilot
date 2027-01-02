@@ -5,7 +5,7 @@ kein Cron-Trigger, keine Flag-/Env-Aenderung, 0 KI-Aufrufe.
 Messzeitpunkt: 2026-08-05T18:34:52.020Z
 
 == EINGABEN (rein lesend) ==
-aktive Mandate am Fensterende (dynamisch): m5-9aee228dbf2c9f13 (annika-klose, cem-ince, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we)
+aktive Mandate am Fensterende (dynamisch): m5-9aee228dbf2c9f13 (annika-klose, pilotmandat, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we)
 eingefrorene Startbaseline: m5-9aee228dbf2c9f13 (erhoben 2026-08-04T18:25:02.716Z, Datei-Signatur m5-9aee228dbf2c9f13)
 Laufdatensaetze im Blob: 20 (Retention 20) · dauerhafte globalphase-Zeilen: 5
 Aktivierung (READY des neuen Deployments): 2026-08-04 18:23:57Z · Fenster: 2026-08-04 18:23:57Z → 2026-08-05 18:23:57Z
@@ -19,8 +19,8 @@ Kosten im Fenster: 0.1892 USD (Rahmen 2 USD, vollstaendig=true, unbepreist=0)
       [blockiert] laufbeleg-verdraengt — crawl@2026-08-05T04:00:00.000Z: der Lauf ist dauerhaft belegt (cron-crawl-20260805040019-qfcqz-global), sein reicher Laufdatensatz wurde aber von der Blob-Retention verdraengt — nicht bewertbar.
   pipeline@2026-08-05T16:00:00.000Z → vertragsverletzung · versiegelt 221981 ms
       [nicht_bestanden] auffaellige-kontextzahl-ohne-erklaerung — pipeline@2026-08-05T16:00:00.000Z: kontexte=15 > Aufgreifschwelle 11 (kein Fehlwert an sich — aber unerklaert)
-      [blockiert] fenster-ungueltig-mandatsmenge-veraendert — pipeline@2026-08-05T16:00:00.000Z: Lauf plante m6-4705b9f9aac98cd4 (annika-klose, cem-ince, helmut-kleebank, max-mustermann, ottilie-paola-klein-2, ruppert-st-we), eingefroren ist m5-9aee228dbf2c9f13 (annika-klose, cem-ince, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we).
-      [nicht_bestanden] mandatslauf-fehlt — pipeline@2026-08-05T16:00:00.000Z: annika-klose, cem-ince, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we
+      [blockiert] fenster-ungueltig-mandatsmenge-veraendert — pipeline@2026-08-05T16:00:00.000Z: Lauf plante m6-4705b9f9aac98cd4 (annika-klose, pilotmandat, helmut-kleebank, max-mustermann, ottilie-paola-klein-2, ruppert-st-we), eingefroren ist m5-9aee228dbf2c9f13 (annika-klose, pilotmandat, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we).
+      [nicht_bestanden] mandatslauf-fehlt — pipeline@2026-08-05T16:00:00.000Z: annika-klose, pilotmandat, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we
       [nicht_bestanden] globalphase-budget-ueberzogen — pipeline@2026-08-05T16:00:00.000Z: versiegelt 221981 ms > Budget 221668 ms
       [nicht_bestanden] rueckstand-nicht-dauerhaft — pipeline@2026-08-05T16:00:00.000Z: zurueckgestellte Cluster ohne pending-Vormerkung (lazy 372/1213, uebersprungeneStapel=2; eager nichtVorgemerkt=479, uebersprungeneStapel=14)
 
@@ -36,8 +36,8 @@ Kosten im Fenster: 0.1892 USD (Rahmen 2 USD, vollstaendig=true, unbepreist=0)
   [blockiert] laufbeleg-verdraengt — crawl@2026-08-04T20:00:00.000Z: der Lauf ist dauerhaft belegt (cron-crawl-20260804200041-c5a6c-global), sein reicher Laufdatensatz wurde aber von der Blob-Retention verdraengt — nicht bewertbar.
   [blockiert] laufbeleg-verdraengt — crawl@2026-08-05T04:00:00.000Z: der Lauf ist dauerhaft belegt (cron-crawl-20260805040019-qfcqz-global), sein reicher Laufdatensatz wurde aber von der Blob-Retention verdraengt — nicht bewertbar.
   [nicht_bestanden] auffaellige-kontextzahl-ohne-erklaerung — pipeline@2026-08-05T16:00:00.000Z: kontexte=15 > Aufgreifschwelle 11 (kein Fehlwert an sich — aber unerklaert)
-  [blockiert] fenster-ungueltig-mandatsmenge-veraendert — pipeline@2026-08-05T16:00:00.000Z: Lauf plante m6-4705b9f9aac98cd4 (annika-klose, cem-ince, helmut-kleebank, max-mustermann, ottilie-paola-klein-2, ruppert-st-we), eingefroren ist m5-9aee228dbf2c9f13 (annika-klose, cem-ince, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we).
-  [nicht_bestanden] mandatslauf-fehlt — pipeline@2026-08-05T16:00:00.000Z: annika-klose, cem-ince, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we
+  [blockiert] fenster-ungueltig-mandatsmenge-veraendert — pipeline@2026-08-05T16:00:00.000Z: Lauf plante m6-4705b9f9aac98cd4 (annika-klose, pilotmandat, helmut-kleebank, max-mustermann, ottilie-paola-klein-2, ruppert-st-we), eingefroren ist m5-9aee228dbf2c9f13 (annika-klose, pilotmandat, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we).
+  [nicht_bestanden] mandatslauf-fehlt — pipeline@2026-08-05T16:00:00.000Z: annika-klose, pilotmandat, helmut-kleebank, ottilie-paola-klein-2, ruppert-st-we
   [nicht_bestanden] globalphase-budget-ueberzogen — pipeline@2026-08-05T16:00:00.000Z: versiegelt 221981 ms > Budget 221668 ms
   [nicht_bestanden] rueckstand-nicht-dauerhaft — pipeline@2026-08-05T16:00:00.000Z: zurueckgestellte Cluster ohne pending-Vormerkung (lazy 372/1213, uebersprungeneStapel=2; eager nichtVorgemerkt=479, uebersprungeneStapel=14)
 

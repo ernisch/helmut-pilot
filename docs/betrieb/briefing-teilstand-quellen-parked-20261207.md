@@ -2,8 +2,8 @@
 
 ## Ausgangslage (menschliche Produktabnahme gescheitert)
 
-Für `cem-ince` waren 36 Inhalte im Tagespaket
-`bf-cem-ince-mandatsbriefing-2026-12-07` gespeichert (`payload.briefing.items`),
+Für `pilotmandat` waren 36 Inhalte im Tagespaket
+`bf-pilotmandat-mandatsbriefing-2026-12-07` gespeichert (`payload.briefing.items`),
 das Briefing zeigte aber nur Statusmeldungen und einen Verweis auf die Lage.
 
 ## Ursache 1 — Anzeige (Inhalt versteckt)
@@ -54,7 +54,7 @@ der Versorgungsstand folgten dieser Regel für `wartend` noch nicht.
 ## Prüfbelege
 
 - Echte Kundenansicht mit den real gespeicherten Werten des Pakets
-  `bf-cem-ince-mandatsbriefing-2026-12-07` durch die echte
+  `bf-pilotmandat-mandatsbriefing-2026-12-07` durch die echte
   `renderHelmutStandView()` gerendert: 3 Stand-Karten (FDP 60 „Sofort
   reagieren", 03.12.2026 12:00 Berlin; Lipödem 56, 25.11.2026; Endometriose
   54, 26.11.2026), je mit Direktquelle, Herausgeber und Datumszeile; die

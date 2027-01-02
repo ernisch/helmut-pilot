@@ -39,7 +39,7 @@ daraus entstehen keine neuen Laufrechte. Aktuelle Primaerbelege haben Vorrang.
 
 ## Verwaltungszahlen: Korrektur ausgerollt (06.11.2026)
 
-Rein lesend bestaetigt:501 relationale Mandatsprofile, davon nur `cem-ince`
+Rein lesend bestaetigt:501 relationale Mandatsprofile, davon nur `pilotmandat`
 aktiv;500 synthetische Testprofile inaktiv. Production nutzt
 den exklusiven relationalen Leser. Die alte Vorschau von PR1065 (`91903c00`)
 erreicht dieselbe Datenbank, hat aber die nur fuer Production gesetzten
@@ -62,13 +62,13 @@ Vercel-Deployment `dpl_BgRfSUKMaW2X1KZNNS8qqTWgd8MU` READY, regulaerer Alias
 `helmut-pilot.vercel.app`. Lesende Nachkontrolle06.11.,12:11 Istanbul:
 Runtime bestaetigt Mergecommit `6663c7a2`, Production und exklusiven relationalen
 Profilzugriff; Release/Storage bereit. Datenbank exakt501 Mandate,1 aktiv
-(`cem-ince`),500 inaktiv. Verwaltung ohne Sitzung HTTP401. Kein authentifizierter
+(`pilotmandat`),500 inaktiv. Verwaltung ohne Sitzung HTTP401. Kein authentifizierter
 Production-Klicktest; die Originalanzeige501/1 wurde lokal im Browser geprueft.
 Auftrag abgeschlossen; keine weitere Profil- oder Konfigurationsaenderung noetig.
 
-## Aktueller Auftrag: taegliche Versorgung nur fuer Cem Ince
+## Aktueller Auftrag: taegliche Versorgung nur Pilotmandat
 
-Der Betreiber hat die Wiederaufnahme ausschliesslich fuer Cem Ince und die
+Der Betreiber hat die Wiederaufnahme nur fuer das Pilotmandat und die
 Deaktivierung aller anderen Profile beauftragt. Zusaetzlich ausdruecklich
 freigegeben: **1 USD je Tag, maximal 30 USD insgesamt** fuer diesen neuen Betrieb.
 Damals galt GPT-6.1 Sol/Astra fuer Entwicklung und Review. Diese Modellregel
@@ -77,7 +77,7 @@ wurde am 28.11. durch den Hybridauftrag abgeloest. Dieser endete am 30.11.
 **Betrieb aktiv und live gegengelesen (06.11.2026, 01:00 UTC).**
 Production `8b01e1ff` nach PR1061 und Pflicht-CI42136772045:
 181/181 Standardsuiten,332/332 Bereichssuiten und native Datenbanknachweise
-gruen. Nur `cem-ince` aktiv;500 andere Mandatsprofile unveraendert inaktiv.
+gruen. Nur `pilotmandat` aktiv;500 andere Mandatsprofile unveraendert inaktiv.
 Vercel bestaetigt drei Tagesjobs:04:00 Quellen,05:00 Lage,05:15 Morgenpaket
 UTC (Abschluss06:15 Berlin im Winter,07:15 im Sommer).
 
@@ -94,7 +94,7 @@ Keine neue offene Reserve, keine eingefrorene Buchung. Kommunikation
 bleibt gesperrt. Fremde Profile und historische Kostenvertraege
 hashgleich. Keine weiteren Modellversuche oder Lasttests erforderlich.
 Die nachfolgenden offenen Release1053-Aussagen sind historisch.
-[Umsetzung, Nachweise und Rueckweg](betrieb/cem-einprofilbetrieb-20261105.md).
+[Umsetzung, Nachweise und Rueckweg](betrieb/pilotmandat-einprofilbetrieb-20261105.md).
 
 ## Briefing-Anzeige nach Nutzerbefund (06.11.2026)
 
@@ -130,14 +130,14 @@ bereinigtem Client erneut nativ und im isolierten Browser geprueft:21/21 bei
 1280/390/360 Pixeln. Vier vorhandene Zusammenfassungen samt Originalquellen,
 Quelldaten und Lage-Verweisen sichtbar; keine reine Leerkarte, kein Ueberlauf,
 keine JS-Fehler oder Generierungsaufrufe. Alte Cachetexte bleiben ausgeschlossen.
-[Diagnose und Abnahme](betrieb/cem-einprofilbetrieb-20261105.md#briefing-anzeige-am-06112026).
+[Diagnose und Abnahme](betrieb/pilotmandat-einprofilbetrieb-20261105.md#briefing-anzeige-am-06112026).
 
 ## Einheitlicher Helmut: Altpfade und alte Deployment-Adressen (06.11.2026)
 
 Neuer ausdruecklicher Betreiberauftrag: alte Systemteile pruefen und entfernen,
 Helmut einheitlich betreiben. Die Entwicklungsregeln stehen in `AGENTS.md`.
 Sechs getrennte Audits bestaetigen einen normalen App-Einstieg und denselben
-V3-Motor fuer App-Start/Briefing. Kein zweites Cem-V1-System und kein automatischer
+V3-Motor fuer App-Start/Briefing. Kein zweites V1-System und kein automatischer
 V2-Rueckfall nachgewiesen. Marketingprojekt und historische Daten bleiben erforderlich.
 
 Produktiv entfernt:58 unerreichbare Frontendfunktionen (darunter zwei alte

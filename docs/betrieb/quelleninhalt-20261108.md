@@ -18,7 +18,7 @@ für diesen Dokumentationskopf wird kein grüner Pflichtcheck behauptet.
 Die ausschließlich lesende Prüfung bestätigt 436 neue `raw_documents`, davon
 361 ohne `summary`, im halb offenen Fenster **05.11.2026 23:00 UTC bis
 07.11.2026 23:00 UTC** (6./7. November nach Berlin). Das sind weder 361
-Verarbeitungsfehler noch 361 für Cem relevante Meldungen.
+Verarbeitungsfehler noch 361 für das Pilotmandat relevante Meldungen.
 
 Zuordnung über `retrieval_paths.legacy_source_id`: 320 Google-Suchwegdokumente
 (317 leer), 64 RSS-Dokumente (1 leer), 8 DIP-Dokumente (keines leer), 44 ohne
@@ -38,18 +38,18 @@ exakt an der bisherigen 240-Zeichen-Grenze. Kein Prozent-/Vollabnahmeurteil.
 
 | Fall | Eingang/Alternativen | Verarbeitung und Relevanz | Urteil |
 | --- | --- | --- | --- |
-| DGB: dritte Tarifrunde Gebäudereiniger | Echter Google-RSS-Eintrag und gespeicherter Rohspiegel enthalten nur Titel/Herausgeber. Originalartikel liefert zwei ganze, passende Metadatensätze. | Fachlich Tarif-/Beschäftigungsthema; aktueller Cem-Titelfilter nimmt diesen Treffer nicht an. | Fehlender Inhalt am Suchweg, zusätzlich Auswahlgrenze. Kein Parserverlust dieses Google-Texts. |
-| Radio Hannover: Altersarmut Niedersachsen | `summary=null`; auch Rohspiegel nur Titel/Herausgeber. | Aktueller Cem-Filter nimmt den Treffer an. Einzelabruf gelingt, vorhandener Extraktor lehnt die abweichende **HTTP-Canonical bei HTTPS-Ziel** ab. | Tatsächlich relevanter Inhalt fehlt. Die Quellenbindung bleibt gesperrt. |
+| DGB: dritte Tarifrunde Gebäudereiniger | Echter Google-RSS-Eintrag und gespeicherter Rohspiegel enthalten nur Titel/Herausgeber. Originalartikel liefert zwei ganze, passende Metadatensätze. | Fachlich Tarif-/Beschäftigungsthema; aktueller Pilotmandat-Titelfilter nimmt diesen Treffer nicht an. | Fehlender Inhalt am Suchweg, zusätzlich Auswahlgrenze. Kein Parserverlust dieses Google-Texts. |
+| Regionalradio: Altersarmut (Land privat) | `summary=null`; auch Rohspiegel nur Titel/Herausgeber. | Aktueller Pilotmandat-Filter nimmt den Treffer an. Einzelabruf gelingt, vorhandener Extraktor lehnt die abweichende **HTTP-Canonical bei HTTPS-Ziel** ab. | Tatsächlich relevanter Inhalt fehlt. Die Quellenbindung bleibt gesperrt. |
 | Bundestag: Aufklärungskampagne „Schieb deine Verantwortung nicht weg!“ | Leere Zusammenfassung; Rohspiegel wiederholt exakt den Titel. | Keine anhand dieses Felds belegbare Artikelprosa. | Kein Beweis für verlorenen Feedtext; Titel wird korrekt nicht als Auszug gespeichert. |
 | Bundestag/hib: „Linke fragt nach Zwangsräumungen“ | Echter RSS-Kurztext und Spiegeltext vorhanden. | Wortgetreu durch Normalisierung, minimierte Zeile und echten Promptbauer geprüft. | Funktionsfähiger RSS-Auszug, kein Nachladen nötig. |
-| Deutschlandfunk: K.-o.-Tropfen; Bundesregierung: Mauerfall | Vollerer Original-Feedtext im Spiegel; `excerpt` bereits mitten im nächsten Satz bei 240 Zeichen geschnitten. | `sourceExcerpt` bevorzugte den Anzeigeausschnitt. Modelleingabe nimmt anschließend `summary` als `auszug`. | Belegter Verlust der Satzgrenze bei der Speicherprojektion; gefülltes Feld war kein Qualitätsnachweis. Nicht jeder Fall ist für Cem angenommen. |
+| Deutschlandfunk: K.-o.-Tropfen; Bundesregierung: Mauerfall | Vollerer Original-Feedtext im Spiegel; `excerpt` bereits mitten im nächsten Satz bei 240 Zeichen geschnitten. | `sourceExcerpt` bevorzugte den Anzeigeausschnitt. Modelleingabe nimmt anschließend `summary` als `auszug`. | Belegter Verlust der Satzgrenze bei der Speicherprojektion; gefülltes Feld war kein Qualitätsnachweis. Nicht jeder Fall ist für das Pilotmandat angenommen. |
 | Bundesregierung: „Schärferes Recht gegen heimliche Betäubung“ | Ein Originalsatz hat 255 Zeichen, der Anzeigeausschnitt 240. | Innerhalb der unveränderten Speichergrenze passt kein ganzer Satz. | Neue Projektion bleibt ehrlich leer; keine selbst formulierte Kurzfassung. |
 | DIP-Drucksache | Nichtleere `summary` enthält Urheber/Ressort; geschlossener `helmutDipQuellfelder`-Beleg vorhanden. | Strukturierte Angaben erreichen den Prompt separat als `dokumentangaben`. | Metadaten sind kein Artikeltext; Feldfüllung beweist keinen Originalinhalt. |
-| Die Linke: Kontodaten ändern | Titel einer Formularseite. | Aktueller Cem-Filter verwirft sie. | Kein fachlicher Artikel; keine Nachladepriorität. |
+| Partei privat: Kontodaten ändern | Titel einer Formularseite. | Aktueller Pilotmandat-Filter verwirft sie. | Kein fachlicher Artikel; keine Nachladepriorität. |
 
 Der Relevanznachlauf benutzt die **tatsächlich gelesenen** Profilzeilen über
 `fromMandateProfileRow` → `mergeProfileDefaults` → `relevanteBetriebsDokumente`;
-keine Produktsonderregel für Cem. Zusätzlich zur Altersarmutmeldung werden
+keine Produktsonderregel für das Pilotmandat. Zusätzlich zur Altersarmutmeldung werden
 DGB, Erwerbsminderungsrente und Kontodaten geprüft. Die letzten drei werden
 anhand ihrer Titel abgewiesen. DGB und Erwerbsminderungsrente sind fachlich
 passende Themen, aber deshalb noch keine angenommenen Verarbeitungsfälle.

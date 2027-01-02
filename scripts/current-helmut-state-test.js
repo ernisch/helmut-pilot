@@ -133,7 +133,7 @@ const neutralState = contract.buildCurrentHelmutState({
 check("Neutraler Vorgang: contextChips leer (keine erfundene Partei)",
   neutralState.contextChips.length === 0);
 check("Kein hartkodierter Partei-/Personen-String im neutralen State",
-  !/cem|ince|\bspd\b|\bcdu\b|gruene|grüne|\blinke\b|\bafd\b|\bfdp\b/i.test(JSON.stringify(neutralState)));
+  !/pilotmandat|\bspd\b|\bcdu\b|gruene|grüne|\blinke\b|\bafd\b|\bfdp\b/i.test(JSON.stringify(neutralState)));
 
 console.log(`ERGEBNIS: ${passed} PASS, ${failed} FAIL`);
 if (failed) process.exitCode = 1;

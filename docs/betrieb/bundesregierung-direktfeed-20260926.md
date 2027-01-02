@@ -2,7 +2,7 @@
 
 Roadmap3.3,26.09.2026. Die letzte vollständige lokale Auswertung echter
 Production-Leseprojektionen enthält127 Tagesprioritäten und373 ohne.
-499 Radaransichten sind leer; nur Cem Ince hat einen älteren persönlichen und
+499 Radaransichten sind leer; nur das Pilotmandat hat einen älteren persönlichen und
 einen Parteihinweis, aber keine Tagespriorität. Keine neue500er Messung.
 
 ## Direkter Feed: neu belegter Zugang
@@ -55,13 +55,13 @@ Kostenbelege nicht automatisch löschen. Dieser Schritt ist noch nicht ausgefüh
 
 ## Persönliche Radarbindung extern nachgelesen
 
-Die [verlinkte Bundestags-Mediathekseite](https://www.bundestag.de/mediathek/video?videoid=7657592)
-war direkt mit HTTP200 lesbar. Titel, sichtbare Hauptüberschrift und Navigation
-nennen Cem Ince,25.09.2026,97. Sitzung,TOP37/ZP8. Die konkrete gespeicherte
+Die Bundestags-Mediathekseite (Adresse privat)
+war direkt mit HTTP200 lesbar. Titel und Überschrift
+nennen Person und Datum. Die konkrete gespeicherte
 Artikelbindung ist damit extern bestätigt; der frühere Web-Leserfehler war kein
 fehlender Inhalt. HTML-SHA256:
 `d7828c1d7a72157d0ad3e5482e6159fd64d58d5dedf21e5ba45c9ca183a89f83`,
-privat`/private/tmp/helmut-cem-original-20260926.html`.
+privat`/private/tmp/helmut-pilotmandat-original-20260926.html`.
 Keine gesprochene Rede transkribiert und keine Aussage über deren Inhalt.
 Das schließt nur diese konkrete persönliche Artikelbindung, keine frische
 Drei-Bereiche-Abnahme oder vollständige500er Radarprüfung.

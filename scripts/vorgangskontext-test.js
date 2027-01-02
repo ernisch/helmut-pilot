@@ -694,7 +694,7 @@ const ALLE_FAMILIEN = [...G.FAMILIEN, ...G.ZUSATZFAMILIEN];
     check("8.10 das Modul ist rein und IO-frei (kein require von storage/ai/netz)",
       !/require\(["'](\.\/storage|\.\/ai|node-fetch|https?)/.test(kSrc));
     check("8.11 kein Mandant ist hartkodiert (CLAUDE.md §4.2)",
-      !/cem/i.test(kSrc) && !/cem/i.test(fs.readFileSync(path.join(ROOT, "scripts", "vorgangskontext-geruest.js"), "utf8")));
+      !/pilotmandat/i.test(kSrc) && !/pilotmandat/i.test(fs.readFileSync(path.join(ROOT, "scripts", "vorgangskontext-geruest.js"), "utf8")));
     check("8.12 die Landesmodulsperre bleibt unberuehrt (K2.1 fasst den Quellenplan nicht an)",
       /landesmodulQuelleGesperrt/.test(schedSrc) && !/landesmodul/i.test(kSrc));
     check("8.13 das Flag ist im Env-Inventar dokumentiert",

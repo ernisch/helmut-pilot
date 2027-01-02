@@ -2,10 +2,10 @@
 
 // Dubletten-Schutz im Crawl-Plan (Sprint Google-News-Härtung, Phase 2).
 //
-// Production-Beleg der Dublette: source_id `cem-ince-news` lief pro Crawl zweimal
+// Production-Beleg der Dublette: source_id `pilotmandat-news` lief pro Crawl zweimal
 // (145 Telemetrie-Zeilen, 144 distinct source_id in den Läufen il02g/v268f/mb1k6),
 // weil personNewsSource bei leerem fullName eine ANDERE Google-Such-URL baut
-// (q="cem-ince") als der relationale Pfad rp-cem-ince-news (q="Cem Ince") — die
+// (q="pilotmandat") als der relationale Pfad rp-pilotmandat-news (q="Pilot Mandat") — die
 // reine URL-Dedup griff nicht. Diese Suite belegt:
 //   1. identische source_id -> genau EIN Eintrag (first-wins, Profilquelle zuerst)
 //   2. identische URL, verschiedene ids -> ein Eintrag (bestehende URL-Dedup)
@@ -24,24 +24,24 @@ function check(name, cond, detail = "") {
 
 // ── 1. Die reale Dublette: gleiche id, unterschiedliche Such-URLs ────────────
 const personSource = {
-  id: "cem-ince-news",
-  name: "cem-ince News-Suche", // fullName fehlte zur Laufzeit -> Slug-Query
+  id: "pilotmandat-news",
+  name: "pilotmandat News-Suche", // fullName fehlte zur Laufzeit -> Slug-Query
   type: "person",
-  rssUrl: "https://news.google.com/rss/search?q=%22cem-ince%22&hl=de&gl=DE&ceid=DE:de",
-  rssUrls: ["https://news.google.com/rss/search?q=%22cem-ince%22&hl=de&gl=DE&ceid=DE:de"]
+  rssUrl: "https://news.google.com/rss/search?q=%22pilotmandat%22&hl=de&gl=DE&ceid=DE:de",
+  rssUrls: ["https://news.google.com/rss/search?q=%22pilotmandat%22&hl=de&gl=DE&ceid=DE:de"]
 };
 const planSource = {
-  id: "cem-ince-news", // rp-cem-ince-news -> legacy_source_id
-  name: "Cem Ince News-Suche",
+  id: "pilotmandat-news", // rp-pilotmandat-news -> legacy_source_id
+  name: "Pilot Mandat News-Suche",
   type: "media",
-  rssUrl: "https://news.google.com/rss/search?q=%22Cem%20Ince%22&hl=de&gl=DE&ceid=DE:de",
-  rssUrls: ["https://news.google.com/rss/search?q=%22Cem%20Ince%22&hl=de&gl=DE&ceid=DE:de"]
+  rssUrl: "https://news.google.com/rss/search?q=%22Pilot%20Mandat%22&hl=de&gl=DE&ceid=DE:de",
+  rssUrls: ["https://news.google.com/rss/search?q=%22Pilot%20Mandat%22&hl=de&gl=DE&ceid=DE:de"]
 };
 const otherPlan = { id: "news-bundesrat-soziales", name: "Bundesrat Sozialpolitik", rssUrl: "https://news.google.com/rss/search?q=site:bundesrat.de&hl=de" };
 
 const merged = mergeProfileAndPlanSources([personSource], [planSource, otherPlan]);
-check("gleiche source_id trotz anderer URL -> genau ein Eintrag", merged.filter((s) => s.id === "cem-ince-news").length === 1);
-check("first-wins: Profilquelle (Personen-Kennzeichnung) überlebt", merged.find((s) => s.id === "cem-ince-news").type === "person");
+check("gleiche source_id trotz anderer URL -> genau ein Eintrag", merged.filter((s) => s.id === "pilotmandat-news").length === 1);
+check("first-wins: Profilquelle (Personen-Kennzeichnung) überlebt", merged.find((s) => s.id === "pilotmandat-news").type === "person");
 check("andere Quellen bleiben unberührt", merged.some((s) => s.id === "news-bundesrat-soziales"));
 check("Quellenzahl sinkt exakt um die Dublette (3 Eingaben -> 2)", merged.length === 2);
 
@@ -70,21 +70,21 @@ const mergedIds = new Set(merged.map((s) => s.id));
 check("jede logische Quelle (distinct id) bleibt vertreten", [...inputIds].every((id) => mergedIds.has(id)));
 
 // ── 4b. Präferenzregel: Slug-Query verliert gegen kuratierte Namens-Query ───
-// Der reale Fall: personNewsSource lief mit LEEREM fullName (Query "cem-ince",
+// Der reale Fall: personNewsSource lief mit LEEREM fullName (Query "pilotmandat",
 // nameQueryComplete:false); der relationale Pfad trägt die korrekte Suche
-// q="Cem Ince". Bei id-Kollision überlebt dann der kuratierte Weg — die
+// q="Pilot Mandat". Bei id-Kollision überlebt dann der kuratierte Weg — die
 // BESSERE Suche darf nicht verworfen werden.
 const slugPerson = { ...personSource, nameQueryComplete: false };
 const preferPlan = mergeProfileAndPlanSources([slugPerson], [planSource, otherPlan]);
 check("Slug-basierte Personensuche (fullName leer) -> kuratierter Plan-Weg gewinnt",
-  preferPlan.filter((s) => s.id === "cem-ince-news").length === 1 &&
-  preferPlan.find((s) => s.id === "cem-ince-news").name === "Cem Ince News-Suche");
+  preferPlan.filter((s) => s.id === "pilotmandat-news").length === 1 &&
+  preferPlan.find((s) => s.id === "pilotmandat-news").name === "Pilot Mandat News-Suche");
 
 // Vollständige Namens-Query (nameQueryComplete:true) -> Profilquelle gewinnt weiter
-const fullPerson = { ...personSource, name: "Cem Ince News-Suche (Profil)", nameQueryComplete: true };
+const fullPerson = { ...personSource, name: "Pilot Mandat News-Suche (Profil)", nameQueryComplete: true };
 const preferProfile = mergeProfileAndPlanSources([fullPerson], [planSource]);
 check("vollständige Namens-Query -> Profilquelle gewinnt (first-wins)",
-  preferProfile.length === 1 && preferProfile[0].name === "Cem Ince News-Suche (Profil)");
+  preferProfile.length === 1 && preferProfile[0].name === "Pilot Mandat News-Suche (Profil)");
 
 // ── 5. dedupeSourcesById (Fallback-Katalogpfad) ─────────────────────────────
 const fb = dedupeSourcesById([

@@ -240,7 +240,7 @@ bereits aktuell ⇒ Skip; veraltet ⇒ Neuerzeugung.
 - Profil-Embeddings dürfen mandantenspezifisch sein (sind sie heute, RLS);
   Wissensobjekt-Embeddings bleiben mandantenneutral.
 - **Kein Mandant ist hartkodiert**; testgesichert (Test 14c prüft das
-  Vertragsmodul auf `cem-ince`, 14a/14b beweisen Hash-Unabhängigkeit von
+  Vertragsmodul auf `pilotmandat`, 14a/14b beweisen Hash-Unabhängigkeit von
   Nutzer-/Mandatsfeldern).
 
 ## 11 · Freigabepflichtige Punkte vor jeder Production-Umsetzung

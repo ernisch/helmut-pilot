@@ -1,9 +1,9 @@
-# Morgenabnahme 09.12.2026 — Cem Ince (Simulation)
+# Morgenabnahme 09.12.2026 — Pilotmandat (Simulation)
 
 Stand: 08.12.2026. Isolierter Worktree `codex/morgenabnahme-20261208` auf
 `origin/main` (`54f184b0`). Ziel: belastbare Produktabnahme des automatischen
 Morgenbetriebs unter den Bedingungen des 09.12.2026 für das einzige aktive
-Mandat `cem-ince`.
+Mandat `pilotmandat`.
 
 ## Grenzen dieser Abnahme
 
@@ -15,7 +15,7 @@ Mandat `cem-ince`.
   und über bestehende Zeitfenster-Tests.
 - Keine künstlichen Quelleninhalte, keine manipulierten Erfolgsquittungen, keine
   Überschreibung von Kundendaten. Es wurden **keine** neuen Daten erzeugt.
-- `scripts/quellenabnahme-cem-ince-replay.js` (PR #1539, 3 Quellen, synthetische
+- `scripts/quellenabnahme-pilotmandat-replay.js` (PR #1539, 3 Quellen, synthetische
   Inhalte) ist **kein** Nachweis für 41 Pflichtquellen und wird hier nicht verwendet.
 
 ## Beweismittel
@@ -104,7 +104,7 @@ Das ist **kein** Beweis, dass am 09.12. alle 41 Pflichtquellen real liefern.
   08.12.-Lauf fand **vor** diesem Fix statt. Keine weitere Änderung nötig.
 - Die vier Feeds wurden laut `source_crawl_telemetry` stündlich (00:02–06:30,
   `status=ok`) erfolgreich abgerufen — kein Abruffehler, reine Quittungsvertagung.
-- Kundenansicht `bf-cem-ince-mandatsbriefing-2026-12-08`: gespeichert,
+- Kundenansicht `bf-pilotmandat-mandatsbriefing-2026-12-08`: gespeichert,
   `pruefung.bestanden=false` mit `quellenversorgung-unvollstaendig` und
   `briefing-ohne-tagesanlass`; Lage 124 Wörter, 10 Vorgänge,
   `pendingNarrative=false` (08.12.-Fix wirkt). Das ist der **Teilstand** des

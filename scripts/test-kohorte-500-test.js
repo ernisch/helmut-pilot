@@ -89,7 +89,7 @@ abschnitt("§3 Deterministische Wiederholbarkeit");
 
 abschnitt("§4 Strikte Trennung und Neutralität");
 {
-  const reale = ["annika-klose", "cem-ince", "helmut-kleebank", "ottilie-paola-klein-2", "ruppert-st-we",
+  const reale = ["annika-klose", "pilotmandat", "helmut-kleebank", "ottilie-paola-klein-2", "ruppert-st-we",
     "max-mustermann", "angela-merkel", "james-brown", "helmut-abnahme-berlin"];
   check("§4.1 jede Kennung folgt der eigenen Familie test-kohorte-<gruppe>-<nnn>",
     specs.every((s) => /^test-kohorte-[abc]-\d{3}$/.test(s.id)));

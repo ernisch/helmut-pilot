@@ -134,7 +134,7 @@ laeuft **nur im bestehenden Hetzner-Fenster, nach tatsaechlich erledigter Arbeit
 Der Nachzug startete nach dem erledigten 14:00-Z-Lauf, baute neu (`edge_logs`: Burst
 `main-*`), endete aber ohne jeden Schreibzugriff auf `/rest/v1/briefings` und ohne
 Grund. Ursache (aus Produktionsdaten belegt): `buildLage(cacheOnly)` lieferte fuer
-`bf-cem-ince-mandatsbriefing-2026-12-05` nur einen Shell ohne Absaetze. Der alte
+`bf-pilotmandat-mandatsbriefing-2026-12-05` nur einen Shell ohne Absaetze. Der alte
 Code reichte `null`/Shell weiter, der Speicher nullte den gueltigen Lagetext und
 blockierte korrekt mit `BRIEFING_VOLLTEXT_ERHALT` — ohne sichtbaren Grund. Der
 vorhandene Lagetext und seine `lageAnsicht` sind unveraendert gueltig (2 Absaetze,

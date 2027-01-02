@@ -569,7 +569,7 @@ check("D5 die Zusammenfassung zaehlt unveraenderte Objekte getrennt",
 console.log("\nE · Struktur- und Regressionsriegel");
 
 check("E1 keine mandantenspezifische Sonderlogik (kein Klarname, kein Default-Mandant)",
-  !/cem|ince/i.test(modulQuelle) && !/cem|ince/i.test(werkzeugQuelle));
+  !/pilotmandat/i.test(modulQuelle) && !/pilotmandat/i.test(werkzeugQuelle));
 check("E2 keine fest codierten Geografien ausser den beiden belegten Altfehlerformen",
   (modulQuelle.match(/geo-land-[a-z]+/g) || []).length === 0,
   modulQuelle.match(/geo-land-[a-z]+/g));

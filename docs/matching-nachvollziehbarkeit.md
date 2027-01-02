@@ -301,7 +301,7 @@ Erhebung am 2026-07-28 über `mcp__Supabase__execute_sql`, Projekt
 
 | Mandant | Zeilen | versch. Vorgänge | Rang min–max | ohne Score | Ähnlichkeit min–max | leere `matched_features` | leere `filters` | ältestes | jüngstes |
 |---|---|---|---|---|---|---|---|---|---|
-| `cem-ince` | 77 | 77 | 1–20 | 0 | −0,0735 … 0,3525 | 63 | 77 | 15.07. 04:03 | 28.07. 08:16 |
+| `pilotmandat` | 77 | 77 | 1–20 | 0 | −0,0735 … 0,3525 | 63 | 77 | 15.07. 04:03 | 28.07. 08:16 |
 | `ottilie-paola-klein-2` | 47 | 47 | 1–20 | 0 | 0,0000 … 0,3969 | 38 | 47 | 20.07. 20:04 | 26.07. 07:58 |
 | `max-mustermann` | 46 | 46 | 1–20 | 0 | 0,0000 … 0,3542 | 38 | 46 | 19.07. 20:05 | 26.07. 04:03 |
 | `annika-klose` | 36 | 36 | 1–20 | 0 | 0,1787 … 0,4085 | 34 | 36 | 20.07. 20:03 | 28.07. 08:02 |
@@ -384,7 +384,7 @@ sie **ohne Erfindungszwang** zu bauen (§11).
 | c) Mehrere Rollen/Ausschüsse/Ebenen je Profil? | **Ausschüsse ja** (`ausschuesse` und `stellvertretende_ausschuesse` sind Arrays). **Rolle nein** (`rolle` ist ein einzelnes Textfeld, ebenso `regierungsrolle`). **Politische Ebene nein** (`politische_ebene`, ein Textfeld) |
 | d) Werden Profile aktualisiert oder versioniert? | **Nur aktualisiert.** `mandate_profiles` hat `created_at`/`updated_at`, aber keine Version, keine Revision, keine Historie. Der Profilhash aus `matching.js:310` ist die einzige Änderungserkennung — und er wird überschrieben |
 | e) Was passiert mit alten Ergebnissen nach einer Profiländerung? | **Nichts.** Sie bleiben unverändert stehen und sind ab diesem Moment **stillschweigend falsch zugeordnet** — berechnet gegen ein Profil, das es so nicht mehr gibt. Erst wenn derselbe Vorgang erneut in die Top-20 gerät, wird die Zeile korrigiert; alle anderen bleiben veraltet. **Das ist der schwerwiegendste inhaltliche Befund dieses Sprints** (Befund **M-3**) |
-| f) Feste Annahmen zu `cem-ince`? | **Keine in aktiver Logik.** Ein einziger Codetreffer außerhalb von Tests/Fixtures: ein *Kommentar* in `quellenarchitektur/source-mode.js:482`. `matching.js` und `storage.js` enthalten keinen Mandantennamen. Der Mandant existiert als **Daten** (77 Ergebnisse), nicht als Sonderpfad. Das Zielmodell führt keine neue Bindung ein |
+| f) Feste Annahmen zu `pilotmandat`? | **Keine in aktiver Logik.** Ein einziger Codetreffer außerhalb von Tests/Fixtures: ein *Kommentar* in `quellenarchitektur/source-mode.js:482`. `matching.js` und `storage.js` enthalten keinen Mandantennamen. Der Mandant existiert als **Daten** (77 Ergebnisse), nicht als Sonderpfad. Das Zielmodell führt keine neue Bindung ein |
 | g) Tragfähig für Bundestag, Berlin, Brandenburg und weitere Länder? | **Ja, mit einer Einschränkung.** Das Matching ist ebenen- und länderneutral: es kennt nur Partei/Ausschuss/Region/Thema und keine Ebenenlogik. Genau das ist zugleich die Grenze — `political_level` beeinflusst das Ergebnis **gar nicht**, ein Landesprofil und ein Bundesprofil werden identisch behandelt. Das ebenenbewusste Ranking liegt in `scoring.js` und ist ausgeschaltet (OP-22). Für Punkt 23 ist das **kein Blocker**: 23B speichert nur, was berechnet wurde |
 
 ---
@@ -730,7 +730,7 @@ Alle Production-Abfragen dieses Sprints waren reine `SELECT`-Anweisungen über
 | 7 | Zeilenzahlen über 8 Tabellen | SELECT |
 | 8 | Verteilung je Mandant | SELECT |
 | 9 | Duplikate, Waisen, Kennungsformat, Rangkollisionen | SELECT |
-| 10 | `created_at`-Histogramm `cem-ince` | SELECT |
+| 10 | `created_at`-Histogramm `pilotmandat` | SELECT |
 | 11 | Rangverteilung | SELECT |
 | 12 | Abdeckung Vorgänge, Alter, KO-Änderungen | SELECT |
 | 13 | Payload-Schlüssel der Briefings (`jsonb_object_keys`) | SELECT |
@@ -1359,7 +1359,7 @@ es ausdrücklich nicht.**
 
 **Migration angewendet:** `supabase/migrations/20260728_matching_audit.sql`, ausschließlich
 diese eine Datei, am **2026-07-28, 20:20:57 UTC**. Erst nach bestätigtem Ruhefenster: ein erster
-Anlauf um 20:09 UTC wurde verworfen, weil die Sperren `crawl-cem-ince` (bis 20:19:29 UTC) und
+Anlauf um 20:09 UTC wurde verworfen, weil die Sperren `crawl-pilotmandat` (bis 20:19:29 UTC) und
 `global-understanding` (bis 20:16:08 UTC) aus dem laufenden 20:00-UTC-Cron noch aktiv waren.
 Erneute Prüfung um 20:19:30 UTC: 0 aktive Pipeline-Sperren, 0 laufende Fremdprozesse, 0 Sperren
 auf `matching_results`.
@@ -1723,10 +1723,10 @@ seinem Zeitlimit:
 Die beiden 28.07.-Läufe liegen **vor** der Flag-Aktivierung — das Zeitlimit ist also
 **kein Effekt der Auditpersistenz**, sondern Bestandsverhalten. Folge: ein Lauf
 erreicht nur einen Teil der Mandanten, und die Auditabdeckung hängt daran. Im
-Erstlauf wurde `annika-klose` vollständig verarbeitet; `cem-ince` wurde als nächster
+Erstlauf wurde `annika-klose` vollständig verarbeitet; `pilotmandat` wurde als nächster
 begonnen, erreichte die Matching-Stufe aber nicht mehr — belegt über
 `profile_embeddings`, weil `saveProfileEmbedding` der **erste** Schritt von
-`runMatchingCore` ist (`matching.js:445`) und dort für `cem-ince` weiterhin der
+`runMatchingCore` ist (`matching.js:445`) und dort für `pilotmandat` weiterhin der
 28.07. steht. Genau so soll es aussehen: ein Mandant, der die Stufe nicht erreicht,
 hinterlässt **keine** Laufzeile, **keinen** halben Zustand und **keinen** Fehler.
 Aufgenommen als **OP-25**.
@@ -2546,7 +2546,7 @@ und ist ausdrücklich nicht erfolgt.
   Spaltennamen (`cost_usd`, `modell`, `name`, `key`) — keine Anwendungsfehler.
 - **`pipeline_locks`:** **keine** `matching-<mandant>`-Sperre mehr vorhanden — die
   Matching-Sperre wurde sauber freigegeben. Verbleibend: `global-understanding`
-  (16:04:47, **abgelaufen** 16:14:47) und `crawl-cem-ince` (16:04:13, TTL bis
+  (16:04:47, **abgelaufen** 16:14:47) und `crawl-pilotmandat` (16:04:13, TTL bis
   16:19:13) — beides Sperren des **Crawl**-Pfads, nicht des Matchings, und beide
   laufen regulär per TTL ab.
 
@@ -2704,7 +2704,7 @@ Bewertung entlang der acht geforderten Kriterien:
 | Neue/dünne Profile | werden **nicht** geschützt | Lage bleibt leer statt erfunden |
 | Erklärbarkeit | „Ähnlichkeit unter 0,22" sagt dem Nutzer nichts | jeder Vorgang trägt seinen Grund |
 | Stabilität über Läufe | C schwankt konstruktionsbedingt | deterministisch |
-| Eignung Cem / Berlin / Brandenburg | eine globale Zahl behandelt Ebenen ungleich | ebenenunabhängig — Merkmale gelten überall |
+| Eignung Pilotmandat / Berlin / Brandenburg | eine globale Zahl behandelt Ebenen ungleich | ebenenunabhängig — Merkmale gelten überall |
 
 ## 46 · Empfohlene Produktregel
 

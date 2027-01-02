@@ -7,7 +7,7 @@ Drucksachen-Dokument im Bestand liegen muss.
 ## 1 · Warum das nötig war (gemessen)
 
 Der Terminkalender läuft seit 20.11. täglich und liefert echte Daten. Für das Profil
-`cem-ince` am 30.11.2026, 09:00 Berlin:
+`pilotmandat` am 30.11.2026, 09:00 Berlin:
 
 | Quelle | Befund |
 |---|---|

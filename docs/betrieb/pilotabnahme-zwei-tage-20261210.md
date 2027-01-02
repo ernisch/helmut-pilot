@@ -1,4 +1,4 @@
-# Zweitägige Pilotabnahme für Cem
+# Zweitägige Pilotabnahme für das Pilotmandat
 
 Stand 10.12.2026. Betriebszeiten in Europe/Berlin. Die Produktionsabfragen
 waren lesend. Der lokale Nachweis verwendet synthetische Quellen, ein
