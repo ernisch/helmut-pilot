@@ -106,6 +106,19 @@ async function parallelesSchreiben() {
     } finally { offen.schliessen(); await offen.result; }
   }
 
+  // Der Arbeitsstart hat die Sperre schon, sein Nachweis wartet aber länger, als die App zuhört (5 Sekunden).
+  offen = barrier("lock table helmut_loeschschutz.ausfuehrungen in share mode;");
+  await offen.bereit;
+  const nachFrist = randomUUID();
+  const spaeterStart = new Promise(fertig => execFile(binary("psql"), [...psqlArgs, "-c", beginnen.replace(lauf, nachFrist)], { cwd: repo, env }, (fehler, aus, err) => fertig(aus + err)));
+  await new Promise(weiter => setTimeout(weiter, 4300));
+  offen.schliessen(); await offen.result;
+  const startmeldung = await spaeterStart;
+  pruefe("Wird ein Arbeitsstart erst nach seiner Frist fertig, hinterlässt er keinen Ausführungsnachweis", () => {
+    assert.match(startmeldung, /mandatsloeschung-frist/);
+    assert.equal(sql("select count(*) from helmut_loeschschutz.ausfuehrungen where ausfuehrung=" + quote(nachFrist)), "0");
+  });
+
   // Die Sperre ist frei, aber ein wartender Auftrag des Mandats ist noch in Arbeit, bis die App nicht mehr zuhört.
   offen = barrier("select 1 from public.helmut_jobs where idempotency_key='test-parallel-zwei' for update;");
   await offen.bereit;
@@ -167,6 +180,89 @@ async function parallelesSchreiben() {
     assert.throws(() => schreibe("insert into public.profiles(id,name) values (" + m + ",'Neu')"), /P0001: mandatsloeschung-gesperrt/);
   });
   sql("delete from public.llm_usage where id like 'kosten-parallel-%'; delete from public.helmut_store where id='main-p-synthetisch-anderes'");
+}
+
+// Am 02.01.2027 dauerte in Production jeder Schreibvorgang an einem Analyseauftrag 1,2 Sekunden: Der Schutz las den ganzen
+// Speicher statt einer Zeile, aber erst mit frischer Statistik. Gezählt werden deshalb die Vollscans, nicht die Zeit.
+function normalbetriebOhneVollscan() {
+  const zeilen = 6000, kennung = n => "encode(sha256(convert_to('d'||(" + n + "),'UTF8')),'hex')";
+  const fassung = n => "encode(sha256(convert_to('q'||(" + n + "),'UTF8')),'hex')";
+  const versteckt = "synthetisch-verdeckt", leser = versteckt + "-news";
+  // Jede 30. Fassung ist persönlich, die Rohzeile dahinter aber amtlich: Nur der Speicher kennt dann das Mandat.
+  sql("insert into public.raw_documents(id,source_id,source_type) select 'rd-'||" + kennung("g") + ",'amt','amtlich' from generate_series(1," + zeilen + ") g;" +
+    "insert into public.helmut_store(id,data) select 'main-rohstand-'||" + kennung("g") + "||'-'||" + fassung("g") + ",jsonb_build_object('quellenHash'," + fassung("g") +
+    ",'dokument',jsonb_build_object('id','rd-'||" + kennung("g") + ",'source_id',case when g%30=0 then " + quote(leser) + " else 'amt' end," +
+    "'source_type',case when g%30=0 then 'person' else 'amtlich' end,'text',repeat(" + kennung("g") + ",16))) from generate_series(1," + zeilen + ") g;" +
+    "insert into helmut_loeschschutz.entfernte_rohdokumente select 'rd-'||" + kennung("-g") + " from generate_series(1," + zeilen + ") g");
+  const payload = n => "(select jsonb_build_object('dokumentIds',jsonb_build_array('rd-'||" + kennung(n) + "),'quellenstaende',jsonb_build_object('rd-'||" +
+    kennung(n) + "," + fassung(n) + ")))";
+  const einreihen = (key, n) => "select public.helmut_enqueue_job_mit_outbox('document_understanding'," + quote(key) + "," + quote(tag + "T00Z") + "," +
+    payload(n) + ",now() - interval '1 minute',80::smallint,3,null,1);";
+  for (let n = 1; n <= 8; n++) sql(einreihen("test-scan-" + n, n * 30));
+  const ids = sql("select id from public.helmut_jobs where idempotency_key like 'test-scan-%' order by idempotency_key").split("\n");
+  const tabellen = ["helmut_store", "raw_documents"].map(name => "'public." + name + "'::regclass")
+    .concat("'helmut_loeschschutz.entfernte_rohdokumente'::regclass").join(",");
+  const scans = "select 'SCANS='||coalesce(sum(seq_scan),0) from pg_stat_xact_all_tables where relid in (" + tabellen + ");";
+  const zaehle = (einstellung, befehle) => {
+    const werte = [...sql("begin; " + einstellung + scans + befehle + scans + "rollback").matchAll(/SCANS=(\d+)/g)].map(m => Number(m[1]));
+    assert.equal(werte.length, 2);
+    return werte[1] - werte[0];
+  };
+  const arbeit = {
+    "Auftrag ändern": "update public.helmut_jobs set status='wartend',last_error=null where id=" + quote(ids[0]) + ";",
+    "Einzelclaim und Arbeitsstart": "select * from public.helmut_claim_job_by_id(" + quote(ids[1]) + ",'scan',300000);" +
+      "select public.helmut_mandatsarbeit_start(" + quote(ids[1]) + ",'scan'," + quote(randomUUID()) + ",null,1);",
+    "Sammelclaim": "select id from public.helmut_claim_tagesarbeit('scan',5,300000,array['document_understanding']);",
+    "Einreihen": einreihen("test-scan-neu", 900),
+    "Rohfassung und Rohzeile": "insert into public.helmut_store(id,data) values ('main-rohstand-'||" + kennung("0") + "||'-'||" + fassung("0") +
+      "," + json({ dokument: { source_type: "person", source_id: leser } }) + ") on conflict (id) do update set data=excluded.data;" +
+      "insert into public.raw_documents(id,source_id,source_type) values ('rd-'||" + kennung("0") + "," + quote(leser) + ",'person') on conflict (id) do update set title='x';"
+  };
+  const messen = (stand, einstellung = "") => pruefe("Normalbetrieb liest weder Speicher noch Rohzeilen vollständig: " + stand, () => {
+    assert.deepEqual(Object.fromEntries(Object.entries(arbeit).map(([name, befehle]) => [name, zaehle(einstellung, befehle)])),
+      Object.fromEntries(Object.keys(arbeit).map(name => [name, 0])));
+  });
+  messen("vor der ersten Statistik");
+  sql("analyze public.helmut_store; analyze public.raw_documents; analyze public.helmut_jobs; analyze helmut_loeschschutz.entfernte_rohdokumente");
+  messen("mit frischer Statistik");
+  messen("mit allgemeinem Plan", "set local plan_cache_mode='force_generic_plan';");
+  messen("mit Einzelplan", "set local plan_cache_mode='force_custom_plan';");
+  pruefe("Gegenprobe: Ein echter Vollscan wird gezählt", () =>
+    assert.equal(zaehle("", "select count(*) from public.helmut_store where data='1';"), 1));
+
+  sql("insert into helmut_loeschschutz.sperren(mandat_hash) values (helmut_loeschschutz.schluessel(" + quote(versteckt) + "))");
+  pruefe("Der Schutz erkennt das gesperrte Mandat weiter allein an der gespeicherten Fassung", () => {
+    assert.throws(() => sql(einreihen("test-scan-gesperrt", 900)), /analyse-eingang-mandatsgesperrt/);
+    sql(einreihen("test-scan-frei", 901));
+    assert.equal(sql("select uebernommen from public.helmut_claim_tagesauftrag(" + quote(ids[1]) + ",'scan',300000)"), "f");
+    sql("update public.helmut_jobs set status='wartend' where id=" + quote(ids[0]));
+    assert.equal(sql("select status||' '||last_error from public.helmut_jobs where id=" + quote(ids[0])), "fehlgeschlagen mandatsloeschung");
+  });
+  pruefe("Ein endgültig entferntes Rohdokument bleibt gesperrt, als Liste und als einzelner Wert", () => {
+    for (const form of ["jsonb_build_array('rd-'||" + kennung("1") + ",'rd-'||" + kennung("-7") + ")", "to_jsonb('rd-'||" + kennung("-7") + ")"]) {
+      assert.throws(() => sql("insert into public.helmut_jobs(job_type,idempotency_key,freshness_window,payload) values " +
+        "('document_understanding','test-scan-entfernt','x',jsonb_build_object('dokumentIds'," + form + "))"), /analyse-eingang-mandatsgesperrt/);
+    }
+  });
+}
+
+// Alte Einträge eines gesperrten Mandats dürfen mitgeschrieben werden, neue nicht. Auch ein gekürzter alter Eintrag ist kein neuer.
+function alteEintraegeBleibenSchreibbar() {
+  const alt = { id: "alt", politicianId: testMandat, text: "x" }, amtlich = { id: "amt", politicianId: nachbar };
+  const setzen = (id, feld, liste) => sql("update public.helmut_store set data=jsonb_set(data,'{" + feld + "}'," + json(liste) + ") where id=" + quote(id));
+  sql("insert into public.helmut_store(id,data) values ('test-auth','{}') on conflict do nothing");
+  for (const [id, feld] of [["test-auth", "auditEvents"], ["main", "rawItems"]]) {
+    sql("alter table public.helmut_store disable trigger helmut_mandatsloeschung_storeschutz");
+    setzen(id, feld, [alt]);
+    sql("alter table public.helmut_store enable trigger helmut_mandatsloeschung_storeschutz");
+    pruefe("Nur ein neuer Eintrag eines gesperrten Mandats wird abgewiesen: " + feld, () => {
+      setzen(id, feld, [amtlich, alt]);
+      assert.throws(() => setzen(id, feld, [amtlich, alt, { ...alt, id: "neu" }]), /mandatsloeschung-gesperrt/);
+      assert.throws(() => setzen(id, feld, [amtlich, { ...alt, text: "y" }]), /mandatsloeschung-gesperrt/);
+      setzen(id, feld, [{ id: "alt", politicianId: testMandat }]);
+      setzen(id, feld, []);
+    });
+  }
 }
 
 async function main() {
@@ -439,6 +535,8 @@ async function main() {
     assert.equal(handlerStarts, 0);
     assert.equal(sql("select count(*) from helmut_loeschschutz.ausfuehrungen where job_id=" + quote(spaeterJob)), "0");
   });
+  normalbetriebOhneVollscan();
+  alteEintraegeBleibenSchreibbar();
   console.log(checks + " native Abnahmefälle bestanden");
 }
 

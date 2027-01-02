@@ -100,20 +100,37 @@ create index helmut_mandatsloeschung_rohstand_schluessel
   on public.helmut_store ((right(id,139)))
   where id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$';
 
+-- Runs inside every write, enqueue and claim of an analysis job. Each document ID is looked up on its own through the two
+-- indexes. OFFSET 0 keeps the planner from joining the whole of helmut_store instead: it expects 100 IDs per job, and with
+-- fresh statistics one full scan looked cheaper than 100 lookups (1.2 s per job in Production on 2027-01-02).
+-- The plan does not depend on the IDs, so it is made once per connection.
 create function helmut_loeschschutz.rohmandate(typ text, payload jsonb)
-returns setof text language sql set search_path = pg_catalog as $$
-  with ids as (
-    select id from jsonb_array_elements_text(case when typ = 'document_understanding'
-      and jsonb_typeof(payload->'dokumentIds') = 'array' then payload->'dokumentIds' else '[]'::jsonb end) r(id)
-  ), quellen as (
-    select d.source_id from ids r join public.raw_documents d on d.id=r.id where d.source_type='person'
-    union
-    select s.data->'dokument'->>'source_id' from ids r
-    join public.helmut_store s on right(s.id,139) =
-      '-rohstand-' || substring(r.id from 4) || '-' || (payload->'quellenstaende'->>r.id)
-    where s.id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$' and s.data->'dokument'->>'source_type'='person' and s.data->'dokument'->>'id'=r.id
-  )
-  select distinct m from quellen cross join lateral helmut_loeschschutz.personenreferenz_aktuell(source_id) m
+returns setof text language plpgsql set search_path = pg_catalog set plan_cache_mode = force_generic_plan as $$
+begin
+  if typ is distinct from 'document_understanding' or jsonb_typeof(payload->'dokumentIds') is distinct from 'array' then
+    return;
+  end if;
+  return query
+    select distinct m from jsonb_array_elements_text(payload->'dokumentIds') r(id)
+    cross join lateral (
+      select d.source_id from public.raw_documents d where d.id=r.id and d.source_type='person'
+      union all
+      select s.data->'dokument'->>'source_id' from public.helmut_store s
+      where right(s.id,139) = '-rohstand-' || substring(r.id from 4) || '-' || (payload->'quellenstaende'->>r.id)
+        and s.id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$'
+        and s.data->'dokument'->>'source_type'='person' and s.data->'dokument'->>'id'=r.id
+      offset 0
+    ) quellen
+    cross join lateral helmut_loeschschutz.personenreferenz_aktuell(quellen.source_id) m;
+end $$;
+
+-- Same strings as the jsonb operator "?" accepts, so that removed documents are looked up by key, not read in full.
+create function helmut_loeschschutz.dokumentkennungen(wert jsonb)
+returns setof text language sql immutable set search_path = pg_catalog as $$
+  select e#>>'{}' from jsonb_array_elements(case jsonb_typeof(wert) when 'array' then wert
+    when 'object' then (select jsonb_agg(k) from jsonb_object_keys(wert) k)
+    when 'string' then jsonb_build_array(wert) end) e
+  where jsonb_typeof(e)='string'
 $$;
 
 -- Job row triggers cover both enqueue variants, both normal claims and the
@@ -152,9 +169,9 @@ begin
       end if;
     end loop;
     if new.job_type = 'document_understanding' and exists (
-        select from helmut_loeschschutz.entfernte_rohdokumente r
-        where new.payload->'dokumentIds' ? r.id and not exists (
-          select from public.raw_documents d where d.id = r.id and d.source_type is distinct from 'person')) then
+        select from helmut_loeschschutz.dokumentkennungen(new.payload->'dokumentIds') k
+        where exists (select from helmut_loeschschutz.entfernte_rohdokumente r where r.id = k offset 0) and not exists (
+          select from public.raw_documents d where d.id = k and d.source_type is distinct from 'person' offset 0)) then
       if claim then return null; end if;
       raise exception 'analyse-eingang-mandatsgesperrt';
     end if;
@@ -481,6 +498,12 @@ returns text language sql immutable set search_path = pg_catalog as $$
   select case when item->>'sourceType'='person' or item->>'sourceType' is null then item->>'sourceId' end
 $$;
 
+-- An unchanged entry is found by hash. Only the others need the containment test, which reads the whole old array each time.
+create function helmut_loeschschutz.eintraege(liste jsonb)
+returns setof jsonb language sql immutable set search_path = pg_catalog as $$
+  select jsonb_array_elements(case when jsonb_typeof(liste)='array' then liste end)
+$$;
+
 create function helmut_loeschschutz.storeschuetzen()
 returns trigger language plpgsql security definer set search_path = pg_catalog as $$
 declare
@@ -524,7 +547,8 @@ begin
     foreach mandat in array array['users','assignments','dailyInputs','auditEvents','systemErrors'] loop
       if new.data->mandat is distinct from daten_vorher->mandat then
         for eintrag in select item from jsonb_array_elements(new.data->mandat) item
-          where not coalesce(daten_vorher->mandat @> jsonb_build_array(item),false)
+          where case when item in (select helmut_loeschschutz.eintraege(daten_vorher->mandat)) then false
+            else not coalesce(daten_vorher->mandat @> jsonb_build_array(item),false) end
         loop
           if eintrag->>'politicianId' is not null then
             perform helmut_loeschschutz.bestehe_schreibfreigabe(eintrag->>'politicianId');
@@ -551,7 +575,8 @@ begin
     for eintrag in select item from jsonb_array_elements(neu) item
       where (item ?| array['politicianId','profileId','user_id']
         or item->>'sourceType' = 'person' or item->>'sourceId' like '%-news%')
-        and not coalesce(alt @> jsonb_build_array(item),false)
+        and case when item in (select helmut_loeschschutz.eintraege(alt)) then false
+          else not coalesce(alt @> jsonb_build_array(item),false) end
     loop
       for mandat in select id from (
         select helmut_loeschschutz.blob_eigentuemer(eintrag) id

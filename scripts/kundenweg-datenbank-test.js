@@ -306,6 +306,58 @@ async function kundenweg({ db, post, basis, adminPasswort }) {
   r = await admin.post("/api/admin/users", { email: "clara3@example.com", name: "Clara Clausen", role: "abgeordneter", politicianId: "clara-clausen" });
   pruefe("Kennung eines gelöschten Mandats: klare Absage statt Störung", r.status === 409 && /gelöschten Mandat/.test(r.data?.error), r.text.slice(0, 200));
 
+  // Die Probelöschung der Freischaltung: ein erfundenes Mandat, das nie aktiv wird.
+  schritt = "Inaktives Probemandat";
+  const probe = "pruef-loeschprobe-20270102", kosten = require("../lib/helmut/betriebskosten-budget"), { isActiveMandate } = require("../lib/helmut/tenant-context");
+  const vertrag = { profileId: A.id, contractHash: "probe" };
+  const zulassung = ids => ({ HELMUT_BETRIEBSZULASSUNG_JSON: JSON.stringify({ version: 1, budgetContractHash: vertrag.contractHash, profileIds: ids }) });
+  const kiFrei = async ids => { try { return kosten.pruefeProfile(vertrag, await db.storage.listFullProfiles(), zulassung(ids)).profileIds.join(); } catch (e) { return e.message; } };
+  const bestand = await db.storage.listFullProfiles(), V = require("../lib/helmut/profile-validation");
+  const zugelassen = bestand.filter(p => isActiveMandate(p) && !V.isDisabled(p) && V.validateProfile(p).usable).map(p => p.id).sort();
+  pruefe("Vorher sind die KI-Aufrufe der zugelassenen Kunden frei", zugelassen.length > 0 && await kiFrei(zugelassen) === zugelassen.join(), await kiFrei(zugelassen));
+  r = await admin.post(`/api/admin/profile/${probe}`, { fullName: "Petra Probe", party: "SPD", faction: "SPD", state: "Berlin", committee: "Petitionsausschuss", profileActive: false });
+  const angelegt = (await db.storage.listFullProfiles()).find(p => p.id === probe);
+  pruefe("Das Mandat entsteht inaktiv", r.status === 200 && r.data.profile?.profileActive === false && angelegt && !isActiveMandate(angelegt)
+    && db.psql(`select count(*) from profiles where id='${probe}'`) === "1", r.text.slice(0, 300));
+  pruefe("Kein Konto, keine Einladung", !/pruef-loeschprobe/.test((await admin.get("/api/admin/users")).text));
+  pruefe("Die KI-Aufrufe der anderen Kunden bleiben frei", await kiFrei(zugelassen) === zugelassen.join(), await kiFrei(zugelassen));
+  await admin.post(`/api/admin/profile/${probe}`, { profileActive: true });
+  pruefe("Gegenprobe: Aktiv geschaltet würde es alle KI-Aufrufe sperren", /aktive-profile-abweichend/.test(await kiFrei(zugelassen)), await kiFrei(zugelassen));
+  await admin.post(`/api/admin/profile/${probe}`, { profileActive: false });
+  pruefe("Die Löschkarte der Verwaltung zeigt das inaktive Mandat", (await admin.get("/api/admin/overview")).data?.mandates?.some(m => m.id === probe));
+  r = await admin.post(`/api/privacy/delete?politicianId=${probe}`, { confirm: "DELETE" });
+  pruefe("Löschen ohne Reste, KI-Aufrufe weiter frei", r.data?.ok === true && r.data.loeschstatus === "vollzogen" && !fundorte(db, `${probe}|Petra Probe`).length
+    && await kiFrei(zugelassen) === zugelassen.join(), `${r.text.slice(0, 200)} ${fundorte(db, `${probe}|Petra Probe`)}`);
+
+  // Die App gibt auf, die Datenbank arbeitet weiter. Gemeldet wird trotzdem nur, was gespeichert ist.
+  schritt = "Löschung mit unklarem Ausgang";
+  const echt = globalThis.fetch;
+  const gesperrt = id => db.psql(`select helmut_loeschschutz.gesperrt('${id}')`) === "t";
+  const halte = (sqlText, sekunden) => {
+    const kind = spawn("psql", ["-Xq", "-h", "127.0.0.1", "-p", process.env.HELMUT_TEST_PG_PORT, "-U", process.env.HELMUT_TEST_PG_USER,
+      "-d", db.psql("select current_database()"), "-c", `begin; ${sqlText}; select pg_sleep(${sekunden}); commit`],
+    { env: { PATH: process.env.PATH, PGPASSWORD: process.env.PGPASSWORD || "" }, stdio: "ignore" });
+    return once(kind, "exit");
+  };
+  for (const [nr, name, funktion, halten] of [
+    [1, "Verbindung reißt beim Sperren ab", "sperren", id => `select 1 from helmut_jobs where tenant_id='${id}' for update`],
+    [2, "Verbindung reißt beim Vollzug ab", "vollzug", () => "select 1 from helmut_store where id='main' for update"]]) {
+    const id = `pruef-unklar-${nr}`;
+    await admin.post(`/api/admin/profile/${id}`, { fullName: `Paula Unklar ${nr}`, party: "SPD", state: "Berlin", profileActive: false });
+    db.psql(`insert into helmut_jobs(job_type,tenant_id,payload,idempotency_key,freshness_window) values('mandate_projection','${id}','{"mandatsId":"${id}"}','unklar-${nr}','2027-01-01')`);
+    let ende = null, abgebrochen = 0;
+    globalThis.fetch = async (url, o) => {
+      if (abgebrochen || !String(url).endsWith(`/rpc/helmut_mandatsloeschung_${funktion}`)) return echt(url, o);
+      abgebrochen = 1; ende = halte(halten(id), 4); await warte(500);
+      // Die Anfrage ist unterwegs und wartet in der Datenbank, dann endet die Verbindung.
+      return echt(url, { ...o, signal: AbortSignal.timeout(1000) }).catch(() => { throw new TypeError("fetch failed"); });
+    };
+    try { r = await admin.post(`/api/privacy/delete?politicianId=${id}`, { confirm: "DELETE" }); } finally { globalThis.fetch = echt; }
+    await ende;
+    pruefe(`${name}: Die Datenbank wirkt trotzdem, gemeldet wird der gespeicherte Stand`, abgebrochen === 1 && r.status === 200 && gesperrt(id)
+      && r.data?.ok === true && r.data.loeschstatus === "vollzogen" && !fundorte(db, `${id}|Paula Unklar ${nr}`).length, `${r.status} ${r.text.slice(0, 200)}`);
+  }
+
   schritt = "Mandat löschen";
   const cookie = A.g.cookie;
   process.env.HELMUT_MANDATSLOESCHUNG_V1 = "";
