@@ -53,9 +53,14 @@ async function rufeAb(weg) {
   });
   await test("Die pausierten Pressewege und die Einzelpublikation würden an der Schranke scheitern", async () => {
     for (const weg of [...WEGE.scheiternd, ...WEGE.nachgesperrt]) A.match(Q.quelleGesperrt(quelle(weg)) || "", /quellenrechte-gesperrt/, weg[0]);
-    for (const id of ["rp-be-landesregierung", "rp-bb-landesparlament", "rp-rbb24-politik"]) {
-      const { abgerufen, gesperrt } = await rufeAb([...WEGE.scheiternd, ...WEGE.nachgesperrt].find(w => w[0] === id));
-      A(gesperrt.length >= 1, id); A.deepEqual(abgerufen, [], id);
+    const { abgerufen, gesperrt } = await rufeAb(WEGE.nachgesperrt[0]);
+    A(gesperrt.length >= 1); A.deepEqual(abgerufen, []);
+    // Ohne Lesecode (Quellenabbau Schritt G) erreichen diese zwei Wege nicht einmal mehr die Schranke.
+    for (const id of ["rp-be-landesregierung", "rp-bb-landesparlament"]) {
+      const weg = WEGE.scheiternd.find(w => w[0] === id);
+      let abrufe = 0;
+      await A.rejects(C.crawlSource(quelle(weg), { fetchUrl: async () => { abrufe++; } }), /^Error: lesecode-entfernt$/, id);
+      A.equal(abrufe, 0, id);
     }
     const { bekanntgabe } = require("../lib/helmut/quellen-fachpublikationen").QUELLEN.find(q => q.bekanntgabe);
     A.throws(() => schranke(bekanntgabe, { allowedHost: "bibb.de" }), /quellenrechte-gesperrt/);

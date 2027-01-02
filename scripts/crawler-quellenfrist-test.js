@@ -166,18 +166,26 @@ test("google-post-gesperrt", async () => {
 });
 
 test("sonderweg-kombination", async () => {
-  const adapter = require("../lib/helmut/sachsen-medienservice");
-  const controller = new AbortController(); let calls = 0;
-  const source = { ...direct, id: adapter.SOURCE_ID, url: adapter.SOURCE_URL, type: "government", crawlMethod: "structured_download" };
-  const result = await crawler.crawlAllSources([source], {
-    abbruchSignal: controller.signal,
-    fetchUrl: async (_url, _depth, deps) => {
-      calls++; assert.equal(deps.allowedHost, adapter.HOST);
-      assert.ok(deps.abbruchSignal); assert.notEqual(deps.abbruchSignal, controller.signal, "Lokale Adapterfrist und Quellensignal sind kombiniert");
-      return new Promise((_, reject) => { deps.abbruchSignal.addEventListener("abort", () => reject(deps.abbruchSignal.reason), { once: true }); controller.abort(); });
-    }
-  });
-  assert.equal(calls, 1); assert.equal(result.results[0].ok, false);
+  const cellar = require("../lib/helmut/quellen-eurlex-cellar");
+  const { PARLAMENTSDATEN_QUELLEN } = require("../lib/helmut/quellenarchitektur/seeds/parlamentsdaten-quellen");
+  const source = { ...PARLAMENTSDATEN_QUELLEN.find(q => q.id === "eurlex-amtsblatt-l-rss"), active: true };
+  const controller = new AbortController(), lokal = new AbortController(); let calls = 0;
+  const original = cellar.crawl;
+  // Ein Sonderweg mit eigenem Abbruchsignal; der vorangehende Feedabruf scheitert.
+  cellar.crawl = ({ fetchUrl }) => fetchUrl("https://example.invalid/sonderweg", 0, { abbruchSignal: lokal.signal });
+  try {
+    const result = await crawler.crawlAllSources([source], {
+      abbruchSignal: controller.signal,
+      fetchUrl: async (url, _depth, deps) => {
+        if (!url.endsWith("/sonderweg")) throw new Error("synthetischer Feedfehler");
+        calls++;
+        assert.ok(deps.abbruchSignal); assert.notEqual(deps.abbruchSignal, controller.signal, "Lokales und Quellensignal sind kombiniert");
+        assert.notEqual(deps.abbruchSignal, lokal.signal);
+        return new Promise((_, reject) => { deps.abbruchSignal.addEventListener("abort", () => reject(deps.abbruchSignal.reason), { once: true }); controller.abort(); });
+      }
+    });
+    assert.equal(calls, 1); assert.equal(result.results[0].ok, false);
+  } finally { cellar.crawl = original; }
 });
 
 test("absolute-frist-parser", async () => {
