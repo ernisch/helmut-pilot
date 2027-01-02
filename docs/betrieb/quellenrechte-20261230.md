@@ -200,7 +200,8 @@ Die Anzeigeregel steht an einer Stelle: `lib/helmut/quellenrechte-anzeige.js`.
   sind. Ohne gültigen Beleg zählt jeder verknüpfte Beitrag. Ungelesene gesperrte Beiträge entfallen als Quelle.
 - **Titelquellen (`titel`):** Ein Vorgang, dessen Text aus ihnen stammt, erscheint nicht. Einzelne Radarmeldungen zeigen weiter Überschrift, Datum
   und Link ohne Text. Vorher erschien bei Altbestand auch der Text.
-- **Bundestagstermine** über den Faktenweg `bt-termine-*` bleiben erlaubt.
+- **Bundestagstermine** über den Faktenweg `bt-termine-*` bleiben erlaubt. Seit dem 02.01.2027 kennt der Code denselben Weg für 20 weitere
+  Ausschüsse ([Adressen](bundestag-faktenbetrieb-20261118.md)). Abgerufen wird er erst nach Migration `20270102210000`.
 - **Kein Nachrücken:** Ausgeblendete Vorgänge ersetzt das Lesefenster nicht durch ältere. Bleibt nichts übrig, gilt der vorhandene Leerzustand.
 - **Verwaltung:** Der Datenstand nennt drei Anzahlen: aus gesperrten Quellen, ohne Textfreigabe, mit unbelegter Textherkunft. Kunden sehen davon nichts.
 - **Rückweg:** Die Änderung zurücknehmen. Es gibt keine Migration und keine Datenänderung. Erhält ein Herausgeber eine Freigabe in der Liste, erscheinen

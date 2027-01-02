@@ -9,7 +9,7 @@ const tests = [], test = (name, fn) => tests.push([name, fn]);
 const q = B.QUELLEN[1], url = n => `https://www.bundestag.de/resource/blob/1231438/fixture-${n}.pdf`;
 test("Plenum und Sitzungskalender sind vor den Ausschussoriginalen fällig", () => {
   const D = require("../lib/helmut/source-demand");
-  A.deepEqual(B.QUELLEN.map(D.amtlicheMorgenPrioritaet), [40, 40, 40, 37, 36]);
+  A.deepEqual(B.QUELLEN.map(D.amtlicheMorgenPrioritaet), [40, 40, 40, 37, 36, ...Array(20).fill(40)]);
 });
 const now = () => Date.parse("2026-11-17T12:00:00Z");
 const link = (revision = 0, patch = {}) => ({ url: url(revision), listedDay: revision ? "2026-11-10" : "2026-11-05",
@@ -37,19 +37,19 @@ const rights = () => ({ id:q.id,url:q.url,rightsReviewRequired:false,
     imagesAllowed: false, aiTrainingAllowed: false, evidenceUrls: ["https://example.test/explicit-fixture-approval"] } });
 function row(revision) { return `<tr><td>10. November 2026</td><td>Wirtschaft</td><td><a href="${url(revision)}">
   ${revision ? revision + ". Ergänzungsmitteilung zur " : ""}59. Sitzung am Mittwoch, den 11. November 2026, 09:00 Uhr – nicht öffentlich</a></td></tr>`; }
-test("Genau drei Ausschussquellen plus Plenum/Kalender; keine Personen- oder Fremdquelle", () => {
-  A.equal(B.QUELLEN.length, 5); A.equal(B.QUELLEN.filter(q => q.art === "ausschuss").length, 3);
+test("Genau 23 Ausschussquellen plus Plenum/Kalender; keine Personen- oder Fremdquelle", () => {
+  A.equal(B.QUELLEN.length, 25); A.equal(B.QUELLEN.filter(q => q.art === "ausschuss").length, 23);
   A.equal(B.quelle({ ...q, rssUrl: "https://example.test/feed" }), null);
   A.equal(B.quelle({ ...q, url: q.url + "?fremd" }), null);
   A.equal(B.quelle({ ...q, id: "kalender-person" }), null);
 });
-test("Bestehender relationaler Mapper/Bedarfscompiler transportiert alle fuenf Wege einmal geteilt", async () => {
+test("Bestehender relationaler Mapper/Bedarfscompiler transportiert alle 25 Wege einmal geteilt", async () => {
   const M=require("../lib/helmut/quellenarchitektur/source-mode"), D=require("../lib/helmut/source-demand");
   const sources=B.QUELLEN.map(q=>M.toCrawlerSource({ id:q.retrievalPathId,legacy_source_id:q.id,
     url:q.url,method:q.crawlMethod,represents_type:"parliament" }));
   const plan=await D.kompiliereQuellenbedarf({ profile:[{id:"fixture-bund-a"},{id:"fixture-bund-b"}],
     jetztMs:now(),env:{},quellenFuerProfil:async()=>sources });
-  A.equal(plan.auftraege.length,5);
+  A.equal(plan.auftraege.length,25);
   for(const j of plan.auftraege){A.equal(j.tenantId,null);A.equal(j.payload.angefordertVon,2);
     A(B.quelle(j.payload.quelle));A.equal(j.payload.quelle.rssUrl,undefined);}
 });

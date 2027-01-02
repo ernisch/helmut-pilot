@@ -15,7 +15,9 @@ const SPERRE = "20261230210000_quellenrechte_sperre.sql";
 // Das Löschen der Google-Wege ist in Production angewendet (02.01.2027 08:22 UTC, dort Version 20270102082203). Hier läuft es trotzdem
 // nicht: Es verlangt exakt den Production-Bestand oder gar keinen Google-Weg, und der Prüfstand hat andere Google-Zeilen. Darum
 // stehen diese hier weiter ausgeschaltet in der Datenbank, in Production nicht mehr. Die aktiven Katalogwege sind davon unberührt.
-const NICHT_ANGEWENDET = Object.freeze(["20270102041700_google_wege_entfernen.sql"]);
+// Die Tagesordnungen weiterer Ausschüsse sind in Production noch nicht freigegeben. Mit der Anwendung dort fällt ihr Eintrag hier weg.
+const AUSSCHUSSWEGE = "20270102210000_bundestag_ausschuss_tagesordnungen.sql";
+const NICHT_ANGEWENDET = Object.freeze(["20270102041700_google_wege_entfernen.sql", AUSSCHUSSWEGE]);
 // Aktive Katalogwege ohne die Personensuche je Mandat. Eine neue Datenmigration verändert die Zahl und macht den Lauf rot,
 // bis jemand entschieden hat, ob sie in Production schon gilt.
 const WEGE_IN_PRODUCTION = 23;
@@ -63,7 +65,8 @@ function spaeterAngelegt(namen) {
 
 function katalogVorDerSperre(mandate = [mandat]) {
   const modell = require("./google-altbestand").mitAltbestand(require("../../lib/helmut/quellenarchitektur").buildFullModel());
-  const { QUELLEN } = require("../../lib/helmut/quellen-bundestag-termine");
+  // Die Wege mit eigenem Paket legt erst AUSSCHUSSWEGE an.
+  const QUELLEN = require("../../lib/helmut/quellen-bundestag-termine").QUELLEN.filter(q => q.packageId !== `pkg-${q.id}`);
   const { serienKennung } = require("../../lib/helmut/landesfakten-abruf");
   const { GOOGLE_NEWS_PUBLISHER_ID } = require("../../lib/helmut/quellenarchitektur/model");
   const neu = spaeterAngelegt(migrationen().zurueckgehalten);

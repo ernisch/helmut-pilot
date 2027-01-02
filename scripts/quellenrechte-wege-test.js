@@ -103,8 +103,8 @@ async function rufeAb(weg) {
     };
     try { return { ergebnis: await arbeit(), abrufe }; } finally { https.get = original; }
   }
-  await test("Die fünf Terminwege laufen mit der echten Schranke von der Einstiegsseite bis zum Original und speichern keinen Text", async () => {
-    A.equal(B.QUELLEN.length, 5);
+  await test("Die 25 Terminwege laufen mit der echten Schranke von der Einstiegsseite bis zum Original und speichern keinen Text", async () => {
+    A.equal(B.QUELLEN.length, 25);
     const ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:fixture\r\nDTSTART;VALUE=DATE:20270118\r\nDTEND;VALUE=DATE:20270123\r\nSUMMARY:Sitzungswoche Deutscher Bundestag\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
     for (const q of B.QUELLEN) {
       A.equal(Q.quelleGesperrt(M.toCrawlerSource(terminweg(q), katalog)), null, q.id);
@@ -146,7 +146,7 @@ async function rufeAb(weg) {
     for (const q of [{ id: "fixture" }, { crawlMethod: "rss" }, { rssUrl: meldungen[2] }, { url: meldungen[0] }]) A.match(Q.quelleGesperrt({ ...ausschuss, ...q }) || "", /quellenrechte-gesperrt/);
     await A.rejects(C.crawlSource({ ...ausschuss, active: true }, { fetchUrl: async () => A.fail("kein Abruf erlaubt") }), /nur-quellenauftrag/);
   });
-  await test("Eingeschaltet stehen die fünf Terminwege im Plan und schließen ihre Lücken im Briefing, sonst keine", () => {
+  await test("Eingeschaltet stehen die 25 Terminwege im Plan und schließen ihre Lücken im Briefing, sonst keine", () => {
     const plan = M.buildRelationalCrawlPlan({ retrievalPaths: katalogTermine.retrievalPaths.map(p => ({ ...p, activation_mode: "always_on" })), packages: [], packagePaths: [], profiles: [], legacySources: v1Sources, env: {} });
     A.deepEqual(plan.aktiv.map(p => p.id).sort(), B.QUELLEN.map(q => q.retrievalPathId).sort());
     const modell = require("../lib/helmut/quellenarchitektur").buildFullModel();

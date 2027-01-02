@@ -1288,7 +1288,7 @@ async function main(schreibeZwischenstand) {
         note(`Vollständiger Morgen vor 07:30 Uhr mit DIP-Beleg am ${tag}`, "geprueft",
           `${abdeckung.bestaetigt} von ${abdeckung.geplant} Pflichtbereichen bestätigt`);
         if (pilotMorgen) {
-          const wege = ["dip", ...require("../lib/helmut/quellen-bundestag-termine").QUELLEN.map(q => q.id),
+          const wege = ["dip", ...require("../lib/helmut/quellen-bundestag-termine").QUELLEN.filter(q => q.packageId !== `pkg-${q.id}`).map(q => q.id),
             ...fixture.pilotPflichtfeeds().feeds.map(({ pfad }) => pfad.legacy_source_id)];
           const belege = tagesbericht.quellen.filter(q => q.aktuell && q.morgenbriefingFrist && q.belegHash);
           assert.equal(start.offen, 0, "Pilotmorgen braucht einen leeren Startbestand");
