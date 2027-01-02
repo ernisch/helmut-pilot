@@ -666,9 +666,9 @@ require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die
       const name = "Beispiel Mandat " + String.fromCharCode(65 + index);
       relational.packages.push({ id: paket, key: "profil-" + mandat.id, status: "active" });
       relational.packagePaths.push({ package_id: paket, retrieval_path_id: weg });
-      relational.retrievalPaths.push({ id: weg, legacy_source_id: id, method: "googlenews_search",
-        activation_mode: "auto", status: "healthy", publisher_id: "aggregator-google-news",
-        url: "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + name + '"') });
+      relational.retrievalPaths.push({ id: weg, legacy_source_id: id, method: "rss",
+        activation_mode: "auto", status: "healthy", publisher_id: "aggregator-gdelt",
+        url: require("../lib/helmut/gdelt-suche").suchadresse('"' + name + '"') });
     }
     const welt = baueWelt({ profile, uhr, relationaleQuellen: relational });
     const scheduler = ladeScheduler(welt.doubles);
