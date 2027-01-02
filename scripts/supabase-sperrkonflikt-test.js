@@ -1,6 +1,7 @@
 "use strict";
-// Vorfall aus dem lokalen Wochenlauf (`live-woche`, simulierter 01.02.2027): Zwei Schreibvorgänge für dasselbe Mandat trafen
-// sich, der Löschschutz der Datenbank wies einen davon mit 55P03 ab, und der Morgenlauf quittierte einen Fehlschlag.
+// Trifft ein Schreibvorgang auf eine laufende Löschprüfung desselben Mandats, weist ihn der Löschschutz der Datenbank vorläufig
+// mit 55P03 ab. Bleibt das Mandat bestehen, darf der Schreibvorgang nicht verloren gehen. Den echten Ablauf an PostgreSQL prüft
+// `mandatsjobs-loeschvollzug-datenbank-test.js`.
 // Ein örtlicher HTTP-Server antwortet wie PostgREST. Keine Datenbank, kein Netz nach außen.
 const A = require("node:assert/strict"), http = require("node:http"), { once } = require("node:events");
 const { bindeSupabaseTransport } = require("../lib/helmut/storage-transport"), wartung = require("../lib/helmut/release-wartung");
