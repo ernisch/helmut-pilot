@@ -1282,7 +1282,8 @@ async function handleRequest(request, response) {
           const aktuell = require("./lib/helmut/buero-auswahl").ansicht(frisch, new Date()).find(item => item.vorgangId === vorgangId
             && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung);
           if (!aktuell) return anlassFehlt();
-          if (aktuell.bueroVerfahrensstand) decision = { ...decision, bueroVerfahrensstand: aktuell.bueroVerfahrensstand };
+          if (aktuell.bueroVerfahrensstand) decision = { ...decision, bueroVerfahrensstand: aktuell.bueroVerfahrensstand,
+            bueroVerfahrenBeendet: aktuell.bueroVerfahrenBeendet };
           // Gespeicherter Text derselben Drucksache, gebunden an das eben gebaute Briefing dieses Mandats.
           grundlage = await require("./lib/helmut/buero-grundlage").lade({ decision, items: frisch.items });
         }

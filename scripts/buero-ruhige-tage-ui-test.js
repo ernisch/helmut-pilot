@@ -281,6 +281,66 @@ test("Die Bürogrundlage steht in der Ausgabe nur bei den Themen, nicht in den a
   assert.ok(officeTopics.length && !JSON.stringify(rest).includes('"buero":{'));
 });
 
+test("Ausschlussthemen: kurze Einträge nur als ganzes Wort, längere ab Wortanfang, für Auswahl und Entwurf gleich", async () => {
+  const { ausgeschlossen } = require("../lib/helmut/buero-auswahl");
+  for (const [text, eintrag, treffer] of [["Deutscher Bundestag ordnet die Regeln neu", "EU", false], ["Die EU plant", "eu", true], ["EU-Kommission", "EU", true],
+    ["(EU)", "EU", true], ["Pflegeversicherung", "Pflege", true], ["die PFLEGE", "pflege", true], ["Altenpflege", "Pflege", false], ["Asylrecht", "Asyl", false],
+    ["Kosten (neu", "(neu", true], ["Wehrpflicht", "", false]]) assert.equal(ausgeschlossen(text, [eintrag]), treffer, `${eintrag} in ${text}`);
+  const mitEu = { ...profil, noGoTopics: ["EU"] }, stand = briefing(RUHIG, mitEu), t = briefingsAusgabe(stand, SAMSTAG).officeTopics;
+  assert.deepEqual(ids(t), ["vg-gesetz", "vg-anfrage", "vg-weitere"]);
+  antwort = "Der Deutsche Bundestag berät den Entwurf. Er ordnet die Regeln im Arbeitsrecht neu.";
+  assert.equal((await route(t[0], { stand, profile: mitEu })).aiEnabled, true);
+  antwort = "Die EU gibt die Regeln im Arbeitsrecht vor.";
+  assert.equal((await route(t[0], { stand, profile: mitEu })).fallbackReason, "lokale-formulierungspruefung");
+});
+
+test("Heute oder gestern abgeschlossen: Tagesthema mit Ergebnis und Datum; am Tag danach und an ruhigen Tagen nicht", async () => {
+  for (const [datum, punkte, anzahl] of [["2027-01-02", 45, 1], ["2027-01-01", 45, 1], ["2027-01-01", 70, 1], ["2026-12-31", 45, 0], ["2027-01-01", 30, 0], [null, 45, 0]])
+    await mitStand({ [PFLEGE.url]: { stand: "Abgelehnt", schritte: [{ datum }] } }, () => {
+      const t = themen([["pflege", PFLEGE, punkte]]);
+      assert.equal(t.length, anzahl, `${datum}, ${punkte} Punkte`);
+      if (!anzahl) return;
+      assert.equal(t[0].bueroVorbereitung, undefined);
+      assert.match(t[0].bueroBegruendung, /\. Beratungsstand laut DIP: Abgelehnt am [12]\. Januar 2027\.$/u);
+      assert.doesNotMatch(t[0].bueroBegruendung, /Vorbereitung|prüfen|kein neuer/u);
+    });
+  await mitStand({ [GESETZ.url]: { stand: "Verkündet", schritte: [{ datum: "2026-12-10" }], verkuendungen: [{ verkuendungsdatum: "2027-01-01" }] } }, () =>
+    assert.match(themen([["gesetz", GESETZ, 45]])[0].bueroBegruendung, /Verkündet am 1\. Januar 2027\.$/u));
+});
+
+test("Entwurf nach dem Abschluss nennt das Ergebnis und stellt die Entscheidung nicht offen dar", async () => {
+  await mitStand({ [PFLEGE.url]: { stand: "Abgelehnt", schritte: [{ datum: "2027-01-01" }] } }, async () => {
+    const stand = briefing([["pflege", PFLEGE, 45]]), [t] = briefingsAusgabe(stand, SAMSTAG).officeTopics;
+    assert.match(client.buero(briefingsAusgabe(stand, SAMSTAG), profil).html, /Abgelehnt am 1\. Januar 2027/u);
+    for (const gut of ["Der Antrag zur Pflege wurde am 1. Januar 2027 abgelehnt. In ländlichen Regionen fehlen Plätze.", "Die Ablehnung des Antrags ist bedauerlich. Die Pflege braucht einen neuen Antrag, den der Bundestag beschließen muss."]) {
+      antwort = gut;
+      const r = await route(t, { stand });
+      assert.equal(r.text, gut, JSON.stringify(r));
+    }
+    const [quelle] = JSON.parse(auftraege[0].split("\nKontext:\n")[1]).originalSources;
+    assert.equal(quelle.beratungsstand, "Abgelehnt am 1. Januar 2027");
+    assert.match(auftraege[0], /- Das Verfahren ist beendet\./u);
+    for (const falsch of ["Der Bundestag soll dem Antrag zustimmen.", "Über den Antrag wird der Ausschuss bald entscheiden.", "Die Abstimmung über den Antrag steht noch aus.",
+      "Der Antrag liegt dem Bundestag zur Beratung vor.", "Wir fordern die Abgeordneten auf, den Antrag anzunehmen.", "Der Antrag wurde am 30. Dezember 2026 abgelehnt."]) {
+      antwort = falsch;
+      assert.equal((await route(t, { stand })).fallbackReason, "lokale-formulierungspruefung", falsch);
+    }
+  });
+  // Bei laufendem Verfahren bleibt derselbe Satz erlaubt.
+  await mitStand({ [PFLEGE.url]: { stand: "Überwiesen" } }, async () => {
+    const stand = briefing([["pflege", PFLEGE, 45]]), [t] = briefingsAusgabe(stand, SAMSTAG).officeTopics;
+    antwort = "Der Bundestag soll dem Antrag zustimmen.";
+    assert.equal((await route(t, { stand })).aiEnabled, true);
+  });
+});
+
+test("Abgeschlossene Stände: Schreibweise egal, weitere Werte", async () => {
+  for (const stand of ["ABGELEHNT", "für erledigt erklärt", "Für nichtig erklärt", "Für mit dem Grundgesetz unvereinbar erklärt", "Erledigt", "Zurückgenommen", "Ablehnung"])
+    await mitStand({ [PFLEGE.url]: { stand } }, () => {
+      for (const punkte of [25, 45]) assert.deepEqual(themen([["pflege", PFLEGE, punkte]]), [], `${stand}, ${punkte} Punkte`);
+    });
+});
+
 test("Landtagsmandat bekommt keine Bundestagsdrucksache als Thema", () => {
   const land = { ...profil, parliamentType: "Landtag", state: "Berlin" };
   for (const punkte of [30, 45]) assert.deepEqual(themen([["weitere", WEITERE, punkte], ["pflege", PFLEGE, punkte]], land), [], `${punkte} Punkte`);
