@@ -302,7 +302,7 @@ async function main() {
         check(label+': v1.1 Sie form in '+view,await cdp.evaluate(s,"! /\\b(?:[Dd]ein(?:e[rmns]?)?|[Dd]ich|[Dd]ir|[Dd]u)\\b/.test(document.querySelector('#uiPage').textContent)"));
       }
       await cdp.evaluate(s,"__uiPreview.reset();currentView='office';profile.parliamentType='Bundestag';profile.committees=['Testausschuss'];render();openOfficeFormatChoice(officeTopicPool[0]);render()");
-      check(label+': v1.1 exactly six agreed formats with jurisdiction',await cdp.evaluate(s,"[...document.querySelectorAll('[data-office-create]')].map(e=>e.dataset.officeCreate).sort().join(',')==='anfrage,buergerbrief,instagram,linkedin,presse,x'"));
+      check(label+': exactly eight agreed formats with jurisdiction',await cdp.evaluate(s,"[...document.querySelectorAll('[data-office-create]')].map(e=>e.dataset.officeCreate).sort().join(',')==='anfrage,buergerbrief,instagram,kleine_anfrage,linkedin,presse,rede,x'"));
       check(label+': v1.1 source/profile address never rewrites third-party drafts',await cdp.evaluate(s,"(()=>{const d=officeTopicPool[0],f=activeOfficeFormats()[0],text='Du bist eingeladen. Deine Meinung zählt.';officeDrafts[officeDraftKey(d,f)]={text,source:'ki',binding:officeDraftBinding(d,f),createdAt:Date.now()};officeFormatTarget=null;selectedOfficeDraft=uiOfficeSelection(d,f);return renderOfficeDraftDetail().includes(text);})()"));
       check(label+': v1.1 navigation and format choice create no requests',requests.filter(r => r.method && r.method !== "GET").length===callsBeforeContract);
       await layout('v1.1 format choice'); await screenshot('v11-format-choice');

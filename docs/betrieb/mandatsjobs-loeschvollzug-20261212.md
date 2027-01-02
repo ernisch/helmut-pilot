@@ -92,8 +92,9 @@ Reihenfolge beim Freischalten, jeder Schritt mit eigener Freigabe:
 5. Mit einem erfundenen Mandat löschen, `vollzogen` und leere Gegenlesung prüfen, dann den nächsten Morgen lesen.
 
 Gewöhnliche Vorgänge eines Mandats (Schreiben, Einreihen, Übernehmen, Arbeitsstart, Kostenzeile) nehmen die Sperre geteilt und
-laufen nebeneinander. Nur die Löschfunktionen nehmen sie exklusiv: Sie warten auf offene Schreibvorgänge und setzen nichts, wenn
-ihre Frist vorher abläuft. Solange eine Löschung wartet oder prüft, werden neue Schreibvorgänge dieses Mandats mit `55P03`
+laufen nebeneinander. Nur die Löschfunktionen nehmen sie exklusiv: Sie warten höchstens 3 Sekunden auf offene Schreibvorgänge und
+brechen dann mit `mandatsloeschung-frist` ab. Dasselbe gilt, wenn das Setzen der Sperre insgesamt länger als 7 Sekunden braucht. Die
+App wartet 10 Sekunden, eine als gescheitert gemeldete Löschung wirkt deshalb nicht nachträglich. Solange eine Löschung wartet oder prüft, werden neue Schreibvorgänge dieses Mandats mit `55P03`
 (`mandatsloeschung-sperrkonflikt`) abgewiesen. `storage-transport.js` wiederholt genau diese Abweisung kurz, falls die Prüfung
 die Löschung ablehnt und das Mandat bleibt. Ist die Löschsperre gesetzt, ist jedes Schreiben endgültig abgewiesen. Bis zum
 02.01.2027 schlossen sich in der noch nicht angewendeten Migration auch gewöhnliche Schreibvorgänge gegenseitig aus.
