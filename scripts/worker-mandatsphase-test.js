@@ -286,6 +286,20 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     A.equal(w.q.hole(tag.id).attempts, 0);
     A.equal(r.bilanzen[0].zurueckstellGruende["analyse-wartet-auf-tagesbetrieb"], 1);
   });
+  await test("Eine wartende Plenarrede läuft nicht vor Redaktionsschluss und beendet die Pflichtanalyse nicht", async () => {
+    for (const [rang, soll] of [[70, ["rede-zurück", "pflicht"]], [60, ["rede-zurück"]]]) {
+      const w = welt(), rede = await enqueue(w, "document_understanding", rang);
+      let pflicht = null;
+      w.deps.zurueckstellen = async (args, auftrag) => {
+        const r = await w.q.zurueckstellen({ ...args, delayMs: 3600000 }, auftrag);
+        if (!pflicht) { w.trace.push("rede-zurück"); pflicht = await enqueue(w, "document_understanding", 35); }
+        return r;
+      };
+      w.deps.handler = { document_understanding: async job => { A.equal(job.id, pflicht?.id); w.trace.push("pflicht"); return { ok: true }; } };
+      await w.run({ ganztags: true, typen: ["document_understanding"] });
+      A.deepEqual(w.trace, soll, "Rang " + rang); A.equal(w.q.hole(rede.id).attempts, 0);
+    }
+  });
   await test("Alter Pflichtwert trotz heutiger Wiederbeobachtung verdrängt keinen amtlichen Tagesbeleg", async () => {
     const w = welt();
     const alt = await enqueue(w, "document_understanding", 35, { freshnessWindow: "2026-11-12T00Z" });
