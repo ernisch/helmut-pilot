@@ -213,7 +213,7 @@ async function main(){
     const position = require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0];
     const verfahrensstand = { vorgangId: position.vorgang_id, titel: position.titel, stand: {
       titel: position.titel, stand: "Überwiesen", dokumentdatum: position.datum,
-      aktualisiert: "2026-09-20T09:00:00+02:00", gelesenAm: "2026-09-20T12:00:00.000Z",
+      aktualisiert: "2026-09-20T09:00:00+02:00", gelesenAm: new Date(Date.now() - 3600000).toISOString(),
       verkuendungen: [{ verkuendungsdatum: "2026-07-29", jahrgang: "2026", heftnummer: "228",
         originalUrl: "https://www.recht.bund.de/eli/bund/BGBl_1/2026/228" }],
       positionenVollstaendig: true, schritte: [{ id: position.id, datum: position.datum, phase: position.vorgangsposition,
