@@ -142,6 +142,7 @@ const DENYLIST = new Set([
   "retention-datenbank-test.js", // eigener fail-closed PostgreSQL-Schritt im Required-Check (HELMUT_REQUIRE_PG=1; Schutz, Batches, Rollback, Abschluss-RPC)
   "retention-konkurrenz-datenbank-test.js", // eigener fail-closed Mehrsitzungsschritt im Required-Check (HELMUT_REQUIRE_PG=1; vollständiges Schema/service_role)
   "ko-abschluss-datenbank-test.js", // eigener fail-closed PostgreSQL-Schritt im Required-Check (HELMUT_REQUIRE_PG=1; Schutzfälle, Batches, Rollback, Rechte)
+  "ko-abschluss-zielbindung-datenbank-test.js", // eigener fail-closed PostgreSQL-Schritt im KO-Pflichtcheck
   "ko-wiedereroeffnung-datenbank-test.js", // echter PostgreSQL-Mehrsitzungsnachweis im bestehenden KO-Pflichtschritt
   "auth-store-cas-datenbank-test.js", // historischer Mengenlauf mit PostgreSQL + PostgREST
   // Separater lokaler OP-03-Nachweis mit isoliertem PostgreSQL, PostgREST und echtem GoTrue.
