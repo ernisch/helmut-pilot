@@ -35,6 +35,7 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 
 ## Aktueller Arbeitsstand / Übergabe
 
+- **Kleine Lücken bei Terminen und Lage (02.01., teilweise abgeschlossen: CI, Abnahme und Merge offen).** Branch `claude/kleine-luecken-termine-lage-20270102`. Absetzung, Vertagung, Verlegung, Verschiebung, Folgetag, „Kein Aufruf“, „Ausschuss tagt“, „erst ab … Uhr“ und „15h00“ verhindern den Termin, eine Listenspanne zählt mit ihrem Beginn; „neu“ in der Lage kennt bundesweite Feiertage; Gerichtssenate gelten nicht als Landeseinrichtung. Offen: Vermerke vor dem ersten TOP ohne TOP-Nummer bleiben wirkungslos.
 - **Ergänzungsmitteilungen im nächsten Termin (02.01., teilweise abgeschlossen: Abnahme und Merge offen).** [#1988](https://github.com/ernisch/helmut-pilot/pull/1988), Branch `claude/termin-ergaenzungsmitteilungen-20270102`. Eine Mitteilung zählt nur, wenn ihr ganzer Text bekannten Mustern entspricht; abweichende Uhrzeiten ohne ausdrücklichen Satz ergeben keinen Termin. Grenzen: [Faktenbetrieb](betrieb/bundestag-faktenbetrieb-20261118.md). Nächster Schritt: unabhängige Abnahme am PR-Kopf, nach dem Merge die Termine nach dem nächsten Quellenlauf lesend prüfen.
 - **01.01.2027 nachts, Gesamtstand (teilweise abgeschlossen: gemergt, Morgenwirkung offen).** Gemergt:
   - [#1953](https://github.com/ernisch/helmut-pilot/pull/1953): lokaler Lauf mit heutigem Abrufplan.
