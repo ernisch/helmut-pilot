@@ -153,8 +153,9 @@ Entfallen sind der Berliner Aktivierungsplan samt Generator und Auswertung (ausg
 seine Stufe 1 bestand nur aus nicht erlaubten Feeds) und der BE/BB-Cutover-Operator samt Route (laut
 [Starttor](quellen-starttor-berlin-brandenburg-20261002.md) nie freigegeben; sein Bestandsvertrag verlangt Wege, die
 Schritt H löscht). Die SQL-Dateien unter `supabase/seeds/20260726_berlin_aktivierung*` bleiben unverändert als Beleg und
-dürfen nicht mehr angewendet werden. Ein Paket ohne Weg und ohne erlaubte Katalogquelle führt die Paket-Inventur als
-inaktiv („keine erlaubte Quelle“). Prüfung: `scripts/quellen-abbau-e-katalog-test.js`.
+dürfen nicht mehr angewendet werden. Entfallen ist außerdem der Shadow-Pilot (Skript, Test, Workflow), der vor allem nicht
+erlaubte Feeds abrief; die PARDOK-Sonden rufen den brandenburgischen Export nicht mehr ab. Ein Paket ohne Weg, für das
+weder Datenbank noch Katalog einen erlaubten Weg kennen, führt die Paket-Inventur als inaktiv („keine erlaubte Quelle“). Prüfung: `scripts/quellen-abbau-e-katalog-test.js`.
 
 ## 4. Pflichtbereiche nach dem Abbau
 
