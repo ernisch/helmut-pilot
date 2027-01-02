@@ -4374,7 +4374,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // Quellen-/Frist-/Sicherheitsfilter folgen unveraendert; noch kein Fachurteil.
   const decisions = korrekturDaten?.priorisierung
     ? understood.map(ko => decisionsEngine.buildDecision(userId, ko))
-    : decisionsEngine.decideForUser(profile, understood, { userId, limit: 50 });
+    : require("./lib/helmut/reden-plaetze").bewerteGetrennt(understood,
+      (kandidaten, limit) => decisionsEngine.decideForUser(profile, kandidaten, { userId, limit }), 50);
   const orientierungsKos = korrekturDaten?.priorisierung ? []
     : require("./lib/helmut/briefing-orientierung").vorwahl(understood, profile);
   const kontextKos = korrekturDaten ? [] : require("./lib/helmut/briefing-parlamentarischer-kontext")

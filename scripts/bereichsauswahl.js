@@ -83,7 +83,7 @@ const BEREICHE = {
       /^ergebnisstand-vertrag/i, /^decisions/i, /^profilhash-integration-test\.js$/]
   },
   lage: {
-    quelle: [/(^|\/)lib\/helmut\/lage/i],
+    quelle: [/(^|\/)lib\/helmut\/(?:lage|reden-plaetze)/i],
     suiten: [/^lage/i]
   },
   radar: {
@@ -101,13 +101,13 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/bundestag-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/berlin-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/artikelstand\.js$/i,
-      /(^|\/)lib\/helmut\/quellen-/i, /(^|\/)lib\/helmut\/(?:quellenrechte|quellenrechte-anzeige|gdelt-suche|gdelt-themen|gdelt-hinweise|textauszuege-(?:leeren|ausgaben))\.js$/i, /(^|\/)scripts\/textauszuege-/i, /(^|\/)scripts\/wahlkreis-orte-bauen\.js$/i, /(^|\/)lib\/helmut\/dip/i,
+      /(^|\/)lib\/helmut\/quellen-/i, /(^|\/)lib\/helmut\/(?:quellenrechte|quellenrechte-anzeige|gdelt-suche|gdelt-themen|gdelt-hinweise|textauszuege-(?:leeren|ausgaben))\.js$/i, /(^|\/)scripts\/textauszuege-/i, /(^|\/)scripts\/wahlkreis-orte-bauen\.js$/i, /(^|\/)lib\/helmut\/(?:dip|reden-plaetze)/i,
       /(^|\/)lib\/helmut\/blob-relational/i, /(^|\/)lib\/helmut\/crawl-run-state/i,
       /(^|\/)lib\/helmut\/retention/i],
     suiten: [/^quellen/i, /^gdelt-/i, /^textauszuege-(?:leeren|ausgaben)-test\.js$/i, /^source/i, /^dedup/i, /^crawler/i, /^google-news/i, /^herausgeber/i,
       /^retention/i,
       /^artikel-abseits/i, /^artikelfehler-dreitage-test\.js$/i,
-      /^artikelkontext/i, /^originaltexte-test\.js$/i, /^bundestag-artikelstand/i, /^berlin-artikelstand/i, /^dip-/i,
+      /^artikelkontext/i, /^originaltexte-test\.js$/i, /^bundestag-artikelstand/i, /^berlin-artikelstand/i, /^dip-/i, /^lage-reden-plaetze-test\.js$/i,
       /^quellentitel/i, /^incident-crawl/i, /^globalabruf/i,
       /^globalphase/i, /^shadow-/i, /^vorgang/i, /^seed-drift/i, /^seed-restore/i,
       /^anbieterausfall/i,
