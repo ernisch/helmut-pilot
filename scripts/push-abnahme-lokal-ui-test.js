@@ -349,7 +349,7 @@ test("Teilstand löst keinen Push aus; vollständiges Paket sendet auch bei Wied
       saveRenderedBriefingV3: async row => { saved.writes.push(row.slot); saved.rows.set(row.id, clone(row)); return { saved: true }; }
     };
     class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
-    const context = vm.createContext({
+    const context = vm.createContext({ ...require("../lib/helmut/redact"),
       require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
       releaseWartung: require("../lib/helmut/release-wartung"),
       request: {}, response: {}, url: new URL("http://localhost/api/cron/morning-briefing"),
@@ -439,7 +439,7 @@ test("Lage-Cron bucht Push-Persistenzfehler als Fehlschlag und nennt den echten 
   let now = Date.parse("2026-09-17T08:00:00Z");
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } static now() { return now; } }
   const saved = { fairness: {} };
-  const context = vm.createContext({
+  const context = vm.createContext({ ...require("../lib/helmut/redact"),
     require: createRequire(serverPath), Date: Clock, console: { log() {}, warn() {}, error() {} },
     releaseWartung: require("../lib/helmut/release-wartung"),
     request: {}, response: {}, url: new URL("http://localhost/api/cron/lage-check"),
