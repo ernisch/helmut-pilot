@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
-const { execFileSync, spawn } = require("node:child_process");
+const { execFile, execFileSync, spawn } = require("node:child_process");
 const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
@@ -106,12 +106,27 @@ async function parallelesSchreiben() {
     } finally { offen.schliessen(); await offen.result; }
   }
 
+  // Die Sperre ist frei, aber ein wartender Auftrag des Mandats ist noch in Arbeit, bis die App nicht mehr zuhört.
+  offen = barrier("select 1 from public.helmut_jobs where idempotency_key='test-parallel-zwei' for update;");
+  await offen.bereit;
+  const spaet = new Promise(fertig => execFile(binary("psql"), [...psqlArgs, "-c", sperren], { cwd: repo, env }, (fehler, aus, err) => fertig(err)));
+  await new Promise(weiter => setTimeout(weiter, 7300));
+  offen.schliessen(); await offen.result;
+  const meldung = await spaet;
+  pruefe("Wird die Löschung erst nach der Frist der App fertig, macht sie alles rückgängig", () => {
+    assert.match(meldung, /mandatsloeschung-frist/);
+    assert.equal(gesperrt(), "f");
+  });
+
   offen = barrier(paket("bf-c"));
   let loeschung;
   try {
     await offen.bereit;
-    pruefe("Die Löschung überholt keinen offenen Schreibvorgang. Läuft ihre Frist ab, ist keine Sperre gesetzt", () => {
-      assert.throws(() => schreibe("set lock_timeout='200ms'; " + sperren), /55P03: canceling statement due to lock timeout/);
+    // Ohne Frist des Aufrufers: Die App hört nach ihrer Frist auf zu warten, die Datenbank muss vorher von selbst aufgeben.
+    pruefe("Die Löschung überholt keinen offenen Schreibvorgang. Sie gibt vor der App auf und setzt keine Sperre", () => {
+      const beginn = Date.now();
+      assert.throws(() => schreibe(sperren), /P0001: mandatsloeschung-frist/);
+      assert(Date.now() - beginn < 5000);
       assert.equal(gesperrt(), "f");
     });
     loeschung = barrier(sperren);
@@ -129,6 +144,11 @@ async function parallelesSchreiben() {
     await loeschung.bereit;
     pruefe("Danach läuft die Löschung an. Bis zu ihrem Ende wird Schreiben abgewiesen", () => {
       assert.throws(() => schreibe(paket("bf-e")), /55P03: mandatsloeschung-sperrkonflikt/);
+    });
+    pruefe("Ein Arbeitsstart gibt währenddessen vor der App auf und hinterlässt keinen Ausführungsnachweis", () => {
+      const spaeter = randomUUID();
+      assert.throws(() => schreibe(beginnen.replace(lauf, spaeter)), /P0001: mandatsloeschung-frist/);
+      assert.equal(sql("select count(*) from helmut_loeschschutz.ausfuehrungen where ausfuehrung=" + quote(spaeter)), "0");
     });
   } finally { loeschung.schliessen(); await loeschung.result; }
   pruefe("Nach der Löschsperre ist jedes Schreiben und Wiederanlegen endgültig abgewiesen, das vorher Gespeicherte ist sichtbar", () => {
