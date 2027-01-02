@@ -140,8 +140,13 @@ async function main() {
   for (let i = 0; i < 2; i += 1) res("t-tag", 0, 2);
   const tagUeber = res("t-tag", 0, 2);
   check("4.1 Die dritte Reservierung wird abgelehnt", tagUeber[1] === "tagesgrenze", tagUeber.join("/"));
-  check("4.2 Der frueheste Zeitpunkt liegt am Tagesende (> 1 Minute, <= 24 h)",
-    Number(tagUeber[2]) > 60000 && Number(tagUeber[2]) <= 24 * 3600 * 1000, tagUeber[2]);
+  // Verglichen wird mit dem Tagesende derselben Transaktion. Eine feste Untergrenze von einer Minute waere in der letzten
+  // Minute des Tages zu Unrecht rot (CI, 01.01.2027, 23:59:14 UTC).
+  const [tagesgrund, wartezeit, bisTagesende] = psql(`select r.grund, r.frueheste_ms,
+      (extract(epoch from date_trunc('day', now()) + interval '1 day' - now()) * 1000)::bigint
+    from public.helmut_anbieter_reserviere('t-tag', 1, 0, 2) r`).split("|");
+  check("4.2 Der frueheste Zeitpunkt ist genau das Tagesende",
+    tagesgrund === "tagesgrenze" && Number(wartezeit) > 0 && wartezeit === bisTagesende, [tagesgrund, wartezeit, bisTagesende].join("/"));
 
   abschnitt("5 · Beide Fenster gemeinsam: keine halben Buchungen");
   ruhigeMinute();
@@ -216,11 +221,12 @@ async function main() {
   abschnitt("9 · Aufraeumen alter Fenster");
   psql(`insert into public.helmut_anbieter_fenster (schluessel, fensterart, fenster_start, verbraucht)
         values ('t-alt','minute', now() - interval '5 days', 1)`);
+  // Frisch gebucht, damit der Nachweis nicht von Fenstern abhaengt, die vor einem Tageswechsel entstanden sind.
+  res("t-frisch", 5, 5);
   const geloescht = Number(psql(`select public.helmut_anbieter_fenster_aufraeumen(48, 1000)`));
   check("9.1 Alte Fenster werden geloescht", geloescht >= 1, String(geloescht));
   check("9.2 Aktuelle Fenster bleiben unberuehrt",
-    Number(psql(`select count(*) from public.helmut_anbieter_fenster
-                  where fenster_start >= date_trunc('day', now())`)) > 0);
+    Number(psql(`select count(*) from public.helmut_anbieter_fenster where schluessel='t-frisch'`)) === 2);
 
   abschnitt("10 · Rollback laesst die Auftragstabellen unberuehrt");
   const jobsVorher = psql(`select count(*) from public.helmut_jobs`);
