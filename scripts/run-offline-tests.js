@@ -422,6 +422,7 @@ const MORGENPFLICHT = new Set([
   "lage-pruefquellen-test.js",
   "lage-verarbeitungsbeleg-test.js",
   "hetzner-briefing-units-test.js",
+  "ausgabe-klaerung-test.js",
   "briefing-speicher-lesediagnose-test.js",
   "betriebskosten-budget-test.js",
   "jobqueue-heartbeat-test.js",
