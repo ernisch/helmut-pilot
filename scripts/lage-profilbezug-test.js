@@ -221,7 +221,11 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
           A.equal(P.bewerte({ headline }, { committees: [fremd] }).passt, false, `${fremd}: ${headline}`);
       }
       for (const [ausschuss, headline] of [["Arbeit und Soziales", "Behinderung der Justiz bei Ermittlungen"],
-        ["Finanzausschuss", "Neue Zölle auf Stahl aus Drittstaaten"], ["Digitales und Staatsmodernisierung", "Handelsregister in Kiel geschlossen"]])
+        ["Finanzausschuss", "Neue Zölle auf Stahl aus Drittstaaten"], ["Digitales und Staatsmodernisierung", "Handelsregister in Kiel geschlossen"],
+        // Polizei-, Gerichts- und Firmenmeldungen nennen dieselben Wörter ohne politischen Gegenstand.
+        ["Finanzausschuss", "Zollfahndung findet Kokain im Hafen"], ["Finanzausschuss", "Geldwäsche-Prozess gegen Juwelier"],
+        ["Arbeit und Soziales", "Schwerbehinderter Mann in Köln vermisst"], ["Digitales und Staatsmodernisierung", "Deutsche Telekommunikation AG legt Quartalszahlen vor"],
+        ["Digitales und Staatsmodernisierung", "Brand in Rechenzentrum in Frankfurt"], ["Digitales und Staatsmodernisierung", "Mobilfunkvertrag am Telefon untergeschoben"]])
         A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).passt, false, headline);
     });
     await test("Industrieenergie wird als indirekter Bezug erhalten, private Heizkosten bleiben ohne Fachbezug", () => {
