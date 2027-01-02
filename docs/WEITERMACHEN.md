@@ -1,6 +1,6 @@
 # Hier weitermachen
 
-**Stand:** 01.01.2027. Erste Seite und zentrale Übergabequelle für jede Person und jede KI, unabhängig vom verwendeten KI-Werkzeug.
+**Stand:** 02.01.2027. Erste Seite und zentrale Übergabequelle für jede Person und jede KI, unabhängig vom verwendeten KI-Werkzeug.
 
 **Arbeitsbeginn:** Zuerst diese Datei lesen und den tatsächlichen Git-Status prüfen (Branch/HEAD, Index, Arbeitsbaum, unversionierte und ignorierte Dateien, Worktrees, relevante offene PRs, laufende Arbeit). Danach [AGENTS.md](../AGENTS.md) und [CLAUDE.md](../CLAUDE.md) sowie passend zur Aufgabe [Stand](CURRENT_STATE.md), [Architektur](ARCHITECTURE.md) oder [Produkt](START_HERE.md) lesen. `docs/betrieb/` und `docs/archive/` sind Belege: nur gezielt suchen, nicht komplett lesen. Befehle und Übergabeschritte: [Mac-Arbeitsablauf](betrieb/mac-arbeitsablauf-20261128.md).
 
@@ -22,15 +22,15 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 | 8 | 1 bis 3 gemeinsam lokal durchspielen, dann live, Wirkung nachlesen | lokal, live | 1, 2, 3 | erledigt; Morgen 02.01. ohne Störung, Inhalt dünn (ruhiger Tag) |
 | 9 | DIW, EU-Vertretung, Statistik Berlin-Brandenburg samt Regionalpaketen einschalten | live | 3, 8 | eingeschaltet am 01.01. 20:58 UTC; erste Dokumente am 02.01. gelesen: DIW 10, EU-Vertretung 6, Statistikamt 1 |
 | 10 | Textauszüge leeren: Probelauf, dann Lauf | live | 2, 8 | ausgeführt am 01.01., Wiederholung für die jüngsten Ausgaben ab 04.01. |
-| 11 | Abbau C (Google-Anzeigen), D (Google-Abruf), E (andere Quellen), G (Lesecode) | lokal, live | 8 | erledigt (#1991, #1998, #2001); letzte Leser ohne Daten: #2005 |
-| 12 | Verbesserungen aus 6 umsetzen | lokal, live | 6, 8 | drei Verbesserungen gemergt (#1963, #1964, #1975); Termin im Briefing live (#1988, #1992, #2002); offen: Lücken aus der lokalen Sitzungswoche (#2009, #2010), Volltext der Drucksachen (#2015), Büro an ruhigen Tagen |
+| 11 | Abbau C (Google-Anzeigen), D (Google-Abruf), E (andere Quellen), G (Lesecode) | lokal, live | 8 | erledigt (#1991, #1998, #2001); letzte Leser ohne Daten mit #2005 entfernt |
+| 12 | Verbesserungen aus 6 umsetzen | lokal, live | 6, 8 | drei Verbesserungen gemergt (#1963, #1964, #1975); Termin im Briefing live (#1988, #1992, #2002); Lücken aus der lokalen Sitzungswoche, Ausschussthemen und Büro an ruhigen Tagen live (#2009, #2010, #2017, #2019); offen: wörtliche Zitate aus ganzen Drucksachen (#2015 aus, #2023) |
 | 13 | Sieben echte gute Ausgabetage nach dem Bogen aus 6 | live | 8 | frühestens ab 02.01. |
 | 14 | Anmeldung, Mailversand und Widerruf einmal echt prüfen | live | 4 | offen, Ja |
 | 15 | Wiederherstellung aus der Sicherung prüfen ([#1774](https://github.com/ernisch/helmut-pilot/pull/1774)) | lokal | – | neu umgesetzt in #2011, 18 von 18 Prüfgruppen mit erfundenen Daten |
 | 16 | Abbau H (Zeilen in der Datenbank), danach I | live | 11 | H am 02.01. 08:22 UTC angewendet (165 Google-Wege); Archiv `google_wege_archiv` bis 09.01., Entfernen braucht eigenes Ja; I: #2005 |
 | 17 | Offene Entwürfe entscheiden: Motor-Wächter [#1901](https://github.com/ernisch/helmut-pilot/pull/1901), Health Watch [#1903](https://github.com/ernisch/helmut-pilot/pull/1903) | lokal | 8 | #1903 neu umgesetzt in #2006; #1901 später; Schließen von #1886 und #1829 entscheidet der Betreiber |
 | 18 | Berliner Parlamentsdaten (PARDOK): Schlüssel hinterlegt der Betreiber selbst | live | 8 | offen, Ja |
-| 19 | Betrieb auf Node 26 umstellen, spätestens 30.04.2027 | live | 7, 13 | App und Briefing seit 02.01. 12:22 UTC auf 26.15.1; Worker mit dem Release von #1958 |
+| 19 | Betrieb auf Node 26 umstellen, spätestens 30.04.2027 | live | 7, 13 | erledigt: App, Briefing und Worker seit 02.01. auf 26.15.1 (#1958) |
 | 20 | Erster Kunde: Vertrag, Aufnahme, Preis | – | 5, 13, 14 | offen, Ja |
 | 21 | Rechtsgrundlagen und Datenschutz-Folgenabschätzung für politische Daten, Datenschutzbeauftragte Person, Nachweise je Anbieter (Hetzner belegt) (aus [#1211](https://github.com/ernisch/helmut-pilot/issues/1211)) | – | 5 | offen, Betreiber und Fachperson |
 | 22 | Vertragsunterlagen für den ersten Kunden: Vertragspartei, Rechnung, Datenschutzhinweis, Auftragsverarbeitung (aus [#1211](https://github.com/ernisch/helmut-pilot/issues/1211)) | – | 20, 21 | offen |
@@ -39,18 +39,34 @@ Bau mit Opus 5.6 (hohe Denkstufe), Abnahme mit Fable 5.2 (hohe Denkstufe). „Ja
 
 ## Aktueller Arbeitsstand / Übergabe
 
-- **02.01.2027, Gesamtstand (teilweise abgeschlossen: Worker-Release mit Node 26, offene PRs und Wirkung am 03.01. offen).**
-  - **Live und gelesen:** Google-Wege in der Datenbank entfernt (#1999, 272 → 107 Wege, 24 eingeschaltet). Löschen von Mandaten mit
-    Löschschutz (#1997, #2003, Schalter `HELMUT_MANDATSLOESCHUNG_V1`); erfundenes Mandat über `/?admin-tools=1` gelöscht, übrige 504
-    Profile unverändert, Dauer 20 Sekunden. Reden im Bundestag (#1995, `HELMUT_DIP_REDEN=on`, Worker bestätigt); echte Reden erst nach
-    einer Sitzungswoche prüfbar. Node 26.15.1 für App und Briefing, Ausfall 2 Sekunden.
+- **02.01.2027, Gesamtstand (teilweise abgeschlossen: zwei Abnahmen, Livewirkung ab 03.01. und Namensbereinigung offen).**
+  - **Live (Server auf `caffe29b4`, App und Worker mit Node 26.15.1):** Google-Wege in der Datenbank entfernt (#1999, 272 → 107 Wege, 24
+    eingeschaltet). Löschen von Mandaten mit Löschschutz (#1997, #2003). Reden im Bundestag (#1995), echte Reden erst nach einer
+    Sitzungswoche prüfbar. Termine, Lage und Anmeldung (#2004 bis #2009, #2011 bis #2014, #2016, #2018). Lage nach Ausschuss mit gebündeltem
+    Laden (#2010, nachgestellt 14 statt 42 Abfragen) und weiteren Fachwörtern (#2019). Büro an ruhigen Tagen (#2017). Kurze
+    Datenbankausfälle selbst überstehen (#2020). Beratungsstände aus DIP regelmäßig nachlesen (#2022).
+  - **Live, aber ausgeschaltet:** ganze Drucksachen als Grundlage im Büro (#2015, `HELMUT_DRUCKSACHEN_VOLLTEXT`). **Nicht einschalten**,
+    bevor #2023 (Tatsachen nur als wörtliches Zitat) abgenommen und gemergt, ein Probelauf mit echter KI und echtem DIP-Text gelungen und
+    das Ja des Betreibers da ist. Die heutige Belegprüfung ist eine Wortregel: 50 von 83 schwierigen falschen Sätzen gingen durch.
+  - **In Abnahme:** #2023; #2024 (eine liegengebliebene Ausgabesperre klärt der nächste reguläre Termin selbst).
+  - **Vorfall 02.01., 12:29:58 UTC:** Die Datenbankmaschine startete hart neu. Eine Buchung der Quellen-Automatik wurde nicht ausgeführt, der
+    Abruf ruht bis 00:00 UTC. Ursache behoben mit #2020. Restrisiko: Antwortet die Datenbank 521, obwohl gespeichert wurde, kann der Abruf
+    weiter bis zum nächsten UTC-Tag ruhen.
+  - **Datenplatte:** Sie war auf 2 GB begrenzt und zu 87 % voll; der alte Wächter sah das nicht. Am 02.01. auf 8 GB vergrößert (21 % belegt),
+    neuer Wächter installiert (#2021). Sicherungen: `/etc/helmut/health-watch-supabase.js.bak-20270102*`.
+  - **Migration `20270102150000_job_metrics_fehltexte`** ist seit 13:46 UTC angewendet (385 → 99 ms, gleiche Ergebnisse).
   - **Gescheitert und behoben:** Die erste Fassung der Löschmigration las je Auftrag den ganzen Speicher (1,2 Sekunden) und ließ
     Schreibvorgänge abbrechen. Nach 14 Minuten zurückgenommen, mit #2003 neu gebaut. Lehre: lokale Messungen nur nach `ANALYZE` werten.
   - **Die Löschmigration `20261212144000` steht absichtlich nicht in `supabase_migrations.schema_migrations`.** Vor jeder echten Löschung
     `persoenliche_fassungen` messen (Grenze 1.500 ms, zuletzt 1.160 ms); ein Index dafür braucht eine eigene Freigabe.
+  - **Vor dem Einschalten von OP-03 migrieren (eigenes Ja):** `helmut_authz.dip_procedure_state` verwirft jeden Stand mit einem
+    Bundesratsschritt (`/brd/2026/…`, `/brp/1067.pdf`), gibt `beschluesse` leer aus und nennt höchstens zwölf Vorgänge. Der heutige
+    Kundenweg ist nicht betroffen.
   - **Rückwege:** `/etc/helmut/*.env.bak-20270102*`, alte Node-Datei unter `/usr/local/lib/helmut-node/` (mindestens bis 16.01. behalten).
-  - **Nächster Schritt:** am 03.01. um 06:45 UTC `helmut_jobs` auf `mandatsarbeit|mandatsloeschung|PGRST202` prüfen (erwartet 0), Lage und
-    Briefing lesen. Ab 04.01. Textauszüge der jüngsten Ausgaben leeren.
+  - **Nächster Schritt am 03.01.:** nach 00:00 UTC prüfen, ob der Quellenabruf wieder läuft; im Workerprotokoll das Feld `beratungsstaende`
+    lesen (viele `abgelehnt` hieße, der Leser scheitert noch) und die Stände zu Anträgen und Gesetzen zählen; um 06:45 UTC `helmut_jobs` auf
+    `mandatsarbeit|mandatsloeschung|PGRST202` prüfen (erwartet 0); Lage, Briefing und Ladezeit lesen. Ab 04.01. Textauszüge der
+    jüngsten Ausgaben leeren.
 - **Büro: einzelne unbelegte Fragen der Anfrage weglassen (02.01., teilweise abgeschlossen: Abnahme, Merge nach #1996 und Livewirkung offen).** Branch `claude/anfrage-einzelne-frage-20270102`. Statt den ganzen bezahlten Entwurf zu verwerfen, entfallen nur unbelegte Fragen; der Rest wird neu nummeriert, erneut vollständig geprüft und mit Hinweis ausgeliefert. Gesperrt bleibt er bei weniger als 4 Fragen, unbelegter Vorbemerkung, Formfehler oder Verweis auf eine andere Frage. Fragen mit Rückbezug ohne Nummer („diese Mittel“, „Wenn ja“) direkt nach einer weggelassenen entfallen mit. Grenze: Rückbezüge in anderer Form, etwa ein bloßes „das“, erkennt die Prüfung nicht.
 - **Büro: mehr Grundlage und genauere Belegprüfung für Entwürfe (02.01., teilweise abgeschlossen: Abnahme, Merge und Livewirkung offen).** Branch `claude/buero-entwuerfe-grundlage-20270102`, baut auf #1994 auf. Der Auftrag vom 02.01. hält fest, dass der Betreiber Kurze Rede und Kleine Anfrage ausdrücklich verlangt hat; Entscheidung 18 im [Produktvertrag](produktvertrag-20261115.md) ist ergänzt. Bei Bundestagsdrucksachen und Plenarreden aus DIP lädt der Server beim Entwurf passende Absätze des gespeicherten Textes nach (`lib/helmut/buero-grundlage.js`, höchstens 6.000 Zeichen samt Auszug). Tagespaket und Quellenbindung bleiben gleich, andere Quellen wie bisher. Die Belegprüfung bindet Zahl und Einheit, kennt gleichwertige Schreibweisen und lässt nicht belegte Jahreszahlen nur in einfachen Mengen- und Planungsfragen zu (`lib/helmut/buero-fragezeitraum.js`; Nachbesserung nach der ersten Abnahme von [#1996](https://github.com/ernisch/helmut-pilot/pull/1996)). In Berlin heißt das Format „Schriftliche Anfrage“. Grenzen: gespeichert sind höchstens 3.000 Zeichen je Dokument, Forderungen langer Anträge liegen oft dahinter; Qualität mit echter KI nicht geprüft; Namen und Sachaussagen prüft weiter der Mensch. Nächster Schritt: unabhängige Abnahme am PR-Kopf.
 - **Büro: Kurze Rede und Kleine Anfrage (02.01., gemergt als #1994; Entscheidung 18 und Grenzen siehe Eintrag darüber, der folgende Text ist der Stand vor dem Merge).** [#1994](https://github.com/ernisch/helmut-pilot/pull/1994), Branch `claude/buero-rede-anfrage-20270102`. Beide Formate nutzen den vorhandenen Weg mit Quellenprüfung, Kostenbremse, Zwischenspeicher und KI-Hinweis. Neu für alle Büroformate: Ziffern und längere Zitate müssen im Quellenauszug stehen (`lib/helmut/buero-entwurfspruefung.js`); ein leerer KI-Text gilt als zu knappe Grundlage. **Vor dem Merge klären:** Entscheidung 18 im [Produktvertrag](produktvertrag-20261115.md) sieht vor dem ersten Verkauf keine weiteren Formate vor. Grenzen: Qualität mit echter KI nicht geprüft; die Grundlage umfasst meist nur zwei Sätze der Quelle; in Berlin heißt die Anfrage amtlich anders. Nächster Schritt: Abnahme am PR-Kopf und Ja des Betreibers zu Entscheidung 18.

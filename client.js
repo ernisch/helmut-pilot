@@ -4529,6 +4529,7 @@ function toDecision(item) {
     bueroBegruendung: item.bueroBegruendung,
     bueroAusschuesse: item.bueroAusschuesse,
     bueroQuellenbindung: item.bueroQuellenbindung,
+    bueroVorbereitung: item.bueroVorbereitung,
     ereignisTeilrollen: item.ereignisTeilrollen,
     ereignisKontexte: item.ereignisKontexte,
     id: item.id,
@@ -5307,7 +5308,7 @@ function lageHumanize(text) {
 
 function lageSourceRow(source) {
   const href = source.url || (source.host ? `https://${source.host}` : "");
-  const date = bundespulsPublicationUnknown(source, href) ? "" : source.dateLabel || source.publishedAt;
+  const date = bundespulsPublicationUnknown(source, href) ? "" : source.dateLabel || deutscherZeitpunkt(source.publishedAt);
   const meta = [source.type, date, source.host].filter(Boolean).join(" · ");
   const inner = `
     <span class="lage2-src-main">
@@ -5741,7 +5742,8 @@ function vsheetVerfahrenSatz(source, href) {
   const staende = source.dipBeratungsstaende;
   if (!staende.length) return "Beratungsstand unbekannt.";
   const stand = staende.length === 1 ? lageField(staende[0].stand) : "";
-  return `${stand ? (stand === "unbekannt" ? "Beratungsstand unbekannt. " : `Beratungsstand: ${stand}. `) : ""}Spätere Änderungen sind nicht bestätigt.`;
+  const gelesen = stand && deutscherZeitpunkt(staende[0].gelesenAm);
+  return `${stand ? (stand === "unbekannt" ? "Beratungsstand unbekannt. " : `Beratungsstand: ${stand}${gelesen ? ` (gelesen am ${gelesen})` : ""}. `) : ""}Spätere Änderungen sind nicht bestätigt.`;
 }
 
 // „Warum für dich relevant?" (Sprint 23C) — die persönliche Relevanz.
@@ -6849,7 +6851,7 @@ function officeCardStatus(decision, format) {
 function officeDecisions() {
   const eligible = officeTopicPool.filter((d) =>
     typeof d.id === "string" && d.id.trim() && typeof d.title === "string" && d.title.trim()
-    && ["Sofort reagieren", "Beobachten"].includes(d.decision)
+    && (["Sofort reagieren", "Beobachten"].includes(d.decision) || d.bueroVorbereitung === true)
     && decisionEntityId(d, "knowledgeObjectId", "knowledge_object_id")
     && decisionEntityId(d, "vorgangId", "vorgang_id")
     && officeDraftSources(d).length > 0
@@ -7092,7 +7094,7 @@ function renderOfficeView() {
 
 function uiOfficeSelection(decision, format) {
   const cached = officeDraftEntry(decision, format);
-  return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)), weggelassen: Boolean(cached?.weggelassen) };
+  return { decision, format, text: cached?.text || "", provenance: draftProvenanceLabel(cached?.source || "", Boolean(cached)), weggelassen: Boolean(cached?.weggelassen), grundlageHinweis: String(cached?.grundlageHinweis || "") };
 }
 
 function renderOfficeTopicEvidence(decision, mitHinweis = false) {
@@ -7136,7 +7138,10 @@ function officeSourceDateLabel(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long" }).format(d);
+  // Das Jahr steht dabei, sobald es nicht das laufende ist: Am 2. Januar ist ein Dezemberdokument sonst nicht einzuordnen.
+  const jahr = (tag) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", year: "numeric" }).format(tag);
+  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long",
+    ...(jahr(d) !== jahr(new Date()) ? { year: "numeric" } : {}) }).format(d);
 }
 
 // Sichtbare, anklickbare Quellenliste des Entwurfs (Quellenpflicht-Sprint):
@@ -7184,7 +7189,7 @@ function officeDraftFailure(reason) {
 
 function renderOfficeDraftDetail() {
   if (!selectedOfficeDraft) return "";
-  const { decision, format, text, weggelassen } = selectedOfficeDraft;
+  const { decision, format, text, weggelassen, grundlageHinweis } = selectedOfficeDraft;
   const key = officeDraftKey(decision, format);
   if (officeDraftErrors[key] === "anlass-nicht-verfuegbar") {
     // Fuer einen entfernten Anlass nur der Verfuegbarkeitshinweis und der Rueckweg.
@@ -7212,7 +7217,8 @@ function renderOfficeDraftDetail() {
       </header>
       ${text ? `<div class="buero-detail-body"${kiMerkmal()}>${String(text).split(/\n+/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${escapeHtml(p)}</p>`).join("")}</div>
         <p class="buero-detail-linecheck buero-ki-hinweis">Von KI erstellt. Bitte Aussagen und politische Positionen vor der Verwendung prüfen.</p>
-        ${weggelassen ? '<p class="buero-detail-linecheck">Fragen ohne Beleg wurden weggelassen.</p>' : ""}
+        ${weggelassen ? '<p class="buero-detail-linecheck">Fragen ohne Beleg wurden weggelassen.</p>' : ""}${grundlageHinweis ? `
+        <p class="buero-detail-linecheck">${escapeHtml(grundlageHinweis)}</p>` : ""}
         <footer class="buero-detail-footer"><button class="buero-copy-btn buero-copy-btn--full" type="button" data-office-share>${typeof navigator.share === "function" ? `${uiIcon("share")} Teilen` : "Text kopieren"}</button>
         ${typeof navigator.share === "function" && officeShareFallbackKey === key ? '<p class="buero-share-note">Teilen ist hier gerade nicht möglich.</p><button class="secondary-button" type="button" data-office-copy-fallback>Text kopieren</button>' : ""}</footer>`
         : `<div class="buero-draft-state" role="status"><p>${loading ? "Ihr Entwurf wird vorbereitet …" : failed ? escapeHtml(failure.message) : "Für dieses Format liegt noch kein Entwurf vor."}</p>
@@ -10475,7 +10481,8 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
       return;
     }
     officeDrafts[key] = { text: result.text, source: "ki", binding, createdAt: Date.now(),
-      ...(result.weggelasseneFragen ? { weggelassen: true } : {}) };
+      ...(result.weggelasseneFragen ? { weggelassen: true } : {}),
+      ...(result.grundlageHinweis ? { grundlageHinweis: String(result.grundlageHinweis).slice(0, 900) } : {}) };
     delete officeDraftErrors[key];
     delete officeDraftErrorBindings[key];
     try { localStorage.setItem(cacheKey, JSON.stringify(officeDrafts)); } catch (_) {}
@@ -10971,7 +10978,7 @@ function renderSourceNotice(source, articleHref = source && (source.itemUrl || s
   const changes = typeof notice.changes === "string" ? notice.changes.trim() : "";
   const originalLabel = typeof notice.originalLabel === "string" && notice.originalLabel.trim() ? notice.originalLabel : "Originalquelle";
   const date = bundespulsPublicationUnknown(source, articleHref) ? " Veröffentlichungsdatum unbekannt." : "";
-  return `<p class="source-notice">${escapeHtml(notice.text)}${original ? ` <a href="${escapeAttribute(original)}" target="_blank" rel="noopener noreferrer">${escapeHtml(originalLabel)}</a>.` : ""}${changes ? ` <span>${escapeHtml(changes)}</span>` : ""}${date}${license ? ` <a href="${escapeAttribute(license)}" target="_blank" rel="noopener noreferrer">Nutzungshinweis</a>.` : ""}</p>`;
+  return `<p class="source-notice">${escapeHtml(mitDeutschenZeitpunkten(notice.text))}${original ? ` <a href="${escapeAttribute(original)}" target="_blank" rel="noopener noreferrer">${escapeHtml(originalLabel)}</a>.` : ""}${changes ? ` <span>${escapeHtml(changes)}</span>` : ""}${date}${license ? ` <a href="${escapeAttribute(license)}" target="_blank" rel="noopener noreferrer">Nutzungshinweis</a>.` : ""}</p>`;
 }
 
 function withSourceNotice(markup, source, articleHref) {
@@ -11157,6 +11164,11 @@ function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
     if (!Number.isFinite(d.getTime())) return "nicht belegt";
     return new Intl.DateTimeFormat("de-DE",{ dateStyle:"medium",...(zeit ? { timeStyle:"short" } : {}),timeZone:"Europe/Berlin" }).format(d);
   };
+  // Der Kalender nennt den ersten Tag nach der Sitzungswoche. Angezeigt wird ihr letzter Tag.
+  const letzterTag = v => {
+    const d = new Date(String(v || "").slice(0,10)+"T12:00:00Z");
+    return Number.isFinite(d.getTime()) ? datum(new Date(d.getTime()-86400000).toISOString()) : "nicht belegt";
+  };
   const link = v => {
     try { const u=new URL(v); return u.protocol==="https:" && u.hostname==="www.bundestag.de" && !u.username && !u.password && !u.port && !u.search && !u.hash
       && /^\/resource\/blob\/\d+\/[^/]+\.(pdf|ics)$/i.test(u.pathname) ? u.href : ""; } catch { return ""; }
@@ -11175,7 +11187,7 @@ function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
       }).join("");
       return `<li>${escapeHtml(`${name}; geplanter Beginn: ${m.beginn ? datum(m.beginn,true) : "nicht eindeutig bestätigt"}.`)}${tops ? `<ul>${tops}</ul>` : ""}${offen ? " Widerspruch oder unvollständige Fassung; keine aktuelle TOP-Zuordnung bestätigt." : ""}</li>`;
     }).join("");
-    const wochen=b.termine.map(t=>`<li>${escapeHtml(`Sitzungswoche ${datum(t.von)} bis vor ${datum(t.bisExklusiv)} (Ende exklusiv); ${t.status}. Keine konkrete Sitzungs- oder Anwesenheitszuordnung.`)}</li>`).join("");
+    const wochen=b.termine.map(t=>`<li>${escapeHtml(`Sitzungswoche ${datum(t.von)} bis ${letzterTag(t.bisExklusiv)}; ${t.status}. Keine konkrete Sitzungs- oder Anwesenheitszuordnung.`)}</li>`).join("");
     const originale=b.originale.map(o=>{
       const url=link(o.url);if(!url)return "";
       const einzel=b.sitzungen.some(m=>m.konflikte?.length) ? (o.sitzungen||[]).slice(0,12).map(m=>
@@ -11213,7 +11225,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
   if (!Array.isArray(values) || values.length>20) return "";
   const pdf=value=>{
     try { const u=new URL(value); return u.protocol==="https:" && u.hostname==="dserver.bundestag.de"
-      && !u.username && !u.password && !u.port && !u.search && /^\/(?:bt[dp]|br[dp])\/(?:\d{2}|\d{4})\/.+\.pdf$/.test(u.pathname) ? u.href : ""; }
+      && !u.username && !u.password && !u.port && !u.search && /^\/(?:bt[dp]\/\d{2}\/[^?]+|brd\/\d{4}\/[^?]+|brp\/\d{1,4})\.pdf$/.test(u.pathname) ? u.href : ""; }
     catch { return ""; }
   };
   if (!values.length && dipSeite && source.dipDokumentUrl===articleHref && pdf(articleHref)) {
@@ -11228,9 +11240,10 @@ function renderDipBeratungsstandKern(source, articleHref) {
       || s.originalUrl!==`https://dip.bundestag.de/vorgang/-/${s.vorgangId}` || s.folgestand!=="unbekannt"
       || typeof s.titel!=="string" || typeof s.stand!=="string" || !Array.isArray(s.schritte) || s.schritte.length>12
       || s.gelesenAm!==null && (typeof s.gelesenAm !== "string" || !Number.isFinite(Date.parse(s.gelesenAm)))) return "";
-    const read=s.gelesenAm ? ` Zuletzt abgerufen: ${s.gelesenAm}.` : dipSeite ? " Kein gespeicherter Abrufbeleg." : " Kein gespeicherter Abrufbeleg vorhanden.";
-    const dates=[s.dokumentdatum ? `Dokumentstand: ${s.dokumentdatum}` : "",
-      s.aktualisiert ? `DIP-Aktualisierung: ${s.aktualisiert}` : ""].filter(Boolean).join(" · ");
+    const read=s.gelesenAm ? ` Zuletzt abgerufen: ${deutscherZeitpunkt(s.gelesenAm) || "Zeitpunkt unbekannt"}.` : dipSeite ? " Kein gespeicherter Abrufbeleg." : " Kein gespeicherter Abrufbeleg vorhanden.";
+    const dokumentstand=deutscherZeitpunkt(s.dokumentdatum), aktualisierung=deutscherZeitpunkt(s.aktualisiert);
+    const dates=[dokumentstand ? `Dokumentstand: ${dokumentstand}` : "",
+      aktualisierung ? `DIP-Aktualisierung: ${aktualisierung}` : ""].filter(Boolean).join(" · ");
     const verkuendungen = Array.isArray(s.verkuendungen) && s.verkuendungen.length <= 4 && s.gelesenAm
       ? s.verkuendungen.map(v => {
         const datum = v?.verkuendungsdatum;
@@ -11242,7 +11255,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
         const pfade = ["/bgbl/1/" + fundstelle + "/VO.html", "/eli/bund/BGBl_1/" + fundstelle, "/eli/bund/bgbl-1/" + fundstelle];
         if (!pfade.some(pfad => v.originalUrl === "https://recht.bund.de" + pfad
           || v.originalUrl === "https://www.recht.bund.de" + pfad)) return "";
-        return `<p>Verkündet am ${escapeHtml(datum)} · <a href="${escapeAttribute(v.originalUrl)}" target="_blank" rel="noopener noreferrer">BGBl. I ${escapeHtml(v.jahrgang)} Nr. ${escapeHtml(v.heftnummer)}</a></p>`;
+        return `<p>Verkündet am ${escapeHtml(deutscherZeitpunkt(datum))} · <a href="${escapeAttribute(v.originalUrl)}" target="_blank" rel="noopener noreferrer">BGBl. I ${escapeHtml(v.jahrgang)} Nr. ${escapeHtml(v.heftnummer)}</a></p>`;
       }).join("") : "";
     const details=s.schritte.map(p=>{
       const url=pdf(p.originalUrl);
@@ -11257,7 +11270,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
       const u=p.ueberweisungen.map(v=>`${v.ausschuss} (${v.ausschuss_kuerzel}), ${v.federfuehrung===true ? "mit Federführung" : "ohne Federführung"}${v.ueberweisungsart ? `; ${v.ueberweisungsart}` : ""}`);
       const kontext=[p.zuordnung==="BT" ? "Deutscher Bundestag" : "Bundesrat",p.dokumentart,
         p.fortsetzung ? "Fortsetzung" : "",p.nachtrag ? "Nachtrag" : ""].filter(Boolean).join(" · ");
-      return `<p>${escapeHtml(`${p.datum}: ${kontext}; ${p.phase}; ${p.dokumentnummer}`)} <a href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">Originalbeleg</a>${[...b,...u].map(v=>`<br>${escapeHtml(v)}`).join("")}</p>`;
+      return `<p>${escapeHtml(`${deutscherZeitpunkt(p.datum)}: ${kontext}; ${p.phase}; ${p.dokumentnummer}`)} <a href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">Originalbeleg</a>${[...b,...u].map(v=>`<br>${escapeHtml(v)}`).join("")}</p>`;
     }).join("");
     const unvollstaendig = s.positionenVollstaendig===false;
     if (dipSeite) dipSeite.hinweis = true;
@@ -11369,6 +11382,21 @@ function confidenceAdjective(confidence) {
 
 function priorityLabel(priority) {
   return ({ high: "Hoch", medium: "Mittel", low: "Niedrig" })[priority] || "Mittel";
+}
+
+// Gespeicherte Tage und Zeitpunkte erscheinen nie in Rohform: „2027-01-27“ wird 27.01.2027, ein Zeitpunkt erhält die Berliner Uhrzeit.
+// Anderes bleibt leer, damit nichts Falsches dasteht.
+function deutscherZeitpunkt(wert) {
+  const text = typeof wert === "string" ? wert : "";
+  const tag = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (tag) return `${tag[3]}.${tag[2]}.${tag[1]}`;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) || !Number.isFinite(Date.parse(text))) return "";
+  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric",
+    hour: "2-digit", minute: "2-digit" }).format(new Date(text)) + " Uhr";
+}
+// Zeitpunkte mitten in einem gespeicherten Hinweissatz. Der Satz selbst bleibt unverändert gespeichert.
+function mitDeutschenZeitpunkten(text) {
+  return String(text).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g, wert => deutscherZeitpunkt(wert) || wert);
 }
 
 function formatDueDate(dateString) {

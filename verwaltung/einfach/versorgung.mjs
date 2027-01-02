@@ -17,6 +17,11 @@ export function latestSourceRun(history,now=new Date()) {
   :ended&&row.status==='success'?'Abgeschlossen':ended&&['partial','failed','timeout'].includes(row.status)?'Mit offenen Aufgaben':'Nicht bestätigt';
  return {...row,label};
 }
+// Ein unklarer Stand ist während eines Laufs normal. Erst ohne neuen Start seit über einer Stunde steht der Abruf.
+export function sourceStandstill(automation,run,now=new Date()) {
+ return run&&['automatik-unbekannt','automatik-startfehler'].includes(automation?.grund)
+  &&new Date(now)-Date.parse(run.startedAt)>3600000?run.startedAt:null;
+}
 // Ausschließlich den vom Server gelieferten täglichen UTC-Zeitplan auswerten.
 // Ein geplanter Prüftermin ist keine Zusage, dass ein Lauf zugelassen wird.
 export function nextSourceCheck(history,now=new Date()) {
