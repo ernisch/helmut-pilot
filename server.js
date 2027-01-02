@@ -1256,7 +1256,7 @@ async function handleRequest(request, response) {
           ? await latestBriefingPayload({ politicianId, profile: commProfile, tagesansichten: false }) : null;
         const matches = (current?.officeTopics || []).filter(item => item.vorgangId === vorgangId
           && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung
-          && ["Sofort reagieren", "Beobachten"].includes(item.decision));
+          && require("./lib/helmut/buero-auswahl").entwurfErlaubt(item));
         if (matches.length !== 1) return anlassFehlt();
         decision = matches[0];
         if (scoped) {

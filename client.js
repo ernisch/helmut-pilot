@@ -4529,6 +4529,7 @@ function toDecision(item) {
     bueroBegruendung: item.bueroBegruendung,
     bueroAusschuesse: item.bueroAusschuesse,
     bueroQuellenbindung: item.bueroQuellenbindung,
+    bueroVorbereitung: item.bueroVorbereitung,
     ereignisTeilrollen: item.ereignisTeilrollen,
     ereignisKontexte: item.ereignisKontexte,
     id: item.id,
@@ -6849,7 +6850,7 @@ function officeCardStatus(decision, format) {
 function officeDecisions() {
   const eligible = officeTopicPool.filter((d) =>
     typeof d.id === "string" && d.id.trim() && typeof d.title === "string" && d.title.trim()
-    && ["Sofort reagieren", "Beobachten"].includes(d.decision)
+    && (["Sofort reagieren", "Beobachten"].includes(d.decision) || d.bueroVorbereitung === true)
     && decisionEntityId(d, "knowledgeObjectId", "knowledge_object_id")
     && decisionEntityId(d, "vorgangId", "vorgang_id")
     && officeDraftSources(d).length > 0
