@@ -14,15 +14,18 @@ test("Plenum und Sitzungskalender sind vor den Ausschussoriginalen fällig", () 
 const now = () => Date.parse("2026-11-17T12:00:00Z");
 const link = (revision = 0, patch = {}) => ({ url: url(revision), listedDay: revision ? "2026-11-10" : "2026-11-05",
   listedMeeting: "59", revision, visibility: "nichtoeffentlich", ...patch });
-const body = (revision = 0, time = "10:30", top = 1) => `${revision ? revision + ". Ergänzungsmitteilung" : "Mitteilung"}
-Berlin, den ${revision ? "10" : "5"}. November 2026
-Die Tagesordnung der 59. Sitzung des Ausschusses
+const body = (revision = 0, time = "10:30", top = 1) => `21. Wahlperiode
+${revision ? revision + ". Ergänzungsmitteilung" : "Mitteilung"}
+\tBerlin, den ${revision ? "10" : "5"}. November 2026
+Die Tagesordnung der 59. Sitzung des Ausschusses für Wirtschaft und Energie am
 Mittwoch, dem 11. November 2026, ${time} Uhr
-${revision ? "wird um folgenden Tagesordnungspunkt ergänzt:" : ""}
+${revision ? "wird um folgenden Tagesordnungspunkt ergänzt und wie folgt geändert:" : ""}
+${revision && time !== "10:30" ? `Achtung: Der Sitzungsbeginn wird von 10:30 Uhr auf ${time} Uhr geändert` : ""}
 Tagesordnungspunkt ${top}
-Beratung zum synthetischen Testgegenstand
+Unterrichtung durch die Bundesregierung
+Bericht zum synthetischen Testgegenstand
 BT-Drucksache 21/8119
-Voten angefordert für den: 11.11.2026`;
+\tVoten angefordert für den: 11.11.2026`;
 const doc = (revision = 0, time = "10:30", patch = {}) => B.tagesordnung(q, link(revision, patch),
   Buffer.from("%PDF-" + body(revision, time)), [body(revision, time)]);
 const catalog = (quelle = q) => ({ retrievalPaths: [{ id: quelle.retrievalPathId, legacy_source_id: quelle.id,
@@ -220,19 +223,20 @@ test("Ausdrueckliche Neufassung ersetzt TOPs; blosse Aenderungsmitteilung bleibt
   const state = B.fasseZusammen([base,full])[0]; A.equal(state.state,"geplant");
   A.deepEqual(state.tops.map(t=>t.number),["7"]); A.equal(state.topVersions.length,2);
   A.equal(state.topVersions[0].superseded,true);
-  const delta = B.tagesordnung(q,link(1),Buffer.from("%PDF-aenderung"),[text.replace("wird um folgenden Tagesordnungspunkt ergänzt:","Tagesordnungspunkt 1 entfällt.")]);
+  const delta = B.tagesordnung(q,link(1),Buffer.from("%PDF-aenderung"),[text.replace("wird um folgenden Tagesordnungspunkt ergänzt und wie folgt geändert:","Tagesordnungspunkt 1 entfällt.")]);
   const unresolved = B.fasseZusammen([base,delta])[0]; A.equal(unresolved.state,"aenderung-pruefen"); A.equal(unresolved.tops.length,0);
 });
 test("Listenbeleg der Fassung gilt, wenn der PDF-Header die Nummer nicht traegt", () => {
   // Amtliche Liste nennt ausdruecklich "1. Ergaenzungsmitteilung"; der PDF-Header
-  // traegt die Fassungsnummer nicht maschinenlesbar. Das ist kein Datenwiderspruch.
+  // traegt die Fassungsnummer nicht maschinenlesbar. Das ist kein Datenwiderspruch,
+  // der Text belegt aber keine reine Ergaenzung: Die Aenderung bleibt ungeklaert.
   const ohneHeader = B.tagesordnung(q, { ...link(1), revisionHint: "ergaenzung" },
     Buffer.from("%PDF-listenbeleg"), [body(0, "09:00", 2)]);
   A.equal(ohneHeader.revision, 1);
-  A.equal(ohneHeader.changeKind, "ergaenzung");
+  A.equal(ohneHeader.changeKind, "aenderung");
   A(!ohneHeader.conflicts.includes("fassungsnummer-widerspruch"));
   const merged = B.fasseZusammen([doc(0), ohneHeader])[0];
-  A.equal(merged.state, "geplant"); A.equal(merged.tops.length, 2);
+  A.equal(merged.state, "aenderung-pruefen"); A.equal(merged.tops.length, 0);
   A(!merged.conflicts.includes("mehrere-fassungen-gleichen-ranges"));
   A(!merged.conflicts.includes("fassungskette-unvollstaendig"));
   // Zwei ausdrueckliche, abweichende Nummern bleiben ein echter Widerspruch.
