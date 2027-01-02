@@ -294,43 +294,9 @@ test("Ausschlussthemen: kurze Einträge nur als ganzes Wort, längere ab Wortanf
   assert.equal((await route(t[0], { stand, profile: mitEu })).fallbackReason, "lokale-formulierungspruefung");
 });
 
-test("Heute oder gestern abgeschlossen: Tagesthema mit Ergebnis und Datum; am Tag danach und an ruhigen Tagen nicht", async () => {
-  for (const [datum, punkte, anzahl] of [["2027-01-02", 45, 1], ["2027-01-01", 45, 1], ["2027-01-01", 70, 1], ["2026-12-31", 45, 0], ["2027-01-01", 30, 0], [null, 45, 0]])
-    await mitStand({ [PFLEGE.url]: { stand: "Abgelehnt", schritte: [{ datum }] } }, () => {
-      const t = themen([["pflege", PFLEGE, punkte]]);
-      assert.equal(t.length, anzahl, `${datum}, ${punkte} Punkte`);
-      if (!anzahl) return;
-      assert.equal(t[0].bueroVorbereitung, undefined);
-      assert.match(t[0].bueroBegruendung, /\. Beratungsstand laut DIP: Abgelehnt am [12]\. Januar 2027\.$/u);
-      assert.doesNotMatch(t[0].bueroBegruendung, /Vorbereitung|prüfen|kein neuer/u);
-    });
-  await mitStand({ [GESETZ.url]: { stand: "Verkündet", schritte: [{ datum: "2026-12-10" }], verkuendungen: [{ verkuendungsdatum: "2027-01-01" }] } }, () =>
-    assert.match(themen([["gesetz", GESETZ, 45]])[0].bueroBegruendung, /Verkündet am 1\. Januar 2027\.$/u));
-});
-
-test("Entwurf nach dem Abschluss nennt das Ergebnis und stellt die Entscheidung nicht offen dar", async () => {
-  await mitStand({ [PFLEGE.url]: { stand: "Abgelehnt", schritte: [{ datum: "2027-01-01" }] } }, async () => {
-    const stand = briefing([["pflege", PFLEGE, 45]]), [t] = briefingsAusgabe(stand, SAMSTAG).officeTopics;
-    assert.match(client.buero(briefingsAusgabe(stand, SAMSTAG), profil).html, /Abgelehnt am 1\. Januar 2027/u);
-    for (const gut of ["Der Antrag zur Pflege wurde am 1. Januar 2027 abgelehnt. In ländlichen Regionen fehlen Plätze.", "Die Ablehnung des Antrags ist bedauerlich. Die Pflege braucht einen neuen Antrag, den der Bundestag beschließen muss."]) {
-      antwort = gut;
-      const r = await route(t, { stand });
-      assert.equal(r.text, gut, JSON.stringify(r));
-    }
-    const [quelle] = JSON.parse(auftraege[0].split("\nKontext:\n")[1]).originalSources;
-    assert.equal(quelle.beratungsstand, "Abgelehnt am 1. Januar 2027");
-    assert.match(auftraege[0], /- Das Verfahren ist beendet\./u);
-    for (const falsch of ["Der Bundestag soll dem Antrag zustimmen.", "Über den Antrag wird der Ausschuss bald entscheiden.", "Die Abstimmung über den Antrag steht noch aus.",
-      "Der Antrag liegt dem Bundestag zur Beratung vor.", "Wir fordern die Abgeordneten auf, den Antrag anzunehmen.", "Der Antrag wurde am 30. Dezember 2026 abgelehnt."]) {
-      antwort = falsch;
-      assert.equal((await route(t, { stand })).fallbackReason, "lokale-formulierungspruefung", falsch);
-    }
-  });
-  // Bei laufendem Verfahren bleibt derselbe Satz erlaubt.
-  await mitStand({ [PFLEGE.url]: { stand: "Überwiesen" } }, async () => {
-    const stand = briefing([["pflege", PFLEGE, 45]]), [t] = briefingsAusgabe(stand, SAMSTAG).officeTopics;
-    antwort = "Der Bundestag soll dem Antrag zustimmen.";
-    assert.equal((await route(t, { stand })).aiEnabled, true);
+test("Auch ein heute oder gestern abgeschlossenes Verfahren ist kein Thema", async () => {
+  for (const datum of ["2027-01-02", "2027-01-01"]) await mitStand({ [PFLEGE.url]: { stand: "Abgelehnt", schritte: [{ datum }] } }, () => {
+    for (const punkte of [30, 45, 70]) assert.deepEqual(themen([["pflege", PFLEGE, punkte]]), [], `${datum}, ${punkte} Punkte`);
   });
 });
 

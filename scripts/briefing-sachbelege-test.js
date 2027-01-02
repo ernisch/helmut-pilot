@@ -157,13 +157,12 @@ test("Büro reiht einen gebundenen Tagesauftrag vor hoch bewerteten Sachständen
   assert.deepEqual(auswahl.ansicht({ items, currentHelmutState }, now).map(i => i.id), ["item-frist", "item-sachstand"]);
   assert.deepEqual(auswahl.ansicht({ items, currentHelmutState }, new Date("2026-11-24T07:00:00Z")).map(i => i.id),
     ["item-sachstand"]);
-  // Auch bei einem Tagesanlass nennt die Karte den bekannten Stand. Nach dem Abschluss entfällt der Arbeitsauftrag.
+  // Auch bei einem Tagesanlass nennt die Karte den bekannten Stand. Ein abgeschlossenes Verfahren entfällt auch dann.
   const heute = now.toISOString().slice(0, 10), mitStand = (stand, datum = null) => auswahl.ansicht({ currentHelmutState,
     items: [{ ...items[1], sources: [{ ...quelle, dipBeratungsstaende: [{ vorgangId: "1", stand, schritte: [{ datum }] }] }] }] }, now)[0]?.bueroBegruendung;
   assert.match(mitStand("Überwiesen"), /Stellungnahme vor\. Beratungsstand laut DIP: Überwiesen\.$/u);
   assert.match(mitStand("unbekannt"), /Stellungnahme vor\.$/u);
-  assert.match(mitStand("Abgelehnt", heute), /Stellungnahmefrist\. Beratungsstand laut DIP: Abgelehnt am \d{1,2}\. \p{L}+ 2026\.$/u);
-  assert.equal(mitStand("Abgelehnt"), undefined, "Ohne belegten Schritt von heute oder gestern entfällt das Thema");
+  for (const datum of [null, heute]) assert.equal(mitStand("Abgelehnt", datum), undefined);
   assert.equal(auswahl.grundlage(sachstand, { ...beleg, text: "Der Text beschreibt den allgemeinen Hintergrund zur Arbeitsmarktpolitik.", belegteStufen: [] }, profile), null);
 });
 
