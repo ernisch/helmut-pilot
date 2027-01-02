@@ -7,6 +7,7 @@ const A = require("node:assert/strict"), http = require("node:http");
 Object.assign(process.env, { SUPABASE_URL: "http://127.0.0.1:9", SUPABASE_SERVICE_ROLE_KEY: "nur-lokale-attrappe",
   HELMUT_V3_STORE: "1", HELMUT_STORAGE_BACKEND: "supabase", HELMUT_STORE_CACHE_MS: "0", HELMUT_SUPABASE_TIMEOUT_MS: "3000",
   HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on" });
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const S = require("../lib/helmut/storage"), D = require("../lib/helmut/dedup"), R = require("../lib/helmut/roh-quellenstaende");
 const P = require("../lib/helmut/scalable-pipeline"), U = require("../lib/helmut/understanding"), B = require("../lib/helmut/briefing-sachbelege");
 const { neuereBundestagsseite } = require("../lib/helmut/quellenstand-bindung");

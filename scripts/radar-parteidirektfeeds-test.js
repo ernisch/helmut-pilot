@@ -1,6 +1,7 @@
 "use strict";
 // Geprüft wird hier die Zuordnung der Parteifeeds, nicht das Nutzungsrecht: Die Beispieladressen sind inzwischen gesperrt.
 // Die Anzeigesperre selbst prüft quellenrechte-anzeige-test.js.
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 require("./fixtures/quellenrechte-offen")();
 // Radar-Ergänzung der Parteiveröffentlichungen: Die aktiven Partei-Direktfeeds
 // (CDU/SPD/FDP) tragen kein crawlMethod-Feld und führen ihren Feed in `url`.

@@ -3,6 +3,7 @@
 const A = require("node:assert/strict");
 const { test } = require("node:test");
 const { randomUUID } = require("node:crypto");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const V = require("../lib/helmut/quellen-versorgungsstand");
 const Q = require("../lib/helmut/morgen-abdeckung");
 const F = require("../lib/helmut/quellen-faelligkeit");

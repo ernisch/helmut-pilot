@@ -5,6 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const https = require("node:https");
 const { EventEmitter } = require("node:events");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const C = require("../lib/helmut/crawler");
 const D = require("../lib/helmut/dedup");
 const G = require("../lib/helmut/quellenarchitektur/dedup-global");
