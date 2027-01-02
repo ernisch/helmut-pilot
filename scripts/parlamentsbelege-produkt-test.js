@@ -257,7 +257,7 @@ async function main(){
       A(html.includes("BT-Drs. 21/8119") && html.includes("Originaldaten kostenlos bei DIP"));
       A(html.includes("Beratungsstand laut DIP: Überwiesen"));
       A(html.includes(position.fundstelle.pdf_url));
-      A(html.includes("Verkündet am 2026-07-29") && html.includes("BGBl. I 2026 Nr. 228"));
+      A(html.includes("Verkündet am 29.07.2026") && html.includes("BGBl. I 2026 Nr. 228"));
       A(html.includes("https://www.recht.bund.de/eli/bund/BGBl_1/2026/228") && !html.includes("Inkrafttreten"));
       const falsch = structuredClone(shown);
       falsch.dipBeratungsstaende[0].verkuendungen[0].originalUrl += "?fremd";
@@ -1210,8 +1210,43 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
         const ctx=await T.leseKontext(profile,options),p=ctx.belege.find(b=>b.art==="plenum"),cal=ctx.belege.find(b=>b.art==="kalender");
         A.equal(p.sitzungen.length,4);A(p.sitzungen.every(m=>m.tops.length===0));A.equal(p.sitzungszuordnung,"unbekannt");
         A.equal(cal.termine[0].von,"2026-11-23");A.equal(cal.termine[0].bisExklusiv,"2026-11-28");A.equal(cal.termine[0].ganztags,true);
-        const h=client().renderParlamentsKontext(ctx);A(h.includes("Ende exklusiv"));A(h.includes("Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt"));
+        const h=client().renderParlamentsKontext(ctx);A(h.includes("Sitzungswoche 23.11.2026 bis 27.11.2026; geplant."));A(!/exklusiv|\d{4}-\d\d-\d\d[T<\s]/.test(h));A(h.includes("Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt"));
         const raw=(await T.mitGespeichertenStaenden([doc()],options))[0];A(!raw.parlamentsOriginalbelege.some(b=>b.art==="kalender"));
+      }finally{require.cache[seedPath].exports=currentSeed;}
+    });
+    await test("Komplettdatei und Einzeltag: Jede Plenarsitzung trägt ihre eigene Nummer, im Zweifel keine",async()=>{
+      const pq=E.QUELLEN[3],currentSeed=require.cache[seedPath].exports,basis="https://www.bundestag.de/resource/blob/";
+      require.cache[seedPath].exports={...currentSeed,BUNDESTAG_TERMINE_NUTZUNGSBELEGE:[approval,{...approval,id:pq.id,url:pq.url}]};
+      try{
+        const sitzung=(n,tag,uhr=9)=>`${n}. Sitzung des Deutschen Bundestages\nam Dienstag, dem ${tag}. November 2026, ${uhr} Uhr`;
+        const lies=(liste)=>{
+          const html=liste.map(d=>`<a href="${basis}${d.pfad}">${d.text}</a>`).join(""),links=E.dokumentLinks(pq,html);
+          const docs=links.map((l,i)=>{const seite="Tagesordnung Stand: 12. November 2026\n"+liste[i].sitzungen.join("\n")+"\nDrucksache 21/8119";
+            return E.tagesordnung(pq,l,Buffer.from("%PDF-"+i),[seite]);});
+          return E.baueStand(pq,docs,new Date(now()).toISOString(),"a".repeat(64));
+        };
+        const zeige=async liste=>{
+          const s=lies(liste);
+          const ctx=await T.leseKontext(profile,{...deps(),katalog:()=>katalog([q,pq]),request:async(endpoint)=>
+            new URL(endpoint,"https://offline.invalid").searchParams.get("p_quellen").slice(1,-1).split(",").filter(id=>id===pq.id).map(id=>({...row(s),source_id:id,rang:1}))});
+          const b=ctx.belege.find(b=>b.art==="plenum");
+          return {b,html:client().renderParlamentsKontext(ctx),kurz:b.sitzungen.map(m=>[m.kennung,m.stand,m.beginn])};
+        };
+        const komplett={pfad:"1/Tagesordnung-komplett.pdf",text:"Tagesordnung komplett (110. - 112. Sitzung)",sitzungen:[sitzung(110,24,13),sitzung(111,25),sitzung(112,26)]};
+        const einzel={pfad:"2/Tagesordnung-tagesaktuell-Mi-.pdf",text:"Tagesordnung Mittwoch (110. Sitzung)",sitzungen:[sitzung(110,24,13)]};
+        const soll=[["110|2026-11-24","geplant","2026-11-24T12:00:00.000Z"],["111|2026-11-25","geplant","2026-11-25T08:00:00.000Z"],["112|2026-11-26","geplant","2026-11-26T08:00:00.000Z"]];
+        for(const liste of [[komplett],[komplett,einzel],[einzel,komplett]]){
+          const {kurz,html}=await zeige(liste);A.deepEqual(kurz.sort(),soll,liste.length+" Dateien");
+          A.equal((html.match(/Sitzung 112;/g)||[]).length,1);A.equal((html.match(/Sitzung 110;/g)||[]).length,1);
+        }
+        // Der Linktext nennt Sitzungen, die im Dokument nicht stehen: keine Nummer, kein Termin.
+        const fremd=await zeige([{...komplett,text:"Tagesordnung komplett (114. - 116. Sitzung)"}]);
+        A(fremd.kurz.every(([kennung,stand,beginn])=>!/^\d/.test(kennung)&&stand==="ungeklaert"&&beginn===null));A(!/Sitzung 11\d;/.test(fremd.html));
+        // Komplettdatei und Einzeltag nennen für denselben Tag verschiedene Nummern oder Zeiten.
+        const nummer=await zeige([komplett,{...einzel,text:"Tagesordnung Mittwoch (109. Sitzung)",sitzungen:[sitzung(109,24,13)]}]);
+        A.deepEqual(nummer.kurz.filter(k=>k[0].endsWith("2026-11-24")),[["offen|2026-11-24","ungeklaert",null]]);
+        const uhrzeit=await zeige([komplett,{...einzel,sitzungen:[sitzung(110,24,10)]}]);
+        A.deepEqual(uhrzeit.kurz.filter(k=>k[0].endsWith("2026-11-24")),[["110|2026-11-24","ungeklaert",null]]);
       }finally{require.cache[seedPath].exports=currentSeed;}
     });
     await test("Nummern-/Fassungskonflikt zeigt Originalangaben, aber keine aktuelle Frist",async()=>{
@@ -1414,7 +1449,7 @@ Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucks
         A(state.text.includes("Einbringende Fraktionen: CDU/CSU, SPD"));
         A(state.text.includes("Originaldaten kostenlos bei DIP"));
         A(state.text.includes("Beratungsstand laut DIP: Überwiesen"));
-        A(state.text.includes("Verkündet am 2026-07-29") && state.text.includes("BGBl. I 2026 Nr. 228"));
+        A(state.text.includes("Verkündet am 29.07.2026") && state.text.includes("BGBl. I 2026 Nr. 228"));
         A(state.originalLinks.includes("https://www.recht.bund.de/eli/bund/BGBl_1/2026/228"));
         A(state.text.includes("Beschluss 207/2026") && state.originalLinks.includes(havel.url));
         A(state.text.includes("PARDOK-Datensatz") && state.originalLinks.includes(pardokBeleg.pardok.lizenzUrl));

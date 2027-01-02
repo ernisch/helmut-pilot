@@ -5307,7 +5307,7 @@ function lageHumanize(text) {
 
 function lageSourceRow(source) {
   const href = source.url || (source.host ? `https://${source.host}` : "");
-  const date = bundespulsPublicationUnknown(source, href) ? "" : source.dateLabel || source.publishedAt;
+  const date = bundespulsPublicationUnknown(source, href) ? "" : source.dateLabel || deutscherZeitpunkt(source.publishedAt);
   const meta = [source.type, date, source.host].filter(Boolean).join(" · ");
   const inner = `
     <span class="lage2-src-main">
@@ -10973,7 +10973,7 @@ function renderSourceNotice(source, articleHref = source && (source.itemUrl || s
   const changes = typeof notice.changes === "string" ? notice.changes.trim() : "";
   const originalLabel = typeof notice.originalLabel === "string" && notice.originalLabel.trim() ? notice.originalLabel : "Originalquelle";
   const date = bundespulsPublicationUnknown(source, articleHref) ? " Veröffentlichungsdatum unbekannt." : "";
-  return `<p class="source-notice">${escapeHtml(notice.text)}${original ? ` <a href="${escapeAttribute(original)}" target="_blank" rel="noopener noreferrer">${escapeHtml(originalLabel)}</a>.` : ""}${changes ? ` <span>${escapeHtml(changes)}</span>` : ""}${date}${license ? ` <a href="${escapeAttribute(license)}" target="_blank" rel="noopener noreferrer">Nutzungshinweis</a>.` : ""}</p>`;
+  return `<p class="source-notice">${escapeHtml(mitDeutschenZeitpunkten(notice.text))}${original ? ` <a href="${escapeAttribute(original)}" target="_blank" rel="noopener noreferrer">${escapeHtml(originalLabel)}</a>.` : ""}${changes ? ` <span>${escapeHtml(changes)}</span>` : ""}${date}${license ? ` <a href="${escapeAttribute(license)}" target="_blank" rel="noopener noreferrer">Nutzungshinweis</a>.` : ""}</p>`;
 }
 
 function withSourceNotice(markup, source, articleHref) {
@@ -11159,6 +11159,11 @@ function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
     if (!Number.isFinite(d.getTime())) return "nicht belegt";
     return new Intl.DateTimeFormat("de-DE",{ dateStyle:"medium",...(zeit ? { timeStyle:"short" } : {}),timeZone:"Europe/Berlin" }).format(d);
   };
+  // Der Kalender nennt den ersten Tag nach der Sitzungswoche. Angezeigt wird ihr letzter Tag.
+  const letzterTag = v => {
+    const d = new Date(String(v || "").slice(0,10)+"T12:00:00Z");
+    return Number.isFinite(d.getTime()) ? datum(new Date(d.getTime()-86400000).toISOString()) : "nicht belegt";
+  };
   const link = v => {
     try { const u=new URL(v); return u.protocol==="https:" && u.hostname==="www.bundestag.de" && !u.username && !u.password && !u.port && !u.search && !u.hash
       && /^\/resource\/blob\/\d+\/[^/]+\.(pdf|ics)$/i.test(u.pathname) ? u.href : ""; } catch { return ""; }
@@ -11177,7 +11182,7 @@ function renderParlamentsOriginale(belege, gemeinsamerHinweis = false) {
       }).join("");
       return `<li>${escapeHtml(`${name}; geplanter Beginn: ${m.beginn ? datum(m.beginn,true) : "nicht eindeutig bestätigt"}.`)}${tops ? `<ul>${tops}</ul>` : ""}${offen ? " Widerspruch oder unvollständige Fassung; keine aktuelle TOP-Zuordnung bestätigt." : ""}</li>`;
     }).join("");
-    const wochen=b.termine.map(t=>`<li>${escapeHtml(`Sitzungswoche ${datum(t.von)} bis vor ${datum(t.bisExklusiv)} (Ende exklusiv); ${t.status}. Keine konkrete Sitzungs- oder Anwesenheitszuordnung.`)}</li>`).join("");
+    const wochen=b.termine.map(t=>`<li>${escapeHtml(`Sitzungswoche ${datum(t.von)} bis ${letzterTag(t.bisExklusiv)}; ${t.status}. Keine konkrete Sitzungs- oder Anwesenheitszuordnung.`)}</li>`).join("");
     const originale=b.originale.map(o=>{
       const url=link(o.url);if(!url)return "";
       const einzel=b.sitzungen.some(m=>m.konflikte?.length) ? (o.sitzungen||[]).slice(0,12).map(m=>
@@ -11230,9 +11235,10 @@ function renderDipBeratungsstandKern(source, articleHref) {
       || s.originalUrl!==`https://dip.bundestag.de/vorgang/-/${s.vorgangId}` || s.folgestand!=="unbekannt"
       || typeof s.titel!=="string" || typeof s.stand!=="string" || !Array.isArray(s.schritte) || s.schritte.length>12
       || s.gelesenAm!==null && (typeof s.gelesenAm !== "string" || !Number.isFinite(Date.parse(s.gelesenAm)))) return "";
-    const read=s.gelesenAm ? ` Zuletzt abgerufen: ${s.gelesenAm}.` : dipSeite ? " Kein gespeicherter Abrufbeleg." : " Kein gespeicherter Abrufbeleg vorhanden.";
-    const dates=[s.dokumentdatum ? `Dokumentstand: ${s.dokumentdatum}` : "",
-      s.aktualisiert ? `DIP-Aktualisierung: ${s.aktualisiert}` : ""].filter(Boolean).join(" · ");
+    const read=s.gelesenAm ? ` Zuletzt abgerufen: ${deutscherZeitpunkt(s.gelesenAm) || "Zeitpunkt unbekannt"}.` : dipSeite ? " Kein gespeicherter Abrufbeleg." : " Kein gespeicherter Abrufbeleg vorhanden.";
+    const dokumentstand=deutscherZeitpunkt(s.dokumentdatum), aktualisierung=deutscherZeitpunkt(s.aktualisiert);
+    const dates=[dokumentstand ? `Dokumentstand: ${dokumentstand}` : "",
+      aktualisierung ? `DIP-Aktualisierung: ${aktualisierung}` : ""].filter(Boolean).join(" · ");
     const verkuendungen = Array.isArray(s.verkuendungen) && s.verkuendungen.length <= 4 && s.gelesenAm
       ? s.verkuendungen.map(v => {
         const datum = v?.verkuendungsdatum;
@@ -11244,7 +11250,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
         const pfade = ["/bgbl/1/" + fundstelle + "/VO.html", "/eli/bund/BGBl_1/" + fundstelle, "/eli/bund/bgbl-1/" + fundstelle];
         if (!pfade.some(pfad => v.originalUrl === "https://recht.bund.de" + pfad
           || v.originalUrl === "https://www.recht.bund.de" + pfad)) return "";
-        return `<p>Verkündet am ${escapeHtml(datum)} · <a href="${escapeAttribute(v.originalUrl)}" target="_blank" rel="noopener noreferrer">BGBl. I ${escapeHtml(v.jahrgang)} Nr. ${escapeHtml(v.heftnummer)}</a></p>`;
+        return `<p>Verkündet am ${escapeHtml(deutscherZeitpunkt(datum))} · <a href="${escapeAttribute(v.originalUrl)}" target="_blank" rel="noopener noreferrer">BGBl. I ${escapeHtml(v.jahrgang)} Nr. ${escapeHtml(v.heftnummer)}</a></p>`;
       }).join("") : "";
     const details=s.schritte.map(p=>{
       const url=pdf(p.originalUrl);
@@ -11259,7 +11265,7 @@ function renderDipBeratungsstandKern(source, articleHref) {
       const u=p.ueberweisungen.map(v=>`${v.ausschuss} (${v.ausschuss_kuerzel}), ${v.federfuehrung===true ? "mit Federführung" : "ohne Federführung"}${v.ueberweisungsart ? `; ${v.ueberweisungsart}` : ""}`);
       const kontext=[p.zuordnung==="BT" ? "Deutscher Bundestag" : "Bundesrat",p.dokumentart,
         p.fortsetzung ? "Fortsetzung" : "",p.nachtrag ? "Nachtrag" : ""].filter(Boolean).join(" · ");
-      return `<p>${escapeHtml(`${p.datum}: ${kontext}; ${p.phase}; ${p.dokumentnummer}`)} <a href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">Originalbeleg</a>${[...b,...u].map(v=>`<br>${escapeHtml(v)}`).join("")}</p>`;
+      return `<p>${escapeHtml(`${deutscherZeitpunkt(p.datum)}: ${kontext}; ${p.phase}; ${p.dokumentnummer}`)} <a href="${escapeAttribute(url)}" target="_blank" rel="noopener noreferrer">Originalbeleg</a>${[...b,...u].map(v=>`<br>${escapeHtml(v)}`).join("")}</p>`;
     }).join("");
     const unvollstaendig = s.positionenVollstaendig===false;
     if (dipSeite) dipSeite.hinweis = true;
@@ -11371,6 +11377,21 @@ function confidenceAdjective(confidence) {
 
 function priorityLabel(priority) {
   return ({ high: "Hoch", medium: "Mittel", low: "Niedrig" })[priority] || "Mittel";
+}
+
+// Gespeicherte Tage und Zeitpunkte erscheinen nie in Rohform: „2027-01-27“ wird 27.01.2027, ein Zeitpunkt erhält die Berliner Uhrzeit.
+// Anderes bleibt leer, damit nichts Falsches dasteht.
+function deutscherZeitpunkt(wert) {
+  const text = typeof wert === "string" ? wert : "";
+  const tag = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (tag) return `${tag[3]}.${tag[2]}.${tag[1]}`;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text) || !Number.isFinite(Date.parse(text))) return "";
+  return new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric",
+    hour: "2-digit", minute: "2-digit" }).format(new Date(text)) + " Uhr";
+}
+// Zeitpunkte mitten in einem gespeicherten Hinweissatz. Der Satz selbst bleibt unverändert gespeichert.
+function mitDeutschenZeitpunkten(text) {
+  return String(text).replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g, wert => deutscherZeitpunkt(wert) || wert);
 }
 
 function formatDueDate(dateString) {

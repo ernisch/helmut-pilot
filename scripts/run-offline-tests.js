@@ -230,6 +230,7 @@ const STANDARD = new Set([
   "profil-zulassung-test.js",
   // — Schutz, Sicherheit, Mandantentrennung, Secrets, Auth, CAS/Schreibschutz —
   "netzschutz-test.js",                     // lokaler Netz-/Production-Schutz (fail closed)
+  "op01-arbeitsordner-test.js",             // Wiederherstellungsprobe nur auf verschluesselter externer SSD
   "mandantentrennung-test.js",              // Mandantentrennung (user_id-Filter)
   "cross-tenant-security-test.js",          // Cross-Tenant-Angriffe
   "tenant-guard-test.js",                   // assertTenant/assertTenantRows

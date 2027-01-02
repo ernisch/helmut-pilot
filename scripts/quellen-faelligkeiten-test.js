@@ -1044,18 +1044,29 @@ async function main() {
     alt.payload.briefing.currentHelmutState.primaryItem.dipDokumentbeleg.quellfelderHash = "0".repeat(64);
     A.equal(C.abgleichen({ ...basis, ausgaben: new Map([[key, alt]]) }).faelligkeiten[0].grund, "zuordnung_nicht_belegt");
   });
+  await test("Gespeicherte Quittung mit altem Google-Zähler bleibt gültig und lesbar", async () => {
+    const auftrag = { id, tenantId: null, firstDueAt: due, payload: { art: "geteilt",
+      quelle: { id: "fixture-alt", crawlMethod: "rss", rssUrl: "https://fixture.invalid/feed" } } };
+    const ergebnis = { art: "rohfassungen", rohIds: ["rd-" + "a".repeat(64)], analyse: [], gespeicherteGoogleLinks: 3 };
+    let zeile;
+    const speicher = Q.speicher({ storeId: "fixture", request: async (_pfad, o) => {
+      if (o?.method === "POST") zeile = JSON.parse(o.body);
+      return zeile ? [zeile] : [];
+    } });
+    await speicher.sichern(auftrag, ergebnis, Date.parse(due) + 1000);
+    const gelesen = await speicher.lesen(auftrag);
+    A.deepEqual(gelesen.ergebnis, ergebnis); A.equal(Q.belegGueltig(gelesen, auftrag), true);
+  });
   await test("Archivschlüssel behalten die erste exakt belegte Fälligkeit des Siebentagefensters", async () => {
     const start = "2026-11-19T00Z", morgen = "2026-11-20T03:10:00Z";
     const person = require("./fixtures/altes-personenarchiv")(profile.id, "Mara Beispiel");
     const archivFeed = person.rssUrls[1];
-    const altQuelle = { ...person, name: "Mara Beispiel News-Suche",
-      url: person.url.replace(/%20when%3A7d$/, ""), rssUrl: archivFeed, rssUrls: [archivFeed] };
+    const altQuelle = { ...person, rssUrl: archivFeed, rssUrls: [archivFeed] };
     const auftrag = { jobType: "source_fetch", idempotencyKey: "archiv", tenantId: profile.id,
       priority: 300, freshnessWindow: start, dueAt: due,
       payload: { art: "person-archiv", quelle: altQuelle } };
     const erstmals = { ...auftrag, payload: { ...auftrag.payload, faelligkeit: Q.fristen(auftrag, due) } };
     const heute = { ...auftrag, dueAt: morgen, payload: { ...auftrag.payload,
-      quelle: { ...altQuelle, name: person.name, url: person.url },
       faelligkeit: Q.fristen(auftrag, morgen) } };
     const job = { id, idempotency_key: "archiv", tenant_id: profile.id, first_due_at: due, due_at: due,
       freshness_window: start, priority: 300, status: "wartend", payload: erstmals.payload };
@@ -1154,8 +1165,6 @@ async function main() {
     A.equal(wieder.vorhanden, 1);
     A.equal(plaene.get(neuerTag).cursor, 1);
     A.deepEqual(queue.get(auftrag.idempotencyKey), erstmals);
-    A.equal(erstmals.payload.quelle.name, "Mara Beispiel News-Suche");
-    A.equal(heute.payload.quelle.name, "Öffentliche Personennennungen");
     const wechsel = "2026-11-26";
     const naherPlan = { tag: wechsel, auftraege: [{ ...heute, idempotencyKey: "archiv-neu",
       freshnessWindow: `${wechsel}T00Z`, dueAt: `${wechsel}T03:00:00Z` }] };
