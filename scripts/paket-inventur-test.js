@@ -294,6 +294,17 @@ check("…die Begründung behauptet keine Abdeckung", /Keine erlaubte Quelle/.te
   check("…die Begründung sagt, dass es nichts liefern kann", /keinen einzigen Abrufweg/.test(p.zustandGrund));
   check("…ohne das Kennzeichen 'keine erlaubte Quelle'", p.flags.ohneAbrufwege === true && p.flags.keineErlaubteQuelle === false);
 }
+{
+  // Nicht nur ein Regionalpaket: Jedes eingeschaltete Paket ohne erlaubte Quelle gilt so, auch ein Bundesparteipaket.
+  const f = hauptfixtur();
+  const namen = ["partei-spd-bund", "partei-gruene-bund", "fach-petitionen"];
+  const i = inv.buildPaketInventur({ ...f, now: NOW, env: {},
+    packages: [...f.packages, ...namen.map((key) => ({ id: "pkg-" + key, key, name: key, status: "active", is_base: true }))] });
+  for (const key of namen) {
+    const p = i.pakete.find((x) => x.key === key);
+    check(`${key} ohne Weg und ohne erlaubte Quelle ist inaktiv`, p.zustand === Z.INAKTIV && p.flags.keineErlaubteQuelle === true, p.zustand);
+  }
+}
 
 // ════════════════════════════════════════════════════════════════════════════
 gruppe("5 · Fehler und Einschränkungen werden verständlich klassifiziert");
