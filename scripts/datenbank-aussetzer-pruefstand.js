@@ -2,7 +2,7 @@
 // Spielt einen kurzen Ausfall der Datenbank an jeder Stelle eines Worker-Ticks nach: echtes PostgreSQL und PostgREST, echter Worker
 // (`worker.betreibe` mit `quellenlauf`), dazwischen ein Störer am HTTP-Aufruf. Kein Netz nach außen, keine echten Daten.
 // Danach folgen zwei ungestörte Termine. Ergebnis je Variante: erholt | steht (bis zum nächsten UTC-Tag) und ob ein Marker liegen bleibt.
-// Aufruf (Mac): siehe scripts/kundenweg-lokal.sh, mit dieser Datei statt kundenweg-datenbank-test.js. Argumente: [Teil] [Teile] [worker|morgen|loeschung]
+// Aufruf (Mac): siehe scripts/kundenweg-lokal.sh, mit dieser Datei statt kundenweg-datenbank-test.js. Argumente: [Teil] [Teile] [worker|morgen|loeschung] [Teil des Namens einer Störart]
 const assert = require("node:assert/strict"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { starteQuellenDatenbank } = require("./quellen-pruefstand-datenbank");
 
@@ -12,6 +12,9 @@ const ARTEN = {
   "Neustart wie am 02.01.": { stoere: NEUSTART },
   "521 für 5 s": { stoere: t => t < 5000 ? { status: 521 } : null },
   "521 für 60 s": { stoere: t => t < 60000 ? { status: 521 } : null },
+  // Entgegen der Regel: Die Anfrage kam an, die Antwort lautet trotzdem 521.
+  "ein 521, doch ausgeführt": { stoere: (t, n) => n === 0 ? { status: 521, vorher: true } : null },
+  "521 doch ausgeführt, danach 3 s 521": { stoere: (t, n) => n === 0 ? { status: 521, vorher: true } : t < 3000 ? { status: 521 } : null },
   "ein 520, nicht ausgeführt": { stoere: (t, n) => n === 0 ? { status: 520 } : null },
   "ein 520, doch ausgeführt": { stoere: (t, n) => n === 0 ? { status: 520, vorher: true } : null },
   "ein Abbruch, doch ausgeführt": { stoere: (t, n) => n === 0 ? { abbruch: true, vorher: true } : null }
@@ -19,7 +22,7 @@ const ARTEN = {
 const TAG = "2027-01-05", START = Date.parse(TAG + "T12:00:05Z");
 
 async function main() {
-  const [teil = 0, teile = 1] = process.argv.slice(2, 4).map(Number), modus = process.argv[4] || "worker";
+  const [teil = 0, teile = 1] = process.argv.slice(2, 4).map(Number), modus = process.argv[4] || "worker", arten = Object.keys(ARTEN).filter(a => a.includes(process.argv[5] || ""));
   const db = await starteQuellenDatenbank(), basis = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-aussetzer-"));
   const marker = path.join(basis, "arbeit", String(process.getuid()));
   fs.mkdirSync(marker, { recursive: true }); fs.mkdirSync(path.join(basis, "erststart-bestaetigt"));
@@ -110,7 +113,7 @@ async function main() {
     leereMorgen(); const proTermin = [], ruhig = [];
     for (let i = 0; i < 4; i++) { const vor = anfragen; ruhig.push(await termin(i)); proTermin.push(anfragen - vor); }
     log("RUHIG " + JSON.stringify({ proTermin, ruhig, marker: fs.readdirSync(marker).length }));
-    const varianten = Object.keys(ARTEN).flatMap(art => [0, 2].flatMap(nr => Array.from({ length: 8 }, (_, i) => ({ art, nr, ab: Math.floor(i * proTermin[nr] / 8) }))));
+    const varianten = arten.flatMap(art => [0, 2].flatMap(nr => Array.from({ length: 8 }, (_, i) => ({ art, nr, ab: Math.floor(i * proTermin[nr] / 8) }))));
     for (const [i, v] of varianten.entries()) {
       if (i % teile !== teil) continue;
       leereMorgen(); const aus = [];
@@ -136,7 +139,7 @@ async function main() {
     const rest = id => Number(db.psql(`select count(*) from public.profiles where id='${id}'`));
     await lege("testmandat-ruhig"); const vor = anfragen, ruhig = await loesche("testmandat-ruhig"), proLauf = anfragen - vor;
     log("RUHIG " + JSON.stringify({ proLauf, ruhig, rest: rest("testmandat-ruhig") }));
-    const varianten = Object.keys(ARTEN).flatMap(art => Array.from({ length: proLauf }, (_, ab) => ({ art, ab })));
+    const varianten = arten.flatMap(art => Array.from({ length: proLauf }, (_, ab) => ({ art, ab })));
     for (const [i, v] of varianten.entries()) {
       if (i % teile !== teil) continue;
       for (const m of fs.readdirSync(marker)) fs.unlinkSync(path.join(marker, m));
@@ -154,7 +157,7 @@ async function main() {
     leere(); await saat(); await tick(0); const vor = anfragen; const ruhig = await tick(1); const proTick = anfragen - vor;
     log(JSON.stringify({ proTick, laeufe: ruhig.laeufe, konten: konten(), ereignisse: ruhig.ereignisse.slice(0, 2) }).slice(0, 1500));
     assert.equal(ruhig.laeufe, 2, "Ohne Störung arbeiten beide Termine");
-    const varianten = Object.keys(ARTEN).flatMap(art => Array.from({ length: proTick }, (_, ab) => ({ art, ab })));
+    const varianten = arten.flatMap(art => Array.from({ length: proTick }, (_, ab) => ({ art, ab })));
     for (const [i, v] of varianten.entries()) {
       if (i % teile !== teil) continue;
       leere(); for (const m of fs.readdirSync(marker)) fs.unlinkSync(path.join(marker, m));

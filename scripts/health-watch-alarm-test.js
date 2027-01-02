@@ -297,6 +297,13 @@ test("Steht der Quellenabruf oder wartet ein Release, kommt genau ein Alarm und 
   }
 });
 
+test("Flattert ein wartender Release, folgt auf einen zugestellten Alarm genau eine Entwarnung", async () => {
+  const w = welt(), arten = [];
+  for (let i = 0; i < 10; i++) arten.push((await w.lauf(`2026-12-22T0${1 + Math.floor(i / 2)}:${i % 2 ? 42 : 12}:00Z`, i % 2 ? [] : [B.releaseWartet])).art);
+  assert.deepEqual(arten.filter(Boolean), ["alarm", "entwarnung"]);
+  assert.equal((await w.lauf("2026-12-22T23:12:00Z", [B.releaseWartet])).art, "alarm", "am nächsten Tag wieder ein Alarm");
+});
+
 test("Eine Entwarnung verdeckt keine offene oder neue Störung", async () => {
   const w = welt();
   await w.lauf("2026-12-22T01:12:00Z", [B.laufAlt, B.queueUnbekannt]);

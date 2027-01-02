@@ -16,6 +16,7 @@ let conflictSequence;
 let loseReply;
 let malformedRead;
 let beforeInsert;
+let falsch521; // So oft antwortet die Ablage nach dem Speichern mit 521. Eine Funktion läuft dazwischen als fremder Schreiber.
 let passed = 0;
 let failed = 0;
 
@@ -57,6 +58,7 @@ globalThis.fetch = async (url, options = {}) => {
   }
   blob = value.data;
   if (loseReply) { loseReply = false; throw new Error("simulierter Antwortverlust nach Schreiben"); }
+  if (falsch521) { const dazwischen = falsch521; falsch521 = null; if (typeof dazwischen === "function") dazwischen(); return response(521, "error code: 521"); }
   return prefer.includes("return=representation") ? response(200, [{ id: "main-auth" }]) : response(204);
 };
 
@@ -68,7 +70,7 @@ async function check(name, run) {
   const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
   if (only && !name.includes(only)) return;
   blob = { users: [], adminSettings: { existing: "preserve" } };
-  calls = []; conflictOnce = false; conflictSequence = 0; loseReply = false; malformedRead = false; beforeInsert = null;
+  calls = []; conflictOnce = false; conflictSequence = 0; loseReply = false; malformedRead = false; beforeInsert = null; falsch521 = null;
   try { await run(); passed += 1; console.log(`PASS  ${name}`); }
   catch (error) { failed += 1; console.error(`FAIL  ${name}: ${error.message}`); }
 }
@@ -296,6 +298,33 @@ async function check(name, run) {
       assert.equal(blob.users.length, 1);
       await accounts.createUser(user(2));
       assert.equal(blob.users.length, 2, "ein Fehler blockiert die naechste Kontoanlage nicht");
+    });
+    const fremd = () => { blob = { ...blob, _authStoreRevision: require("node:crypto").randomUUID(), monitoringWebhookDelivery: { fremd: true } }; };
+    for (const [lage, stoerung] of [["danach", true], ["danach, mit fremdem Schreiber dazwischen", fremd]]) {
+      await check(`521 trotz Speicherung (${lage}): jeder Eintrag steht genau einmal da`, async () => {
+        const eintraege = [
+          ["llmUsage", () => storage.recordLlmUsage({ model: "test", callType: "understanding", runId: "r", success: true,
+            usage: { input_tokens: 100, output_tokens: 20, total_tokens: 120 } }, { relationalAktiv: false })],
+          ["auditEvents", () => accounts.recordAudit({ action: "test" })],
+          ["systemErrors", () => accounts.recordSystemError({ scope: "api" })],
+          ["dailyInputs", () => accounts.addDailyInput({ politicianId: "testmandat", title: "Termin" })]];
+        for (const [feld, schreibe] of eintraege) {
+          falsch521 = stoerung; await schreibe();
+          assert.equal(blob[feld].length, 1, feld);
+        }
+        assert.equal(blob.llmUsage[0].totalTokens, 120);
+        blob.systemErrors = []; falsch521 = stoerung;
+        await storage.recordPipelineError({ process: "test", error: new Error("x") });
+        assert.deepEqual(blob.systemErrors.map(e => e.count), [1]);
+      });
+    }
+    await check("521 trotz Speicherung: Anlage und Anmeldung melden keinen falschen Konflikt", async () => {
+      falsch521 = true;
+      const konto = await accounts.createUser(user(1, { active: true, password: "Testpasswort-123" }));
+      falsch521 = true;
+      const sitzung = await accounts.createSession(konto.id);
+      assert.equal(blob.users.length, 1); assert.equal(blob.sessions.length, 1);
+      assert.equal((await accounts.resolveSession(sitzung.token)).user.id, konto.id, "das ausgegebene Token gilt");
     });
     await check("CI-Fehlerdiagnose zeigt nur geschlossene Fehlerklasse und Codeposition", async () => {
       const { failureDiagnostic } = require("./auth-store-cas-datenbank-test");

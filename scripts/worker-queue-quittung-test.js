@@ -134,7 +134,7 @@ test("Neuer Quellenplan löst keine pauschale altersbasierte Wiedervorlage aus",
   assert.equal(ergebnis.wiedervorlage.wiedervorgelegt, 3);
 });
 
-// 521 und PGRST002 belegen, dass die Anfrage nie ausgeführt wurde: Der Speicherzugang wiederholt sie selbst (supabase-sperrkonflikt-test.js).
+// 521 und PGRST002 heißen in aller Regel, dass die Anfrage nicht ausgeführt wurde: Der Speicherzugang wiederholt sie selbst (supabase-sperrkonflikt-test.js).
 // Ob geschrieben wurde, ist nur bei Antworten wie 522 offen. Dort gilt weiter: nachlesen, nie erneut schreiben.
 test("END-ACK nach HTTP 522 braucht die vollständige exakte Originalzeile und schreibt nie erneut", async t => {
   const fakeUrl = "https://quittung.test.invalid";

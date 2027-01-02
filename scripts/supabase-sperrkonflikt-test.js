@@ -67,7 +67,7 @@ async function test(name, fn) {
   // Ab hier: kurzer Ausfall der Datenbank, belegt am 02.01.2027.
   const ABGELEHNT = [521, {}], LAEDT = [503, { code: "PGRST002", message: "Could not query the database for the schema cache. Retrying." }],
     OHNE_DB = [503, { code: "PGRST000", message: "Could not connect with the database" }];
-  await test("Eine nachweislich nicht ausgeführte Anfrage wird mit Abstand wiederholt und hinterlässt keine unklare Wirkung", async () => {
+  await test("Eine in aller Regel nicht ausgeführte Anfrage wird mit Abstand wiederholt und hinterlässt keine unklare Wirkung", async () => {
     for (const method of ["GET", "POST", "PATCH"]) {
       const r = await schreibe([ABGELEHNT, LAEDT, [200, [{ id: "bf-test" }]]], method === "GET" ? { method, body: undefined } : { method });
       A.deepEqual(r, { wert: [{ id: "bf-test" }], unklar: [], anfragen: 3 }, method);
