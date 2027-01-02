@@ -10248,10 +10248,13 @@ function activeOfficeFormats(decision) {
     .filter(v => typeof v === "string").map(v => v.trim().toLowerCase())
     .filter(v => ["bundestag", "landtag"].includes(v)));
   const parliamentType = levels.size === 1 ? (levels.has("landtag") ? "Landtag" : "Bundestag") : "";
-  const parlamentEindeutig = Boolean(parliamentType
-    && (parliamentType !== "Landtag" || String(profile?.state || profile?.bundesland || "").trim()));
+  const state = String(profile?.state || profile?.bundesland || "").trim();
+  const parlamentEindeutig = Boolean(parliamentType && (parliamentType !== "Landtag" || state));
+  // Das Berliner Abgeordnetenhaus nennt das Format anders; ai.js nutzt im Auftrag denselben Namen.
+  const schriftlich = parliamentType === "Landtag" && state.toLowerCase() === "berlin";
   return OFFICE_FORMATS.filter((f) => f.id !== "intern" && (f.id !== "kleine_anfrage" || parlamentEindeutig)
-    && (f.id !== "anfrage" || (parlamentEindeutig && Boolean(decision?.bueroAusschuesse?.length))));
+    && (f.id !== "anfrage" || (parlamentEindeutig && Boolean(decision?.bueroAusschuesse?.length))))
+    .map((f) => f.id === "kleine_anfrage" && schriftlich ? { ...f, label: "Schriftliche Anfrage" } : f);
 }
 
 function officeDraftCacheKey() {
