@@ -197,6 +197,24 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       A(a.passt && b.passt); A(a.gewicht > b.gewicht);
       A.notDeepEqual(a.belege, b.belege, "Stellvertretung ist keine ordentliche Mitgliedschaft");
     });
+    await test("Der Landesname oder „Mitte“ allein belegt keinen Wahlkreis", () => {
+      const arten = (headline, constituency, state = "Berlin") => P.bewerte({ headline }, { constituency, state }).belege.map(b => b.art);
+      for (const [text, wahlkreis, land] of [
+        ["Kontrollen auf Baustellen in Berlin", "Berlin-Reinickendorf"],
+        ["Zahlen für Berlin und Brandenburg", "Berlin-Charlottenburg-Wilmersdorf"],
+        ["Neue Zahlen aus Hamburg", "Hamburg-Altona", "Hamburg"]
+      ]) A.deepEqual(arten(text, wahlkreis, land), ["region"], text);
+      A.equal(P.bewerte({ headline: "Kontrollen auf Baustellen in Berlin" }, { constituency: "Berlin-Reinickendorf", state: "Berlin" })
+        .erklaerung.satz, "Der Vorgang betrifft Ihr Bundesland „Berlin“.");
+      for (const wahlkreis of ["Berlin-Mitte", "Mitte 7"]) A.deepEqual(arten("Die Förderung endet Mitte Januar", wahlkreis), [], wahlkreis);
+      for (const [text, wahlkreis, land] of [
+        ["Wartezeiten in Reinickendorf", "Berlin-Reinickendorf"],
+        ["Wartezeiten in Berlin-Mitte und Neukölln", "Berlin-Mitte"],
+        ["Wohnungen in Wilmersdorf", "Berlin-Charlottenburg-Wilmersdorf"],
+        ["Brücke in Brandenburg an der Havel gesperrt", "Brandenburg an der Havel – Potsdam-Mittelmark I", "Brandenburg"],
+        ["Werk in Lüneburg", "Lüchow-Dannenberg – Lüneburg", "Niedersachsen"]
+      ]) A.equal(arten(text, wahlkreis, land)[0], "wahlkreis", text);
+    });
     await test("Konkrete Aufgabe ist staerker als allgemeines Fachthema, enger Wahlkreis staerker als Bundesland", () => {
       const topic = F.positive.find(k => k.id === "ko-aufgabe");
       A(P.bewerte(topic, { reportingTopics: ["Betriebsratswahlen"] }).gewicht
