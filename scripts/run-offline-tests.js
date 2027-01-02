@@ -258,6 +258,7 @@ const STANDARD = new Set([
   "synthetik-500-provider-routen-test.js",  // gebundenes Quelleninventar aller erkannten Anbieterpfade
   "supabase-response-timeout-test.js",      // Antwort-Timeout der DB-Engstelle
   "supabase-http2-abbruch-test.js",         // verlorene Antwort unter HTTP/1.1 und HTTP/2 (Node 26)
+  "supabase-sperrkonflikt-test.js",         // kurzer Sperrkonflikt des Löschschutzes wird wiederholt
   "supabase-request-limit-test.js",         // echte Requestfrist <=20s, nur verkuerzbare Aufruffrist
   "bb-quellen-cutover-operator-test.js",     // enger Landesquellen-Cutover und geschuetzter Rueckweg
   "bb-quellen-cutover-baseline-test.js",     // Berlin erhalten, Zustandsdrift und unbekannte Writes sperren

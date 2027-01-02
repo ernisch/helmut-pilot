@@ -55,7 +55,7 @@ function rpc(name, args) {
   const response = sql("select to_jsonb(public." + name + "(" + serialized + "))");
   return [JSON.parse(response)];
 }
-function barrier() {
+function barrier(halten = "select pg_advisory_xact_lock(hashtextextended(" + quote(testMandat) + ",16351212));") {
   const child = spawn(binary("psql"), psqlArgs, { cwd: repo, env, stdio: ["pipe", "pipe", "pipe"] });
   const result = new Promise((resolve, reject) => {
     child.once("error", reject);
@@ -70,8 +70,83 @@ function barrier() {
       if (String(data).includes("LOCK_READY")) { clearTimeout(timer); resolve(); }
     });
   });
-  child.stdin.write("begin; select pg_advisory_xact_lock(hashtextextended(" + quote(testMandat) + ",16351212));\n\\echo LOCK_READY\n");
+  child.stdin.write("begin; " + halten + "\n\\echo LOCK_READY\n");
   return { bereit, result, schliessen: () => child.stdin.end("commit;\n") };
+}
+
+// Gewöhnliche Arbeit desselben Mandats schließt sich nicht gegenseitig aus. Nur die Löschung schließt alles andere aus.
+async function parallelesSchreiben() {
+  const mandat = "synthetisch-parallel", m = quote(mandat);
+  const paket = id => "insert into public.briefings(id,user_id,slot,generated_at,payload) values (" + quote(id) + "," + m + ",'lage',now(),'{}');";
+  const kosten = id => "insert into public.llm_usage(id,politician_id,user_id,estimated_cost) values (" + quote(id) + "," + m + "," + m + ",0);";
+  const schreibe = text => native("psql", [...psqlArgs, "-v", "VERBOSITY=verbose", "-c", text]);
+  const sperren = "select public.helmut_mandatsloeschung_sperren(" + m + ",'main');";
+  const gesperrt = () => sql("select helmut_loeschschutz.gesperrt(" + m + ")");
+  const frist = "set lock_timeout='1500ms'; ";
+  sql("insert into public.profiles(id,name) values (" + m + ",'Synthetische Person')");
+  const auftrag = job(mandat, "test-parallel", { mandatsId: mandat }), lauf = randomUUID();
+  const beginnen = "select public.helmut_mandatsarbeit_start(" + [quote(auftrag), "'parallel'", quote(lauf), m, "1"].join(",") + ");";
+
+  let offen = barrier(paket("bf-a"));
+  try {
+    await offen.bereit;
+    pruefe("Während ein Schreibvorgang offen ist, gelingen Schreiben, Einreihen, Claim, Start und Kostenzeile desselben Mandats", () => {
+      schreibe(paket("bf-b"));
+      job(mandat, "test-parallel-zwei", { mandatsId: mandat });
+      assert.equal(sql("select uebernommen from public.helmut_claim_tagesauftrag(" + quote(auftrag) + ",'parallel',300000)"), "t");
+      assert.match(schreibe(frist + beginnen), /begonnen$/);
+      schreibe(frist + kosten("kosten-parallel-a"));
+    });
+  } finally { offen.schliessen(); await offen.result; }
+  for (const [name, halten] of [["Arbeitsstart", beginnen.replace(lauf, randomUUID())], ["Kostenzeile", kosten("kosten-parallel-b")]]) {
+    offen = barrier(halten);
+    try {
+      await offen.bereit;
+      pruefe("Ein offener Vorgang „" + name + "“ weist keinen Schreibvorgang desselben Mandats ab", () => schreibe(paket("bf-" + name)));
+    } finally { offen.schliessen(); await offen.result; }
+  }
+
+  offen = barrier(paket("bf-c"));
+  let loeschung;
+  try {
+    await offen.bereit;
+    pruefe("Die Löschung überholt keinen offenen Schreibvorgang. Läuft ihre Frist ab, ist keine Sperre gesetzt", () => {
+      assert.throws(() => schreibe("set lock_timeout='200ms'; " + sperren), /55P03: canceling statement due to lock timeout/);
+      assert.equal(gesperrt(), "f");
+    });
+    loeschung = barrier(sperren);
+    loeschung.bereit.catch(() => {});
+    const wartet = () => sql("select count(*) from pg_locks where locktype='advisory' and mode='ExclusiveLock' and not granted and database=(select oid from pg_database where datname=current_database())");
+    for (let i = 0; i < 40 && wartet() !== "1"; i++) await new Promise(weiter => setTimeout(weiter, 50));
+    pruefe("Wartet eine Löschung, überholt sie kein neuer Schreibvorgang. Andere Mandate schreiben weiter", () => {
+      assert.equal(wartet(), "1");
+      assert.throws(() => schreibe(paket("bf-d")), /55P03: mandatsloeschung-sperrkonflikt/);
+      schreibe("insert into public.helmut_store(id,data) values ('main-p-synthetisch-anderes','{}')");
+      assert.equal(gesperrt(), "f");
+    });
+  } finally { offen.schliessen(); await offen.result; }
+  try {
+    await loeschung.bereit;
+    pruefe("Danach läuft die Löschung an. Bis zu ihrem Ende wird Schreiben abgewiesen", () => {
+      assert.throws(() => schreibe(paket("bf-e")), /55P03: mandatsloeschung-sperrkonflikt/);
+    });
+  } finally { loeschung.schliessen(); await loeschung.result; }
+  pruefe("Nach der Löschsperre ist jedes Schreiben und Wiederanlegen endgültig abgewiesen, das vorher Gespeicherte ist sichtbar", () => {
+    assert.equal(gesperrt(), "t");
+    for (const text of [paket("bf-f"), "update public.profiles set name='Neu' where id=" + m, "insert into public.helmut_store(id,data) values (" + quote("main-p-" + mandat) + ",'{}')"])
+      assert.throws(() => schreibe(text), /P0001: mandatsloeschung-gesperrt/);
+    assert.throws(() => job(mandat, "test-parallel-drei", {}), /mandatsloeschung-gesperrt/);
+    assert.deepEqual(sql("select id from public.briefings where user_id=" + m).split("\n").sort(), ["bf-Arbeitsstart", "bf-Kostenzeile", "bf-a", "bf-b", "bf-c"]);
+  });
+  sql("delete from helmut_loeschschutz.ausfuehrungen where mandat_hash=helmut_loeschschutz.schluessel(" + m + ")");
+  sql("update public.helmut_jobs set status='fehlgeschlagen' where tenant_id=" + m);
+  sql("delete from public.briefings where user_id=" + m + "; delete from public.profiles where id=" + m);
+  pruefe("Vollzug nach parallelem Schreiben hinterlässt nichts, auch das Profil lässt sich nicht neu anlegen", () => {
+    assert.equal(rpc("helmut_mandatsloeschung_vollzug", { p_mandat: mandat, p_store: "main" })[0].status, "vollzogen");
+    assert.equal(sql("select count(*) from public.helmut_jobs where tenant_id=" + m), "0");
+    assert.throws(() => schreibe("insert into public.profiles(id,name) values (" + m + ",'Neu')"), /P0001: mandatsloeschung-gesperrt/);
+  });
+  sql("delete from public.llm_usage where id like 'kosten-parallel-%'; delete from public.helmut_store where id='main-p-synthetisch-anderes'");
 }
 
 async function main() {
@@ -165,6 +240,8 @@ async function main() {
     });
   } finally { zweite.schliessen(); await zweite.result; }
 
+  await parallelesSchreiben();
+
   const arbeitZeitgrenze = Promise.race([arbeit, Promise.resolve("Zeitgrenze")]);
   assert.equal(await arbeitZeitgrenze, "Zeitgrenze");
   assert.equal(sql("select public.helmut_mandatsloeschung_sperren(" + quote(testMandat) + ",'main')"), "gesperrt");
@@ -256,6 +333,17 @@ async function main() {
     assert.deepEqual(JSON.parse(sql("select payload from public.helmut_jobs where id=" + quote(beides))),
       { dokumentIds: [rdPrivat,rdGeteilt] });
   });
+  // Der Fall, den die Wiederholung in `storage-transport.js` abdeckt: Die Löschung prüft und lehnt ab, das Mandat bleibt.
+  const pruefung = barrier("select public.helmut_mandatsloeschung_sperren(" + quote(privat) + ",'main');");
+  const schreibePrivat = () => native("psql", [...psqlArgs, "-v", "VERBOSITY=verbose", "-c",
+    "insert into public.helmut_store(id,data) values (" + quote("main-p-" + privat) + ",'{}')"]);
+  try {
+    await pruefung.bereit;
+    pruefe("Während einer Löschprüfung, die am Ende nicht sperrt, erhält ein Schreibvorgang 55P03", () =>
+      assert.throws(schreibePrivat, /55P03: mandatsloeschung-sperrkonflikt/));
+  } finally { pruefung.schliessen(); await pruefung.result; }
+  pruefe("Danach gelingt derselbe Schreibvorgang, er darf also nicht verloren gehen", schreibePrivat);
+  sql("delete from public.helmut_store where id=" + quote("main-p-" + privat));
   // An isolated fixture removes the mixed case before exercising the pure derivative.
   sql("delete from public.helmut_jobs where id=" + quote(beides));
   pruefe("Explizit fremder Analyseauftrag wird aufgrund eines gemeinsamen Eingangs nicht entfernt", () => {

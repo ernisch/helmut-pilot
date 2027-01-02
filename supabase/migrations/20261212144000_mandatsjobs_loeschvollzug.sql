@@ -27,6 +27,9 @@ create function helmut_loeschschutz.sperrschluessel(mandat text)
 returns bigint language sql immutable strict set search_path = pg_catalog
 as $$ select hashtextextended(mandat, 16351212) $$;
 
+-- Ordinary work of a mandate (writes, enqueue, claim, start, usage rows) takes this key SHARED and never excludes other
+-- work. Only the deletion functions take it EXCLUSIVE, as their first lock, so no transaction upgrades shared to exclusive.
+-- PostgreSQL queues: once a deletion waits, new try-locks fail (55P03) instead of overtaking it. Writers cannot starve it.
 create function helmut_loeschschutz.gesperrt(mandat text)
 returns boolean language plpgsql set search_path = pg_catalog as $$
 begin
@@ -118,7 +121,7 @@ begin
       select id from (select direkt id union select helmut_loeschschutz.rohmandate(new.job_type,new.payload)) refs
       where id is not null order by id
     loop
-      if not pg_try_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat)) then
+      if not pg_try_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat)) then
         if claim then return null; end if;
         raise exception using errcode = '55P03', message = 'mandatsloeschung-sperrkonflikt';
       end if;
@@ -210,7 +213,7 @@ begin
     into mandate;
   if cardinality(mandate) = 0 then return 'geteilt'; end if;
   foreach mandat in array mandate loop
-    perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat));
+    perform pg_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat));
     if helmut_loeschschutz.gesperrt(mandat) then
       return case when p_mandat = mandat then 'gesperrt' else 'analyse-eingang-mandatsgesperrt' end;
     end if;
@@ -311,7 +314,7 @@ create function helmut_loeschschutz.bestehe_schreibfreigabe(mandat text)
 returns void language plpgsql set search_path = pg_catalog as $$
 begin
   if nullif(mandat,'') is null then return; end if;
-  if not pg_try_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat)) then
+  if not pg_try_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat)) then
     raise exception using errcode = '55P03', message = 'mandatsloeschung-sperrkonflikt';
   end if;
   if helmut_loeschschutz.gesperrt(mandat) then
@@ -400,7 +403,7 @@ declare
 begin
   for mandat in select distinct daten->>k from unnest(felder) k where daten->>k is not null order by 1
   loop
-    perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat));
+    perform pg_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat));
     if helmut_loeschschutz.gesperrt(mandat) then
       foreach feld in array felder loop
         if daten->>feld = mandat then new := jsonb_populate_record(new,jsonb_build_object(feld,null)); end if;
