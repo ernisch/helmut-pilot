@@ -244,6 +244,7 @@ const STANDARD = new Set([
   "privacy-vollstaendigkeit-test.js",       // Datenschutz-Vollstaendigkeit
   "cache-isolation-test.js",                // Cache-Isolation je Mandant
   "secret-redaction-test.js",               // keine Secrets in Ausgaben
+  "protokoll-ohne-kundenbezug-test.js",     // keine Kundenkennung und kein Fehlertext in Dienstprotokollen
   "env-inventar-test.js",                   // Umgebungsvariablen vollstaendig/dokumentiert
   "speicherpfad-schutz-test.js",            // Schutz des gemeinsamen Speicherpfads
   "azure-endpunkt-guard-test.js",           // Azure-Endpunkt Pruefung vor Budget/Senden
@@ -384,6 +385,7 @@ const FAST_CORE = new Set([
   "tenant-neutrality-test.js",
   "zugang-haertung-test.js",
   "secret-redaction-test.js",
+  "protokoll-ohne-kundenbezug-test.js",
   "source-mode-test.js",
   "flags-test.js",
   "p1-security-check.js",

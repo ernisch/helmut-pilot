@@ -190,7 +190,7 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
       const anfragen = []; let antwort;
       class StorageReadError extends Error {}
       const lese = new Function("require", "v3StoreReady", "supabaseRequest", "V3_KO_READ_SELECT", "KO_REIHENFOLGEN", "KO_ID_STAPEL", "StorageReadError", "console",
-        quelltext.slice(start, ende) + "\nreturn " + name + ";")(m => require(m.replace("./", "../lib/helmut/")), () => true,
+        "const { protokollFehler } = require(\"./redact\");\n" + quelltext.slice(start, ende) + "\nreturn " + name + ";")(m => require(m.replace("./", "../lib/helmut/")), () => true,
         async url => { anfragen.push(url); return antwort; }, "id,vorgang_id", { neueste: "updated_at.desc,id.asc" }, 100, StorageReadError, { error() {} });
       const rufe = o => name === "listKnowledgeObjects" ? lese({ ...o, _signalError: true }) : lese(["ko-a"], o);
       antwort = [mitVerknuepfung(daten[0])];

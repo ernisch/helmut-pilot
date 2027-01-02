@@ -190,7 +190,7 @@ test("der Server-Fairnesspfad hält den Arbeitsmarker über die Mandatsfrist hin
   const start = quelle.indexOf("async function runCronForTenants(");
   const ende = quelle.indexOf("\n}\n", start);
   assert.ok(start >= 0 && ende > start, "regulärer Server-Einstieg fehlt");
-  const runCron = vm.runInNewContext(quelle.slice(start, ende + 2) + "\nrunCronForTenants", {
+  const runCron = vm.runInNewContext(quelle.slice(start, ende + 2) + "\nrunCronForTenants", { ...require("../lib/helmut/redact"),
     releaseWartung: wartung,
     tenantContext: { resolveCronTenants: async () => ({ tenantIds: ["synthetisch"] }) },
     cronFairness: {

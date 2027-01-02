@@ -262,7 +262,7 @@ async function main() {
     A(start>0&&end>start);
     const script=new vm.Script("(async()=>{"+source.slice(start,end)+"return {heutiger,fenster};})()");
     const w=welt([stand(day),stand("2026-11-13"),stand("2026-11-12","inhalt")]);
-    const run=(ganztags=false)=>script.runInNewContext({briefingFrische:{...F,vertragAktiv:()=>true},briefingLauf:L,
+    const run=(ganztags=false)=>script.runInNewContext({...require("../lib/helmut/redact"), briefingFrische:{...F,vertragAktiv:()=>true},briefingLauf:L,
       storageModul:w.storage,profile,berlinTag:day,t0:now.getTime(),Date,ganztags});
     A.equal((await run()).fenster.start,"2026-11-12T08:26:31.371Z");
     A.equal((await run(true)).fenster.start,"2026-11-12T05:45:00.000Z");
@@ -309,7 +309,7 @@ async function main() {
     const start=source.indexOf("      // Ein geworfener Fehler verlaesst den Mandatsblock vor JEDER Quittung");
     const end=source.indexOf("      const belegErgebnisse = (summary.results || [])",start);A(start>0&&end>start);
     const script=new vm.Script("(async()=>{"+source.slice(start,end)+"return summary;})()"),quittungen=[];
-    const summary=await script.runInNewContext({briefingFrische:{vertragAktiv:()=>true},
+    const summary=await script.runInNewContext({...require("../lib/helmut/redact"), briefingFrische:{vertragAktiv:()=>true},
       briefingLauf:{...L,schreibeQuittung:async(storage,q)=>{quittungen.push(q);return {verifiziert:true};}},
       storageModul:{},berlinTag:day,Date,console:{error(){}},summary:{results:[
         {politicianId:"mandat-a",failed:true,error:"briefing-fenstergrundlage-unbekannt"},
