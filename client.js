@@ -99,7 +99,9 @@ let officeDraftErrors = {};
 let officeDraftErrorBindings = {};
 // Ausfälle der Satzprüfung in Folge. Nach zweien ruht „Erneut versuchen“ zehn Minuten, denn jeder Versuch kostet.
 let officePruefausfall = { zahl: 0, seit: 0 };
-const officePruefpause = () => officePruefausfall.zahl >= 2 && Date.now() - officePruefausfall.seit < 10 * 60 * 1000;
+function officePruefpause() {
+  return officePruefausfall.zahl >= 2 && Date.now() - officePruefausfall.seit < 10 * 60 * 1000;
+}
 let officeDraftsGenerating = false;
 let officeDraftForegroundCheck = null;
 let officeDraftGeneratingKey = "";

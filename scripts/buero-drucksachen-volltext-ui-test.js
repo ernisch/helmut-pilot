@@ -596,7 +596,7 @@ test("Oberfläche: eine Zeile am Entwurf, nur wenn der Server einen Hinweis lief
   assert.match(client, /\.\.\.\(result\.grundlageHinweis \? \{ grundlageHinweis: /u);
   // Nach zwei Ausfällen in Folge ruht „Erneut versuchen“ zehn Minuten, auch beim Öffnen; ein geprüfter Entwurf setzt zurück.
   const zeit = { jetzt: 1e12 }, pause = vm.createContext({ Date: { now: () => zeit.jetzt } });
-  vm.runInContext(client.slice(client.indexOf("let officePruefausfall ="), client.indexOf(";", client.indexOf("const officePruefpause =")) + 1), pause);
+  vm.runInContext(client.slice(client.indexOf("let officePruefausfall ="), client.indexOf("\n}", client.indexOf("function officePruefpause()")) + 2), pause);
   const zaehle = client.slice(client.indexOf("    if (result.satzpruefungAusgefallen ||"), client.indexOf("    if (!result.aiEnabled || result.degraded || !isValidDraft"));
   const melde = result => { pause.result = result; vm.runInContext(zaehle, pause); return vm.runInContext("officePruefpause()", pause); };
   const aus = { fallbackReason: "satzpruefung-fehlgeschlagen" };
