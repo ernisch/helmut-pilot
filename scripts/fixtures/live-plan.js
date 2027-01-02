@@ -11,9 +11,10 @@ const zlib = require("node:zlib");
 
 const ORDNER = path.join(__dirname, "../../supabase/migrations");
 const SPERRE = "20261230210000_quellenrechte_sperre.sql";
-// In Production nicht angewendet (docs/CURRENT_STATE.md). Eine neue Datenmigration kommt hier hinein.
-// Das Löschen der Google-Wege verlangt exakt den Production-Bestand. Der Prüfstand hat andere Zeilen und lässt es aus.
-// Vor der Freigabe den Namen lokal streichen, WEGE_IN_PRODUCTION anpassen und `live-woche` laufen lassen. So ist ihre Wirkung vorher geprüft.
+// Migrationen, die der Prüfstand nicht ausführt. Eine neue, in Production noch offene Datenmigration kommt ebenfalls hier hinein.
+// Das Löschen der Google-Wege ist in Production angewendet (02.01.2027 08:22 UTC, dort Version 20270102082203). Hier läuft es trotzdem
+// nicht: Es verlangt exakt den Production-Bestand oder gar keinen Google-Weg, und der Prüfstand hat andere Google-Zeilen. Darum
+// stehen diese hier weiter ausgeschaltet in der Datenbank, in Production nicht mehr. Die aktiven Katalogwege sind davon unberührt.
 const NICHT_ANGEWENDET = Object.freeze(["20270102041700_google_wege_entfernen.sql"]);
 // Aktive Katalogwege ohne die Personensuche je Mandat. Eine neue Datenmigration verändert die Zahl und macht den Lauf rot,
 // bis jemand entschieden hat, ob sie in Production schon gilt.
