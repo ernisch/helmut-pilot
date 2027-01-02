@@ -266,7 +266,7 @@ test("Eine anhaltende Störung meldet sich einmal, eine wieder aufgetretene krit
   const w = welt();
   assert.equal((await w.lauf("2026-12-22T10:12:00Z", [B.laufAlt])).art, "alarm");
   assert.equal((await w.lauf("2026-12-22T10:42:00Z", [B.laufAlt])).art, "tagesstand");
-  assert.equal((await w.lauf("2026-12-22T11:12:00Z", [])).art, null);
+  assert.equal((await w.lauf("2026-12-22T11:12:00Z", [])).art, "entwarnung");
   assert.equal((await w.lauf("2026-12-22T11:42:00Z", [B.laufAlt])).art, "alarm", "behoben und wieder aufgetreten");
   assert.equal((await w.lauf("2026-12-22T12:12:00Z", [B.laufAlt])).art, null);
   assert.equal((await w.lauf("2026-12-23T01:12:00Z", [B.laufAlt])).art, null, "durchgehend offen bleibt bekannt");
@@ -275,6 +275,44 @@ test("Eine anhaltende Störung meldet sich einmal, eine wieder aufgetretene krit
   assert.equal((await w.lauf("2026-12-23T02:12:00Z", [B.laufAlt])).art, null);
   assert.deepEqual((await w.lauf("2026-12-23T02:42:00Z", [A.NICHT_AUSWERTBAR])).neu, [A.NICHT_AUSWERTBAR]);
   assert.equal((await w.lauf("2026-12-23T03:12:00Z", [B.laufAlt])).art, null);
+});
+
+test("Steht der Quellenabruf oder wartet ein Release, kommt genau ein Alarm und nach der Behebung genau eine Entwarnung", async () => {
+  for (const code of [B.laufAlt, B.releaseWartet]) {
+    let ok = true;
+    const w = welt({ antwort: () => ({ ok, status: ok ? 200 : 503 }) });
+    assert.equal((await w.lauf("2026-12-22T01:12:00Z", [code])).art, "alarm");
+    assert.match(w.gesendet[0].text, code === B.laufAlt ? /kein neuer Start/ : /Neue Versionen von HELMUT werden nicht eingespielt/);
+    for (const zeit of ["2026-12-22T01:42:00Z", "2026-12-22T02:12:00Z"]) assert.equal((await w.lauf(zeit, [code])).art, null, "kein Alarmfeuer");
+    assert.equal((await w.lauf("2026-12-22T02:42:00Z", [B.laufUnbekannt])).stand.bekannt[code], "2026-12-22", "Unlesbar ist keine Behebung");
+    ok = false;
+    assert.equal((await w.lauf("2026-12-22T03:12:00Z", [])).zugestellt, false);
+    ok = true;
+    const r = await w.lauf("2026-12-22T03:42:00Z", []);
+    assert.equal(r.art, "entwarnung"); assert.equal(r.zugestellt, true);
+    const { text, ok: gut, event_type: typ } = w.gesendet.at(-1);
+    assert.match(text, /^🟢 HELMUT Technik: Wieder in Ordnung/); assert.match(text, /Was tun\?\nNichts\./);
+    assert.equal(gut, true); assert.notEqual(typ, "alarm");
+    assert.equal((await w.lauf("2026-12-22T04:12:00Z", [])).art, null, "nur einmal");
+  }
+});
+
+test("Flattert ein wartender Release, folgt auf einen zugestellten Alarm genau eine Entwarnung", async () => {
+  const w = welt(), arten = [];
+  for (let i = 0; i < 10; i++) arten.push((await w.lauf(`2026-12-22T0${1 + Math.floor(i / 2)}:${i % 2 ? 42 : 12}:00Z`, i % 2 ? [] : [B.releaseWartet])).art);
+  assert.deepEqual(arten.filter(Boolean), ["alarm", "entwarnung"]);
+  assert.equal((await w.lauf("2026-12-22T23:12:00Z", [B.releaseWartet])).art, "alarm", "am nächsten Tag wieder ein Alarm");
+});
+
+test("Eine Entwarnung verdeckt keine offene oder neue Störung", async () => {
+  const w = welt();
+  await w.lauf("2026-12-22T01:12:00Z", [B.laufAlt, B.queueUnbekannt]);
+  await w.lauf("2026-12-22T01:42:00Z", [B.queueUnbekannt]);
+  assert.match(w.gesendet.at(-1).text, /^🟡/); assert.match(w.gesendet.at(-1).text, /Wieder in Ordnung:[^]*weiter offen:/);
+  await w.lauf("2026-12-22T02:12:00Z", [B.laufAlt, B.queueUnbekannt]);
+  await w.lauf("2026-12-22T02:42:00Z", [B.laufFehler, B.queueUnbekannt]);
+  assert.match(w.gesendet.at(-1).text, /^🔴/); assert.equal(w.gesendet.at(-1).severity, "kritisch");
+  assert.ok(!/Was tun\?\nNichts/.test(w.gesendet.at(-1).text));
 });
 
 test("Eine flatternde Warnung ohne kritischen Rang meldet sich höchstens einmal je Tag", async () => {

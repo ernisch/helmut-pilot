@@ -93,6 +93,15 @@ async function test(name, fn) {
       A(!db.rufe.includes("sperren")); A.equal(db.sperre, false);
     } finally { globalThis.fetch = echt; accounts.ensureMandateDeletable = vorher; }
   });
+  await test("Nach dauerhaftem 521 entscheidet der gespeicherte Stand, ob nichts gelöscht ist", async () => {
+    const abgewiesen = Array(9).fill({ antwort: [521, null] });
+    neu({ sperre: true, sperren: abgewiesen }); A.deepEqual(await loesche(), fertig, "Die Sperre war doch gespeichert");
+    neu({ sperren: abgewiesen });
+    const r = await loesche(); A.equal(r.http, 409, JSON.stringify(r)); A.match(r.meldung, /Dieser Versuch hat nichts gelöscht/);
+    A.ok(db.rufe.includes("warteschlange"), "Die Aussage stützt sich auf den gelesenen Stand");
+    neu({ sperren: abgewiesen, warteschlange: Array(99).fill({ antwort: [521, null] }) });
+    A.equal((await loesche()).status, "loeschung-unbestaetigt", "Nicht lesbar heißt nicht: nichts gelöscht");
+  });
   await test("Gibt die Datenbank auf, sagt die Antwort nur für diesen Versuch, dass nichts gelöscht ist", async () => {
     neu({ sperren: [{ antwort: frist }] });
     const r = await loesche(); A.equal(r.http, 409); A.match(r.meldung, /Dieser Versuch hat nichts gelöscht/); A.equal(r.unklar, 0);

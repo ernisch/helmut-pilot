@@ -368,6 +368,8 @@ test("Worker liest nach dem Paketnachzug nach; ein Fehler ändert den Quellenlau
         if(id.endsWith('/quellen-arbeitsfenster'))return{fuehreAus:async({arbeit})=>arbeit({freigabe:${JSON.stringify(freigabe)},startMs:Date.now()})};
         if(id.endsWith('/cron-abdeckung'))return{runQuellenCronMitAbdeckung:async()=>({ok:true})};
         if(id.endsWith('/paket-nachzug'))return{nachziehen:async()=>{folge.push('paket');return{ok:true};}};
+        if(id.endsWith('/dip-stand-nachlesen'))return{nachlesen:async o=>{folge.push('stand');A.ok(o.deadlineMs<=Date.now()+290000);
+          if(${wirft})throw Error('Speicher weg');return{gelesen:3};}};
         if(id.endsWith('/originaltexte'))return{nachlesen:async o=>{folge.push('original');A.ok(o.deadlineMs>Date.now()+200000&&o.deadlineMs<=Date.now()+290000);
           if(${wirft})throw Error('Speicher weg');return{belegt:2};}};
       }return load.apply(this,arguments);};
@@ -376,8 +378,9 @@ test("Worker liest nach dem Paketnachzug nach; ein Fehler ändert den Quellenlau
     A.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout.trim().split("\n").pop());
   };
-  A.deepEqual(lauf({ slot: "12:00" }, false), { r: { ok: true, paketNachzug: { ok: true }, originaltexte: { belegt: 2 } }, folge: ["paket", "original"] });
-  A.deepEqual(lauf({ slot: "12:00" }, true).r, { ok: true, paketNachzug: { ok: true }, originaltexte: { ok: false, grund: "Speicher weg" } });
+  A.deepEqual(lauf({ slot: "12:00" }, false), { r: { ok: true, paketNachzug: { ok: true }, originaltexte: { belegt: 2 }, beratungsstaende: { gelesen: 3 } }, folge: ["paket", "original", "stand"] });
+  A.deepEqual(lauf({ slot: "12:00" }, true).r, { ok: true, paketNachzug: { ok: true }, originaltexte: { ok: false, grund: "Speicher weg" },
+    beratungsstaende: { ok: false, grund: "Speicher weg" } });
   A.deepEqual(lauf({ slot: "12:00", profilnachlauf: true }, false).folge, []);
 });
 

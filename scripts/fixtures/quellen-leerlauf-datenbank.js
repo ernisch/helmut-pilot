@@ -282,7 +282,7 @@ async function pruefe({ psql, base, signiere, request, datenbanktor }) {
     for each row when (old.id = '${statusId(store)}') execute function public.fixture_leerlauf_langsam();`);
   assert.equal(await write(beobachtet + slotMs), false);
   assert.ok(timeout, "HTTP-Deadline muss vom Produktions-Transport kommen");
-  assert.deepEqual(anfragen.splice(0), ["PATCH"], "Bei unbekanntem PATCH-Ausgang darf kein POST folgen");
+  assert.deepEqual(anfragen.splice(0), ["PATCH", "GET"], "Bei unbekanntem PATCH-Ausgang darf kein POST folgen, nur ein Nachlesen");
   assert.deepEqual(await row(), entkraeftet);
   assert.equal(fachstand(), mitJob, "Statuspfad darf Prozessläufe, Aufträge und übrige Store-Zeilen nicht ändern");
   console.log("PASS Quellen-Leerlaufstatus: PostgreSQL/PostgREST, OP-03 und Transportdeadline");

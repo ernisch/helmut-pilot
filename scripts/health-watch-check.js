@@ -134,7 +134,15 @@ if (require.main === module) {
     const ausfuehrung = wartung.arbeiten("betriebsmonitor", () => modus === "oeffentlich"
       ? run({ baseUrl: process.env.BASE_URL, nurOeffentlich: true })
       : privat(modus === "morgen"));
-    ausfuehrung.then(({ ok, befunde, zustellung }) => {
+    ausfuehrung.catch(async error => {
+      // Ein Release dauert Minuten. Ist das Tor länger zu, blieb es nach einem Abbruch geschlossen: Dann ruht alles,
+      // auch diese Prüfung. Genau das wird einmal gemeldet, ohne Lesung und ohne Arbeit an den Daten.
+      if (!(error instanceof wartung.Gesperrt) || modus !== "betrieb" || !wartung.torSeitLangemZu(Date.now())) throw error;
+      const alarm = require("../lib/helmut/betriebsalarm");
+      const befunde = [alarm.NICHT_AUSWERTBAR];
+      return { ok: false, befunde, zustellung: await alarm.lauf({ modus, befunde, fetch: globalThis.fetch })
+        .catch(() => ({ zugestellt: false, grund: "alarmstand-nicht-gespeichert" })) };
+    }).then(({ ok, befunde, zustellung }) => {
       if (ok) console.log("[health-watch] " + modus + " in Ordnung.");
       else console.error("[health-watch] " + modus + " · " + befunde.join(", "));
       if (zustellung?.zugestellt)
