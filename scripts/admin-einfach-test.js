@@ -417,8 +417,11 @@ async function run({browser=false,evidenceDir=null}={}){
    }});await p.load();assert.equal((await p.invite('synthetic-invite')).inviteUrl,url);assert.ok(calls.every(x=>x.startsWith('/api/')));p.dispose();
   });
   await check('Quellenmetadaten und UTC-Zeitplan bleiben von einem Briefingerfolg getrennt',async()=>{
-   const {latestSourceRun,nextSourceCheck,sourceRunView,briefingSummary}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/versorgung.mjs')));
+   const {latestSourceRun,sourceStandstill,nextSourceCheck,sourceRunView,briefingSummary}=await import(pathToFileURL(path.join(root,'verwaltung/einfach/versorgung.mjs')));
    const history={processRuns:[{process:'warteschlange-crawl',startedAt:'2026-11-12T03:00:00Z',status:'running'}],zeitplan:[{path:'/api/cron/crawl?arbeitsfenster=1',schedule:'0,15,30,45 3 * * *'},{path:'/api/cron/crawl',schedule:'0 4 * * *'}]};
+   const lauf={startedAt:'2026-11-12T03:00:00Z'},steht=(grund,zeit)=>sourceStandstill({grund},lauf,'2026-11-12T'+zeit+'Z');
+   assert.equal(steht('automatik-unbekannt','04:01:00'),lauf.startedAt);assert.equal(steht('automatik-startfehler','05:00:00'),lauf.startedAt);
+   assert.equal(steht('automatik-unbekannt','03:30:00'),null);assert.equal(steht('automatik-erledigt','09:00:00'),null);assert.equal(sourceStandstill({grund:'automatik-unbekannt'},null),null);
    assert.equal(latestSourceRun(history,'2026-11-12T03:02:00Z').label,'Läuft');assert.equal(latestSourceRun(history,'2026-11-12T08:00:00Z').label,'Abschluss offen');
    assert.equal(nextSourceCheck(history,'2026-11-12T03:16:00Z'),'2026-11-12T03:30:00.000Z');assert.equal(nextSourceCheck(history,'2026-11-12T05:00:00Z'),'2026-11-13T03:00:00.000Z');
    assert.equal(nextSourceCheck({zeitplan:[{path:'/api/cron/crawl',schedule:'*/15 * * * *'}]}),null);

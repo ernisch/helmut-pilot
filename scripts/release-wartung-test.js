@@ -682,3 +682,85 @@ test("OP03-Schreib-RPC behält bei verlorener Antwort den Arbeitsmarker, Lese-RP
   assert.equal(f.aktiv().length, 2);
   assert.equal(aufrufe, 5);
 });
+
+function quellenstatusFixture(t, antworten) {
+  const f = fixture(t); speicherFixture(t);
+  const fetchVorher = globalThis.fetch, fehlerVorher = console.error, aufrufe = []; console.error = () => {};
+  t.after(() => { globalThis.fetch = fetchVorher; console.error = fehlerVorher; });
+  let zeile = null;
+  globalThis.fetch = async (url, options) => {
+    const methode = options.method || "GET", daten = options.body && JSON.parse(options.body).data; aufrufe.push(methode);
+    return antworten({ methode, daten, lies: () => zeile, setze: wert => { zeile = wert; } })
+      || Response.json(zeile ? [{ id: "main-quellen-leerlauf-hetzner", data: zeile }] : []);
+  };
+  const startMs = Date.parse("2027-01-02T12:30:05Z");
+  const schreibe = () => wartung.arbeiten("worker-tick", () => require("../lib/helmut/quellen-leerlauf").schreibe({
+    startMs, jetztMs: startMs + 1000, instanz: "1".repeat(12), prozessStartMs: startMs - 60000,
+    env: { HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_COMMIT_SHA: "a".repeat(40) } }));
+  return { ...f, aufrufe, schreibe };
+}
+
+test("unklarer Quellenstatus: Nachlesen klärt den Ausgang, sonst bleibt der Marker", async t => {
+  for (const [name, stand, gespeichert, marker] of [
+    ["angekommen", d => d, true, 0],
+    ["durch jüngeren Stand überholt", d => ({ ...d, beobachtetAm: "2027-01-02T12:31:00.000Z", instanz: "2".repeat(12) }), false, 0],
+    ["älterer Stand, Anfrage kann noch unterwegs sein", d => ({ ...d, beobachtetAm: "2027-01-02T12:15:00.000Z" }), false, 1],
+    ["andere Instanz zum selben Zeitpunkt", d => ({ ...d, instanz: "2".repeat(12) }), false, 1],
+    ["keine Zeile", () => null, false, 1]
+  ]) await t.test(name, async t => {
+    const f = quellenstatusFixture(t, ({ methode, daten, setze }) => {
+      if (methode !== "PATCH") return null;
+      setze(stand(daten)); return new Response("{}", { status: 520 });
+    });
+    assert.equal(await f.schreibe(), gespeichert); assert.equal(f.aktiv().length, marker);
+    assert.deepEqual(f.aufrufe, ["PATCH", "GET"], "Kein zweiter Schreibversuch");
+  });
+});
+
+test("Datenbankneustart am 02.01.2027: 521 auf den Quellenstatus hinterlässt keinen Marker", async t => {
+  let fehler = 2;
+  const f = quellenstatusFixture(t, ({ methode, daten, setze }) => {
+    if (fehler-- > 0) return new Response("{}", { status: 521 });
+    if (methode === "PATCH") setze(daten);
+    return null;
+  });
+  assert.equal(await f.schreibe(), true); assert.deepEqual(f.aktiv(), []);
+  assert.deepEqual(f.aufrufe, ["PATCH", "PATCH", "PATCH"]);
+});
+
+test("ein alter Marker und ein lange geschlossenes Tor werden erkannt, laufende Arbeit nicht", async t => {
+  const f = fixture(t), jetzt = Date.now(), alt = new Date(jetzt - 61 * 60000);
+  await wartung.arbeiten("laeuft", async () => assert.equal(wartung.alterMarkerSeit(jetzt), null));
+  assert.equal(wartung.torSeitLangemZu(jetzt), false);
+  fs.writeFileSync(path.join(f.arbeit, "worker-tick-1-x"), ""); fs.utimesSync(path.join(f.arbeit, "worker-tick-1-x"), alt, alt);
+  assert.equal(Math.round(wartung.alterMarkerSeit(jetzt) / 1000), Math.round(alt.getTime() / 1000));
+  fs.writeFileSync(f.tor, ""); assert.equal(wartung.torSeitLangemZu(jetzt), false, "Ein normaler Release dauert Minuten");
+  fs.utimesSync(f.tor, alt, alt); assert.equal(wartung.torSeitLangemZu(jetzt), true);
+  // Worker schreibt den Zeitpunkt, Überwachung und Verwaltung lesen ihn aus derselben Zeile.
+  let data;
+  const leerlauf = require("../lib/helmut/quellen-leerlauf"), startMs = Date.parse("2027-01-02T12:30:05Z");
+  const env = { HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_COMMIT_SHA: "a".repeat(40) };
+  const request = async (url, o) => { if (o.method === "PATCH") data = JSON.parse(o.body).data; return [{ id: "main-quellen-leerlauf-hetzner", data }]; };
+  for (const seit of [alt.getTime(), null]) {
+    assert.equal(await leerlauf.schreibe({ startMs, jetztMs: startMs + 1000, instanz: "1".repeat(12), prozessStartMs: startMs - 60000, env, request, leseMarker: () => seit }), true);
+    assert.equal(await leerlauf.alterMarkerSeit({ env, request }), seit && new Date(seit).toISOString());
+  }
+});
+
+test("bleibt das Tor lange zu, meldet die Technikprüfung genau das einmal", async t => {
+  const f = fixture(t), stand = fs.mkdtempSync(path.join(os.tmpdir(), "helmut-alarmstand-")), gesendet = [];
+  const server = http.createServer(async (req, res) => { let text = ""; for await (const teil of req) text += teil; gesendet.push(JSON.parse(text)); res.end("{}"); });
+  server.listen(0, "127.0.0.1"); await once(server, "listening");
+  t.after(() => { server.close(); fs.rmSync(stand, { recursive: true, force: true }); });
+  const pruefe = async () => {
+    const kind = spawn(process.execPath, [path.join(__dirname, "health-watch-check.js"), "betrieb"], { stdio: "ignore", env: { PATH: process.env.PATH,
+      HELMUT_RELEASE_WARTUNG: f.basis, STATE_DIRECTORY: stand, HELMUT_MONITORING_WEBHOOK_URL: `http://127.0.0.1:${server.address().port}/alarm` } });
+    return (await once(kind, "exit"))[0];
+  };
+  fs.writeFileSync(f.tor, "");
+  assert.equal(await pruefe(), 0); assert.equal(gesendet.length, 0, "Während eines Releases bleibt es still");
+  const alt = new Date(Date.now() - 61 * 60000); fs.utimesSync(f.tor, alt, alt);
+  assert.equal(await pruefe(), 1); await pruefe();
+  assert.equal(gesendet.filter(n => n.event_type === "alarm").length, 1);
+  assert.match(gesendet[0].text, /Die Überwachung selbst konnte nicht prüfen/);
+});

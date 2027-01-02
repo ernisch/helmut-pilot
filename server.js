@@ -3706,8 +3706,9 @@ async function handleRequest(request, response) {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
     return handleAsync(response, async () => {
       const umfang = url.searchParams.get("umfang") === "kern" ? "kern" : "voll";
-      const [status, automatik] = await Promise.all([buildAdminSourcesStatus({ umfang }), require("./lib/helmut/quellen-automatik").pruefe()]);
-      return { ...status, automatik };
+      const [status, automatik, releaseWartetSeit] = await Promise.all([buildAdminSourcesStatus({ umfang }), require("./lib/helmut/quellen-automatik").pruefe(),
+        require("./lib/helmut/quellen-leerlauf").alterMarkerSeit().catch(() => null)]);
+      return { ...status, automatik, releaseWartetSeit };
     });
   }
 

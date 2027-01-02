@@ -1,5 +1,5 @@
 import { escapeHtml as e, customerState, profileFor, resultRows, dateTime, berlinDay, accessState, canManageAccess, validId, isPreparedCustomer, profileActivationState } from './model.mjs';
-import { briefingSummary, latestSourceRun, nextSourceCheck, sourceRunView, sourceProblems, customerGaps, gapSummary } from './versorgung.mjs';
+import { briefingSummary, latestSourceRun, sourceStandstill, nextSourceCheck, sourceRunView, sourceProblems, customerGaps, gapSummary } from './versorgung.mjs';
 import { profilePartyOptions, profileFactionOptions, federalStateOptions as states, constituencyChoices, listConstituency } from './profil-auswahl.mjs';
 const tag=(text,tone='')=>`<span class="tag ${tone}">${e(text)}</span>`;
 const button=(text,action,primary=false,disabled=false)=>`<button type="button" class="btn${primary?' primary':''}" data-action="${e(action)}"${disabled?' disabled':''}>${e(text)}</button>`;
@@ -106,8 +106,10 @@ export function mountAdministration(root,{api,preview=false}={}) {
  }
  function sourceFacts(){
   const supply=data.supply||{},source=supply.sources,run=latestSourceRun(supply.history,data.now),next=nextSourceCheck(supply.history,data.now),automation=source?.automatik;
+  const steht=sourceStandstill(automation,run,data.now);
+  const wartet=Number.isFinite(Date.parse(source?.releaseWartetSeit))?check('Neue Versionen','Eine unterbrochene Arbeit ist nicht geklärt. Bis dahin wird keine neue Version eingespielt.','Warten seit '+dateTime(source.releaseWartetSeit),'bad'):'';
   const automationLabels={'automatik-aus':'Ausgeschaltet','automatik-erster-start':'Wartet auf den ersten Lauf','automatik-restarbeit':'Weitere Quellenarbeit offen','automatik-erledigt':'Keine offenen Aufträge','automatik-wartet':'Wartet auf offene Aufträge','automatik-startfehler':'Letzten Lauf prüfen','automatik-unbekannt':'Stand noch offen'};
-  return check('Letzter Quellenlauf',run?dateTime(run.finishedAt||run.startedAt):'Noch kein Lauf bestätigt.',run?.label||'Nicht bestätigt')+check('Automatik','Der Start hängt von Quellenstand und Tageskontingent ab.',automationLabels[automation?.grund]||'Nicht bestätigt')+check('Nächste automatische Prüfung',next&&automation?.grund!=='automatik-aus'?'Geplanter Termin · Berliner Zeit':'Noch kein aktiver Termin bestätigt.',next&&automation?.grund!=='automatik-aus'?dateTime(next):'Nicht bestätigt');
+  return check('Letzter Quellenlauf',run?dateTime(run.finishedAt||run.startedAt):'Noch kein Lauf bestätigt.',run?.label||'Nicht bestätigt')+check('Automatik',steht?'Seit dem letzten Lauf wurden keine Quellen mehr gelesen.':'Der Start hängt von Quellenstand und Tageskontingent ab.',steht?'Steht seit '+dateTime(steht):automationLabels[automation?.grund]||'Nicht bestätigt',steht?'bad':'')+check('Nächste automatische Prüfung',next&&automation?.grund!=='automatik-aus'?'Geplanter Termin · Berliner Zeit':'Noch kein aktiver Termin bestätigt.',next&&automation?.grund!=='automatik-aus'?dateTime(next):'Nicht bestätigt')+wartet;
  }
  function problemList(){
   const p=sourceProblems(data.supply?.sources),gaps=customerGaps(data),row=item=>`<details class="problem"><summary><span><strong>${e(item.name)}</strong><small>${e(item.why)}</small></span>${tag(item.urgent?'Dringend':'Bald prüfen',item.urgent?'bad':'warn')}</summary><dl><dt>Seit</dt><dd>${item.since?e(dateTime(item.since)):'Nicht bekannt'}${item.repeats>1?` · ${item.repeats}-mal hintereinander`:''}</dd><dt>Zuletzt geliefert</dt><dd>${item.lastDelivery?e(dateTime(item.lastDelivery)):'Noch nie'}</dd><dt>Folge</dt><dd>${e(item.effect)}</dd><dt>Was tun</dt><dd>${e(item.todo)}</dd></dl></details>`;
