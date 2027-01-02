@@ -173,8 +173,9 @@ Verstehensauftrag. Deshalb bleibt er unverändert; der neue Weg steht daneben.
 
 **Was jetzt geht.** Erst wenn jemand einen Entwurf zu einer Drucksache beauftragt, lädt `drucksache-volltext.js` genau dieses
 Dokument. `drucksache-gliederung.js` trennt ohne KI Forderungen, Fragen, Antworten samt Unterfragen und gemeinsamen Antworten,
-Vorblatt, Artikel, Paragrafen und Begründung. `buero-grundlage.js` wählt daraus passende Abschnitte bis zur bisherigen Obergrenze
-von 6.000 Zeichen. Jeder trägt eine Fundstelle, etwa „BT-Drs. 21/9203, Antwort auf Frage 41, Seite 26“.
+Vorblatt, Artikel, Paragrafen und Begründung. Daraus wählt
+`buero-grundlage.js` bis zur bisherigen Obergrenze von 6.000 Zeichen nummerierte Originalsätze mit Urheber und Fundstelle, etwa
+„BT-Drs. 21/9203, Antwort auf Frage 41, Seite 26“. Satzreste, Überschriften, Tabellen, Fußnoten und Sätze mit losem Bezug („Diese …“) fehlen.
 
 **Frage oder Antwort.** Im Text einer Regierungsantwort ist das Ende einer Frage nicht sicher erkennbar. Deshalb holt Helmut zusätzlich
 die beantwortete Anfrage. Jede Frage und Unterfrage muss lückenlos ab 1 und wortgleich genau einmal in der Antwort stehen, jede Ansage
@@ -183,17 +184,17 @@ gilt für das ganze Dokument der Auszug; eine Teilübernahme gibt es nicht. Auch
 und Zusatzfragen führen zum Auszug. Anlagen gehören zu keiner Antwort: Am Ende werden sie abgeschnitten, zwischen zwei Antworten gilt der Auszug. Eine Seite nennt die Fundstelle nur, wenn jeder Seitenkopf
 eindeutig am Seitenanfang steht und die Stelle nur einmal vorkommt. In den echten Texten liegen die Köpfe meist gemischt, dann fehlt die Seite.
 
-| Erfundenes Dokument | Zeichen | wichtige Angaben hinter Zeichen 3.000, gefunden bisher | jetzt (Rede) |
-|---|---|---|---|
-| Kurzer Antrag, 2 Seiten | 4.450 | 0 von 5 | 5 von 5 |
-| Antwort, 39 Seiten, 60 Fragen | 110.866 | 0 von 5 | 4 von 5 |
-| Gesetzentwurf, 6 Seiten | 14.738 | 0 von 5 | 5 von 5 |
-| Kleine Anfrage, 2 Seiten | 3.407 | 0 von 2 | 2 von 2 |
+**Tatsachen nur wörtlich (`buero-zitate.js`).** Wortregeln konnten falsche, aber ähnlich klingende Sätze nicht sicher erkennen. Deshalb
+schreibt die KI keine Tatsache aus dem Dokument mehr selbst. Sie setzt nur eine Marke (⟦B3⟧); Helmut ersetzt sie durch den Originalsatz
+mit Urheber, außerhalb der Rede auch mit Fundstelle. Im eigenen Text der KI bleiben nur offene Fragen und kurze Sätze, in denen „ich“ oder
+„wir“ etwas will, fragt oder wertet, dazu Bedarf („Familien brauchen …“) und feste Wertungen („Das reicht nicht.“). Zahlen, Anführungen,
+Aussagen über Regierung, Behörden, Fragesteller, Koalition oder Opposition und Nacherzähltes entfallen satzweise. Jahreszahlen bleiben nur
+in einfachen Mengenfragen. Bleibt zu wenig übrig oder fehlt jedes Zitat, ist der Entwurf leer. Der Hinweis am Entwurf nennt nur die
+Fundstellen der wirklich eingesetzten Zitate und immer, dass nur ausgewählte Abschnitte vorlagen.
 
-**Prüfung.** Die Belegprüfung läuft gegen Auszug und alle gelieferten Abschnitte. Nennt der Entwurf eine Fundstelle, müssen Zahlen und
-Daten des Satzes genau dort stehen. Seiten- und Fragennummern belegen keine Mengen. Schreibt ein Satz etwas der Bundesregierung oder den
-Fragestellern zu, muss es in deren Text stehen. Kabinett, Ministerien, Ministerinnen und Kanzleramt zählen als Bundesregierung. Gibt die
-Regierung nur die Fragesteller wieder, belegt dieser Satz keine eigene Angabe. Verneinungen dürfen sich nicht umkehren. Das ist eine Wortregel, keine Sinnprüfung.
+Gemessen mit 83 falschen Sätzen zu echten Drucksachen: vorher kamen bis zu 72 durch, jetzt keiner. Mit simulierter KI blieben 24 von 25
+Entwürfen brauchbar. Nicht erkennbar ist eine falsche Voraussetzung in einer Frage ohne Zahl und ohne Zuschreibung, und ob ein Zitat ohne
+seine Umgebung anders wirkt. Wie gut die echte KI den Auftrag befolgt, ist ungeprüft.
 
 **Nachweis an echten Texten (02.01.2027, lokal vorliegende PDF-Texte, kein Abruf).** 14 von 17 Dokumenten gegliedert, 3 Auszug (zwei Listen
 Schriftlicher Fragen, eine Beschlussempfehlung). Bei vier Antworten stimmen alle 73 Zuordnungen mit dem von Hand gelesenen Text überein. Für
@@ -212,9 +213,9 @@ Bei Störung, fremdem, leerem, gescanntem, beschädigtem oder zu großem Dokumen
 Belege wären; auch das steht am Entwurf. Nicht gegliedert werden Unterrichtungen, Berichte der Ausschüsse, Anlagen und Beschlussempfehlungen
 zu mehreren Vorlagen. Reden und Bundesratsdrucksachen bleiben beim bisherigen Weg.
 
-**Kosten.** Kein zusätzlicher Modellaufruf. Ein Entwurf mit vollen 6.000 Zeichen braucht geschätzt 5.000 bis 6.000 Eingabetoken statt
-rund 3.000 ohne Absätze. Zum Buchungstarif (0,50 und 4,00 USD je Million) sind das unter 0,01 USD je Entwurf, davon höchstens 0,002 USD für die
-zusätzlichen Abschnitte. Der DIP-Abruf ist kostenlos.
+**Kosten.** Kein zusätzlicher Modellaufruf. Der Auftrag ist im Mittel über vier Testdokumente kürzer als mit Auszug (Rede
+7.300 statt 10.800 Zeichen). Bei einer langen Regierungsantwort ist er länger (11.700 statt 8.400 Zeichen, geschätzt unter 0,001 USD).
+Der DIP-Abruf ist kostenlos.
 
 **Vor dem Einschalten.** Prüfen, ob der App-Prozess `DIP_API_KEY` und `HELMUT_ANBIETER_STEUERUNG=on` hat. Dann einige echte Drucksachen
 gliedern und mit dem PDF vergleichen: Geprüft sind PDF-Texte, nicht die Textfassung aus der DIP-API. Rückweg: Schalter leeren.
