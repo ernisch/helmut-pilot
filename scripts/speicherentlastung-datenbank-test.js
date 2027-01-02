@@ -38,6 +38,7 @@ async function main() {
   let api, tor, angelegt = false;
   const name = "20261214235500_speicherentlastung";
   const leseseite = "20261216192600_quellenleseseite";
+  const fehltexte = "20270102150000_job_metrics_fehltexte";
   try {
     psql(`create database ${db}`, "postgres");
     angelegt = true;
@@ -120,6 +121,14 @@ async function main() {
         ('source_fetch','fehlgeschlagen','delta','-1 day','-1 day','-1 day',null,null,'-20 minutes',1,'noch-versuchbar')
       ) f(typ,s,t,due,first_due,created,lease,claimed,fin,a,error);`);
     vergleichen();
+    const fassung = () => psql("select md5(prosrc) from pg_proc where oid='public.helmut_job_metrics(integer)'::regprocedure;");
+    const ohneFehltexte = fassung();
+    psql(migration(fehltexte));
+    assert.notEqual(fassung(), ohneFehltexte);
+    vergleichen();
+    psql(`update public.helmut_jobs set last_error=null where last_error='echt-fehlgeschlagen';`);
+    vergleichen(); // fehlender Fehlertext bleibt ein echter Fehler
+    psql(`update public.helmut_jobs set last_error='echt-fehlgeschlagen' where status='fehlgeschlagen' and last_error is null;`);
     console.log("PASS Queue-Kennzahlen unverändert bei Leere, verschiedenen Zeitfenstern, Leases, Wiederholungen und Abschlussklassen");
 
     const alt = { id: `bf-synthetisch-a-mandatsbriefing-${tag}`, user_id: "synthetisch-a", slot: "mandatsbriefing",
@@ -301,6 +310,8 @@ async function main() {
     assert.equal(psql(`select to_regprocedure('public.helmut_quellenfaelligkeiten_leseseite(timestamptz,uuid)') is null
       and to_regclass('public.helmut_jobs_quellenabschluss_lesezeit_idx') is null
       and exists(select from public.helmut_jobs where idempotency_key='probe-3');`), "t");
+    psql(migration("rollback_" + fehltexte));
+    assert.equal(fassung(), ohneFehltexte);
     psql(migration("rollback_" + name));
     assert.equal(psql(`select to_regclass('public.helmut_briefing_kurzzeilen') is null
       and to_regprocedure('public.helmut_briefing_nachfolger(jsonb)') is null
