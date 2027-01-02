@@ -39,7 +39,8 @@ for (const [field, metriken] of Object.entries(OPTIONAL_SERIES)) {
     OPTIONAL_BY_METRIC.get(metrik).push(field);
   }
 }
-const WAL_WARN_BYTES = 512 * 1024 * 1024;
+// Oberhalb von max_wal_size (4 GB): bis dahin ist WAL Normalbetrieb, den Platz prüft die Datenplatte.
+const WAL_WARN_BYTES = 5 * 1024 * 1024 * 1024;
 const DISK_WARN_RATIO = 0.70;
 const SYSTEM_DISK_WARN_RATIO = 0.95;
 // Speicherzusage und Swap-Aktivität sind allein noch kein Druck: gemeldet wird erst zusammen mit
@@ -64,7 +65,7 @@ function parseMetrics(text) {
     if (optionalFields) {
       const labels = String(match[2] || "");
       for (const optionalField of optionalFields) {
-        optional[optionalField].push({ labels, value });
+        optional[optionalField].push({ labels, value, rang: OPTIONAL_SERIES[optionalField].indexOf(match[1]) });
       }
     }
     if (!field) continue;
@@ -79,7 +80,8 @@ function parseMetrics(text) {
   // Festplatte paarweise je Mountpoint/Label-Satz. Die Datenbank liegt auf /data; die Systemplatte
   // verwaltet Supabase und ist regulär gut gefüllt. Ohne /data zählt das vollste Volume.
   if (optional.diskSize.length && optional.diskFree.length) {
-    const freeByLabel = new Map(optional.diskFree.map((e) => [e.labels, e.value]));
+    // „avail“ steht vor „free“: nur „avail“ lässt den für root reservierten Platz weg.
+    const freeByLabel = new Map([...optional.diskFree].sort((a, b) => b.rang - a.rang).map((e) => [e.labels, e.value]));
     const vollstes = (passt) => {
       let best = null;
       for (const size of optional.diskSize) {
@@ -93,16 +95,18 @@ function parseMetrics(text) {
       }
       return best;
     };
-    const istDaten = (labels) => /(?:^|,)\s*mountpoint="\/data"/.test(labels);
-    const daten = vollstes(istDaten), andere = vollstes(labels => !istDaten(labels));
-    const best = daten || andere;
+    const istDaten = (labels) => /(?:^|,)\s*mountpoint="\/data(?:\/[^"]*)?"/.test(labels);
+    const istSystem = (labels) => /(?:^|,)\s*mountpoint="\/"/.test(labels);
+    const daten = vollstes(istDaten), system = vollstes(istSystem);
+    // Eine Datenplatte ohne Angabe zum freien Platz wird nicht durch eine andere Platte ersetzt.
+    const best = optional.diskSize.some(e => istDaten(e.labels)) ? daten : vollstes(() => true);
     if (best) {
       values.diskSize = best.size;
       values.diskFree = best.free;
     }
-    if (daten && andere) {
-      values.systemDiskSize = andere.size;
-      values.systemDiskFree = andere.free;
+    if (daten && system) {
+      values.systemDiskSize = system.size;
+      values.systemDiskFree = system.free;
     }
   }
   if (optional.walBytes.length) values.walBytes = Math.max(...optional.walBytes.map((e) => e.value));

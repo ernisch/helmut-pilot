@@ -166,11 +166,42 @@ node_filesystem_avail_bytes{mountpoint="/database"} 900
   assert.equal(ohneDaten.systemDiskSize, undefined);
 });
 
+test("Nutzbarer Platz geht vor freiem Platz, Untermounts zählen zur Datenplatte, Fehlendes wird nicht ersetzt", () => {
+  const beide = reihenfolge => S.parseMetrics(alsText(gesund) + "\n" + [
+    'node_filesystem_size_bytes{mountpoint="/"} 1000', 'node_filesystem_size_bytes{mountpoint="/data"} 1000',
+    ...reihenfolge.flatMap(art => [
+      `node_filesystem_${art}_bytes{mountpoint="/"} ${art === "avail" ? 0 : 52}`,
+      `node_filesystem_${art}_bytes{mountpoint="/data"} ${art === "avail" ? 300 : 350}`])].join("\n"));
+  for (const reihenfolge of [["avail", "free"], ["free", "avail"]]) {
+    assert.deepEqual(S.bilanz(beide(reihenfolge), null, 1000).befunde, ["festplattenauslastung-hoch", "systemplatte-fast-voll"]);
+  }
+  const unter = S.parseMetrics(alsText(gesund) + `
+node_filesystem_size_bytes{mountpoint="/data"} 1000
+node_filesystem_avail_bytes{mountpoint="/data"} 900
+node_filesystem_size_bytes{mountpoint="/data/pgdata"} 1000
+node_filesystem_avail_bytes{mountpoint="/data/pgdata"} 100
+`);
+  assert.deepEqual(S.bilanz(unter, null, 1000).befunde, ["festplattenauslastung-hoch"]);
+  const ohneFrei = S.parseMetrics(alsText(gesund) + `
+node_filesystem_size_bytes{mountpoint="/"} 1000
+node_filesystem_avail_bytes{mountpoint="/"} 100
+node_filesystem_size_bytes{mountpoint="/data"} 1000
+node_filesystem_size_bytes{mountpoint="/snap/a"} 10
+node_filesystem_avail_bytes{mountpoint="/snap/a"} 0
+`);
+  assert.equal(ohneFrei.diskSize, undefined);
+  assert.deepEqual(S.bilanz(ohneFrei, null, 1000).befunde, []);
+});
+
+test("WAL im Normalbetrieb bis max_wal_size meldet nichts", () => {
+  for (const gb of [0.55, 4]) assert.deepEqual(S.bilanz({ ...gesund, walBytes: gb * 1024 ** 3 }, null, 1000).befunde, []);
+});
+
 test("WAL und RAM werden getrennt erkannt und benannt", () => {
   const wal = S.parseMetrics(alsText(gesund) + "\npg_wal_size_bytes 700\n");
   assert.equal(wal.walBytes, 700);
   assert.deepEqual(S.bilanz(wal, null, 1000).befunde, []);
-  const vielWal = { ...gesund, walBytes: 600 * 1024 * 1024, commit: 4900 };
+  const vielWal = { ...gesund, walBytes: 6 * 1024 * 1024 * 1024, commit: 4900 };
   const befunde = S.bilanz(vielWal, null, 1000).befunde;
   assert.ok(befunde.includes("speicherzusage-nahe-grenze"));
   assert.ok(befunde.includes("wal-hoch"));
