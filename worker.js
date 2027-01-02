@@ -7,6 +7,7 @@ const tagesbetrieb = require("./lib/helmut/quellen-tagesbetrieb");
 const workerBetrieb = require("./lib/helmut/worker-betrieb");
 const abdeckung = require("./lib/helmut/quellenarchitektur/cron-abdeckung");
 const paketNachzug = require("./lib/helmut/paket-nachzug");
+const { protokollBilanz, protokollGrund } = require("./lib/helmut/redact");
 const { runCronUeberWarteschlange, helmutRunId } = require("./lib/helmut/quellen-warteschlangenlauf");
 const { baueResponsesUrl } = require("./lib/helmut/azure-endpunkt");
 const { listFullProfiles, readAuthStore, supabaseRequest, mutateAuthStore } = require("./lib/helmut/storage");
@@ -140,13 +141,14 @@ function quellenlauf({ adminAuftrag = null, bindung = null, planbindung = null }
 
 async function fuehreQuellenfensterAus(lauf, log) {
   const ergebnis = await lauf();
+  const grund = ergebnis.grund || ergebnis.reason || ergebnis.lauftelemetrie?.fehlerklasse;
   log(JSON.stringify({ dienst: "quellenworker", ereignis: "quellenfenster",
     gestartet: Boolean(ergebnis.arbeitsfenster), ok: ergebnis.ok === true,
     laufId: ergebnis.lauf?.laufId, status: ergebnis.lauftelemetrie?.status,
     quittungGespeichert: ergebnis.lauftelemetrie?.ende,
-    grund: ergebnis.grund || ergebnis.reason || ergebnis.lauftelemetrie?.fehlerklasse,
+    grund: grund ? protokollGrund(grund) : undefined,
     erledigt: ergebnis.verarbeitung?.erledigt,
-    paketNachzug: ergebnis.paketNachzug, originaltexte: ergebnis.originaltexte }));
+    paketNachzug: protokollBilanz(ergebnis.paketNachzug), originaltexte: protokollBilanz(ergebnis.originaltexte) }));
   return ergebnis;
 }
 
@@ -171,7 +173,7 @@ async function raeumeAuf(log) {
         .schliesseOhneTextrecht({ cursor: artikelRechteCursor });
       artikelRechteCursor = cursor || null;
       if (rechte.gesperrt || rechte.nurTitel || rechte.unklar || rechte.konflikte)
-        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-ohne-textrecht", ...rechte }));
+        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-ohne-textrecht", ...protokollBilanz(rechte) }));
     } catch (error) {
       log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-ohne-textrecht-nicht-bestaetigt", fehlerklasse: error?.name || "unbekannt" }));
     }
@@ -179,7 +181,7 @@ async function raeumeAuf(log) {
     try {
       const eingang = await require("./lib/helmut/artikel-warteschlange").schliesseBelegteEingangsfehler();
       if (eingang.belegt || eingang.konflikte)
-        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-eingangsfehler-belegt", ...eingang }));
+        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-eingangsfehler-belegt", ...protokollBilanz(eingang) }));
     } catch (error) {
       log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-eingangsfehler-nicht-pruefbar", fehlerklasse: error?.name || "unbekannt" }));
     }
@@ -190,7 +192,7 @@ async function raeumeAuf(log) {
         .beruhigeAltbestand({ cursor: artikelRueckstandCursor });
       artikelRueckstandCursor = cursor || null;
       if (artikel.geprueft || artikel.reaktiviert)
-        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-rueckstand", ...artikel }));
+        log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-rueckstand", ...protokollBilanz(artikel) }));
     } catch (error) {
       log(JSON.stringify({ dienst: "quellenworker", ereignis: "artikel-rueckstand-nicht-bestaetigt", fehlerklasse: error?.name || "unbekannt" }));
     }

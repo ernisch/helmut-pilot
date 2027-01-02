@@ -270,6 +270,27 @@ test("Änderung oder Absage der Sitzung hält den Termin zurück, Titel, Punkte,
     "Erdkabel, die im Boden verlegt werden", "Kohleausstieg wird vorgezogen", "Neuer Beginn für die Energiepolitik", "Die gemeinsame\nSitzung entfällt.",
     "58. Sitzung, Mittwoch, 4. November 2026\nSitzung entfällt"]) A(kopfMit(zeile), JSON.stringify(zeile));
 });
+const KURZVERMERKE = ["wurde verschoben", "musste verschoben werden", "Die Sitzung musste verschoben werden", "Neue Uhrzeit", "Neue Uhrzeit: 12 Uhr",
+  "– verlegt auf 12 Uhr", "- verlegt auf 12 Uhr", "- Sitzung entfällt", "auf den Folgetag verschoben", "Sitzung am Folgetag", "Folgetag"];
+test("Kurzvermerke zur Verlegung halten den Termin zurück, Fristen, Punkte und neue Säle nicht", () => {
+  const liste = angabe => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`))[0].abgesagt === true;
+  for (const zeile of KURZVERMERKE) {
+    A.equal(kopfMit(zeile), null, JSON.stringify(zeile));
+    for (const angabe of [` ${zeile}`, ` – ${zeile}`, `, ${zeile}`]) A(liste(angabe), JSON.stringify(angabe));
+  }
+  for (const zeile of ["Beratung über verschobene Fristen im SGB II", "Die Votenfrist wird verschoben.", "- verlegt auf Saal E.300", "– wurde verlegt in den Saal E.300"]) {
+    A(kopfMit(zeile), JSON.stringify(zeile));
+    A(!liste(` – ${zeile}`), JSON.stringify(zeile));
+  }
+});
+test("Mehrfache und geschützte Leerzeichen sperren, Folgetag im Sachtitel nicht", () => {
+  const liste = angabe => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`))[0].abgesagt === true;
+  for (const zeile of ["-   verlegt   auf   12   Uhr", "wurde   verschoben", "wurde\u00a0\u00a0verschoben", "Sitzung   abgesagt", "Sitzung\u00a0\u00a0entfällt",
+    "\u2011 verlegt auf 12 Uhr", "\u2011 Sitzung abgesagt", "S I T Z U N G   E N T F Ä L L T"]) A.equal(kopfMit(zeile), null, JSON.stringify(zeile));
+  for (const angabe of [" \u2011 Sitzung entfällt", " – wurde   verschoben", " – Sitzung findet am Folgetag statt", " – auf den Folgetag verschoben",
+    " – verlegt auf den Folgetag", " – Folgetag", " Sitzung am Folgetag"]) A(liste(angabe), JSON.stringify(angabe));
+  for (const angabe of [" – Gesetz zur Lohnfortzahlung am Folgetag der Erkrankung", " – Anhörung zum Urlaub am Folgetag"]) A(!liste(angabe), angabe);
+});
 test("Eigenschaft: Wo der eingefrorene Stand keinen Termin zeigt, zeigt der Leser auch keinen", () => {
   const neu = require("../lib/helmut/quellen-bundestag-mitteilung"), alt = require("./fixtures/bundestag-mitteilung-stand-20270102");
   const anfang = ["", "Die Sitzung ", "Die 59. Sitzung ", "Die 58. Sitzung ", "Sitzung ", "Der Ausschuss ", "Der Beginn ", "TOP 3 ", "Mitteilung\n", "Die gemeinsame\n"];

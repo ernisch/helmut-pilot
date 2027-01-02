@@ -544,7 +544,7 @@ function laufGegenAblage(storage, zeile, { cronName, tenantIds, runId, startedMs
       check("Kein Feature-Flag wird gesetzt oder scharfgeschaltet",
         !/HELMUT_CRON_GLOBALPHASE\s*=/.test(fairnessQuelle) && !/process\.env\.HELMUT_CRON_GLOBALPHASE\s*=/.test(serverQuelle));
       check("Die Protokollzeile weist die Gegenprobe aus",
-        /abweichung=\$\{\(fairness\.persistenzAbweichung \|\| \[\]\)\.join\(","\) \|\| "-"\}/.test(serverQuelle));
+        /abweichung=\$\{protokollKennungen\(fairness\.persistenzAbweichung\)\}/.test(serverQuelle));
       check("Eine Abweichung erzeugt einen eigenen, zutreffenden Systemfehler",
         /Fairness-Persistenz weicht ab[\s\S]{0,240}NICHT durch die Ablage gedeckt/.test(serverQuelle));
     }
