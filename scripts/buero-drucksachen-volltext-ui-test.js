@@ -37,11 +37,15 @@ const itemAus = d => ({ id: "item-a", vorgangId: "vg-a", knowledgeObjectId: "ko-
   buero: { version: 2, url: d.url, text: KURZTEXT, grund: "Erfundener Anlass.", rang: null, gewicht: 1, ausschuesse: [] } });
 const ablage = docs => ({ getRawDocumentsByIds: async ids => docs.filter(d => ids.includes(d.id)), artikelkontextSpeicher: () => ({ lesen: async () => null }) });
 
-function dip(antwort, { tagErlaubt = true, tagPruefbar = true } = {}) {
+const ANFRAGE_NR = Number(F.ANFRAGE_NR.split("/")[1]);
+const anfrageTreffer = (text, mehr = {}) => [{ id: "8800", dokumentnummer: F.ANFRAGE_NR, drucksachetyp: "Kleine Anfrage", fundstelle: { pdf_url: url(ANFRAGE_NR) }, text, ...mehr }];
+// Der zweite Abruf holt die beantwortete Anfrage über ihre Nummer.
+function dip(antwort, { tagErlaubt = true, tagPruefbar = true, anfrage = anfrageTreffer(LANG.anfrage.text) } = {}) {
   const u = { abrufe: [], gebucht: [], gemeldet: [] };
   u.fetch = async (adresse, optionen) => {
     u.abrufe.push({ adresse: String(adresse), optionen });
-    const a = typeof antwort === "function" ? await antwort(optionen) : antwort;
+    const wert = new URL(String(adresse)).searchParams.has("f.dokumentnummer") ? anfrage : antwort;
+    const a = typeof wert === "function" ? await wert(optionen) : wert;
     return a instanceof Response ? a : new Response(JSON.stringify({ numFound: 1, cursor: "", documents: a }), { headers: { "content-type": "application/json" } });
   };
   u.deps = { reserviere: async o => { u.gebucht.push(o); return o.schluessel === V.TAGESSCHLUESSEL ? { verfuegbar: tagPruefbar, erlaubt: tagErlaubt } : { verfuegbar: true, erlaubt: true }; },
@@ -50,7 +54,8 @@ function dip(antwort, { tagErlaubt = true, tagPruefbar = true } = {}) {
 }
 const treffer = (text, mehr = {}) => [{ id: String(NR), dokumentnummer: NUMMER, fundstelle: { pdf_url: url(NR) }, text, ...mehr }];
 const volltext = u => ({ aktiv: V.aktiv, gliederung: o => V.gliederung({ ...o, fetch: u.fetch, deps: u.deps, zeitMs: 200 }) });
-const gliederung = (typ, text) => G.gliedere({ nummer: NUMMER, felder: dokument(typ, text).dip_quellfelder, text });
+const gliederung = (typ, text, anfrage = typ === "Antwort" ? LANG.anfrage : null) => G.gliedere({ nummer: NUMMER, felder: dokument(typ, text, typ === "Antwort" ? { urheber: "Bundesregierung" } : {}).dip_quellfelder, text, anfrage });
+const zuordnung = g => g.teile.filter(t => t.art === "antwort").map(t => G.fundstelle(NUMMER, t).replace(/^.*?auf (?:die )?Fragen? /u, ""));
 
 const ROOT = path.join(__dirname, ".."), DATEI = path.join(ROOT, "lib/helmut/ai.js"), laden = createRequire(DATEI);
 let antwort = "", auftraege = [];
@@ -104,7 +109,7 @@ test("Nutzen: Die Zahl aus Antwort 41 steht weit hinter Zeichen 3.000 und trägt
   const anfrage = `Viele geförderte Brunnen sind außer Betrieb.\n1. Wie viele der 1 874 Brunnen sind inzwischen wieder in Betrieb (${STELLE}, Seite ${seite})?\n${[2, 3, 4, 5].map(offen).join("\n")}`;
   const r = await route(ANTWORT, u, { kanal: "kleine_anfrage", text: anfrage });
   assert.equal(r.text, anfrage);
-  assert.equal(u.abrufe.length, 1, "zweiter Entwurf nutzt den geteilten Zwischenspeicher");
+  assert.equal(u.abrufe.length, 2, "Antwort und Anfrage je einmal; zweiter Entwurf nutzt den geteilten Zwischenspeicher");
   assert.match(auftraege[0], /in Klammern die fundstelle/u);
 });
 
@@ -143,7 +148,10 @@ test("Antwort mit 60 Fragen: jede Antwort bei ihrer Frage, gemeinsame Antworten,
   const alles = absaetze.map(a => a.text).join(" ");
   assert.doesNotMatch(alles, /1 310|905|Tabelle 1/u); assert.match(alles, /In Brandenburg wurden 86 Brunnen/u);
   const seiten = LANG.text.split(/\n(?=Drucksache 21\/\d+ – |Deutscher Bundestag – )/u).map(buchstaben);
-  for (const a of absaetze) {
+  // Ein Satz, der auf mehreren Seiten steht, bekommt keine Seite. Jede genannte Seite stimmt.
+  const mitSeite = absaetze.filter(a => /Seite \d+$/u.test(a.fundstelle));
+  assert.ok(mitSeite.length >= absaetze.length / 2, `${mitSeite.length} von ${absaetze.length}`);
+  for (const a of mitSeite) {
     const nr = Number(/Seite (\d+)$/u.exec(a.fundstelle)[1]);
     assert.ok(`${seiten[nr - 1]}${seiten[nr] || ""}`.includes(buchstaben(a.text).slice(0, 15)), a.fundstelle);
   }
@@ -211,10 +219,11 @@ test("Grenzen: Tagesgrenze für alle Mandate, geteilter Abruf, Fehler werden gem
   const hole = (u, mehr = {}) => V.gliederung({ dokument: ANTWORT, env: AN, fetch: u.fetch, deps: u.deps, ...mehr });
   V.leere();
   const u = dip(treffer(LANG.text)), [a, b] = await Promise.all([hole(u), hole(u)]);
-  assert.equal(a, b); assert.equal(a.ok, true); assert.equal(u.abrufe.length, 1);
+  assert.equal(a, b); assert.equal(a.ok, true); assert.equal(u.abrufe.length, 2);
   assert.equal(u.abrufe[0].adresse, `https://search.dip.bundestag.de/api/v1/drucksache-text?f.id=${NR}&format=json`);
+  assert.equal(u.abrufe[1].adresse, "https://search.dip.bundestag.de/api/v1/drucksache-text?f.wahlperiode=21&f.dokumentnummer=21%2F8800&format=json");
   assert.equal(u.abrufe[0].optionen.headers.Authorization, "ApiKey nur-test");
-  assert.deepEqual(u.gebucht.map(g => [g.schluessel, g.grenzeTag]), [[V.TAGESSCHLUESSEL, V.ABRUFE_TAG], ["quelle|search.dip.bundestag.de|volltext", 0]]);
+  assert.deepEqual(u.gebucht.map(g => [g.schluessel, g.grenzeTag]), [1, 2].flatMap(() => [[V.TAGESSCHLUESSEL, V.ABRUFE_TAG], ["quelle|search.dip.bundestag.de|volltext", 0]]), "zwei Abrufe zählen zweimal");
   assert.ok(!/mandat/iu.test(JSON.stringify([u.gebucht, u.abrufe])));
   for (const [grenze, grund] of [[{ tagErlaubt: false }, "tagesgrenze-erreicht"], [{ tagPruefbar: false }, "tagesgrenze-nicht-pruefbar"]]) {
     V.leere(); const zu = dip(treffer(LANG.text), grenze);
@@ -225,6 +234,86 @@ test("Grenzen: Tagesgrenze für alle Mandate, geteilter Abruf, Fehler werden gem
   let uhr = 1000;
   const defekt = dip([]); await hole(defekt, { now: () => uhr }); await hole(defekt, { now: () => uhr });
   assert.equal(defekt.abrufe.length, 1); uhr += 31 * 60000; await hole(defekt, { now: () => uhr }); assert.equal(defekt.abrufe.length, 2);
+});
+
+const eindeutig = (bau, erwartet, pruefe) => test(`Nachgebildete echte Antwort „${bau}“: jede Antwort bei ihrer Frage, sonst Auszug`, () => {
+  for (const kopf of ["anfang", "ende"]) {
+    const d = F[bau](NUMMER, { kopf }), g = gliederung("Antwort", d.text, d.anfrage);
+    assert.equal(g.ok, true, g.grund); assert.deepEqual(zuordnung(g), erwartet);
+    assert.equal(g.seiten, kopf === "anfang" ? d.seiten : null, "Köpfe am Seitenende: keine Seitenzahl statt einer falschen");
+    const zu = nr => g.teile.find(t => t.art === "antwort" && t.ziffern.includes(nr)), { absaetze } = B.waehleAbschnitte({ gliederung: g, kanal: "rede" });
+    pruefe(zu, absaetze);
+    for (const t of g.teile.filter(x => x.art === "antwort")) assert.doesNotMatch(t.text, /\?/u);
+    assert.ok(absaetze.every(a => a.abschnitt.startsWith("Antwort") === (a.sprecher === "Bundesregierung") || a.abschnitt.startsWith("Vorbemerkung")));
+  }
+  // Fehlt der Wortlaut der Anfrage oder weicht er ab, wird nichts zugeordnet.
+  const d = F[bau](NUMMER);
+  for (const [anfrage, grund] of [[null, "anfrage-nicht-zugeordnet"], [{ ...d.anfrage, nummer: "21/1" }, "anfrage-nicht-zugeordnet"],
+    [{ ...d.anfrage, text: d.anfrage.text.replace(/\n2\. (\p{L}+)/u, "\n2. $1 andere") }, "fragen-und-antworten-nicht-eindeutig"]]) assert.deepEqual(gliederung("Antwort", d.text, anfrage), { ok: false, grund });
+});
+const reihe = (von, bis) => Array.from({ length: bis - von + 1 }, (_, i) => String(von + i));
+eindeutig("berichtImFragetext", [...reihe(1, 4), "5 bis 10", ...reihe(11, 14)], zu => {
+  assert.match(zu("13").text, /^\s*Für den Bauabschnitt 13 stehen 13 Millionen/u); assert.match(zu("10").text, /17 Sitzungen/u); assert.match(zu("10").zu.at(-1).text, /13\. Bericht des Fachausschusses/u);
+});
+eindeutig("vorgezogeneFrage", ["1 bis 8 und 16", ...reihe(9, 15), "17"], zu => {
+  assert.match(zu("16").text, /^\s*Der Fördersatz stieg/u); assert.match(zu("15").text, /14\. Lebensjahr noch nicht vollendet hat\. Der Betrag liegt bei 924 Euro/u); assert.match(zu("1").zu[0].text, /entwickelt, und welche Erwägungen/u);
+});
+eindeutig("umgestellteFragen", ["1", "2", "3", "4", "4a", "4b", "5", "6", "7 und 9", "8", "10 und 17", ...reihe(11, 15), "16 und 16a", "16b", ...reihe(18, 23), "24a", "24b"], (zu, absaetze) => {
+  assert.match(zu("17").text, /71 Millionen/u); assert.match(zu("8").text, /^\s*Eine Meldepflicht/u); assert.match(zu("4b").text, /^\s*Vergeben wurden 3 Vorhaben/u);
+  assert.match(zu("4b").zu[0].text, /Voraussetzungen fehlen[\s\S]*§ 16 Abs\. 2\) wurden vergeben\?/u, "Unterfrage mit Abkürzungen bleibt ganz und steht mit ihrer Hauptfrage");
+  assert.ok(absaetze.some(a => a.abschnitt === "Antwort auf Frage 4a"));
+});
+
+test("Im Zweifel das ganze Dokument als Auszug: zitierte Frage, Satz aus der Anfrage, falsche Ansage, doppelte Frage, Fußnote", () => {
+  const bau = (r, mehr = []) => F.antwortAus(NUMMER, [{ f: "1. Wie viele Brunnen sind defekt? Die Angaben sollen nach § 16 Abs. 2, z. B. je Land, erfolgen." }, { r: "Gemeldet sind 86 defekte Brunnen in allen Ländern." }, { f: "2. Welche Mittel stehen bereit?" }, { r }, ...mehr]);
+  const g = d => gliederung("Antwort", d.text, d.anfrage), gut = g(bau("Es stehen 20 Millionen Euro bereit."));
+  assert.deepEqual(zuordnung(gut), ["1", "2"]);
+  assert.match(gut.teile.find(t => t.art === "antwort").text, /^\s*Gemeldet sind 86/u, "Der Aussagesatz nach dem Fragezeichen gehört zur Frage");
+  for (const [name, r, mehr] of [["Frage im Regierungstext", "Zur Frage „Wer zahlt die Wartung?“ liegen keine Angaben vor."], ["Satz der Fragesteller", VORBEMERKUNG_SATZ],
+    ["Ansage nennt andere Fragen", "Die Fragen 2 und 3 werden gemeinsam beantwortet.\nEs stehen 20 Millionen Euro bereit."], ["Antwort fehlt", "Es stehen 20 Millionen Euro bereit.", [{ f: "3. Wer trägt die Kosten der Wartung?" }]],
+    ["Fußnote mitten im Satz", "Es stehen 20 Millionen\n1 Vergleiche dazu die Angaben der Kommunen aus dem Vorjahr.\nEuro bereit."]])
+    assert.deepEqual(g(bau(r, mehr)), { ok: false, grund: "fragen-und-antworten-nicht-eindeutig" }, name);
+  const doppelt = bau("Es stehen 20 Millionen Euro bereit."), frage = "\n2. Welche Mittel stehen bereit?\n";
+  assert.equal(g({ ...doppelt, text: doppelt.text.replace(frage, frage + "Siehe oben." + frage) }).ok, false, "Frage steht zweimal im Text");
+});
+const VORBEMERKUNG_SATZ = "Aus Sicht der Fragesteller ist der Zustand in Fallgruppe 1 seit Jahren unbefriedigend und nicht hinreichend untersucht.";
+
+test("Urheber, Verneinung und beide Zitierweisen: Was der Entwurf zuschreibt, muss genau dort stehen", () => {
+  const A = "BT-Drs. 21/9001, ", absaetze = [["Fragesteller", "Nach Angaben der Verbände sind 5 000 Brunnen gesperrt.", "Vorbemerkung der Fragesteller"], ["Fragesteller", "Wie viele Brunnen sind defekt?", "Frage 1"],
+    ["Bundesregierung", "Der Bundesregierung liegen keine Zahlen vor. Sie plant keine Kürzung der Mittel.", "Antwort auf Frage 1"], ["Bundesregierung", "Der Bund stellt 20 Millionen Euro bereit.", "Antwort auf Frage 2"]]
+    .map(([sprecher, text, stelle]) => ({ sprecher, text, fundstelle: A + stelle }));
+  const ok = (text, mit = { absaetze }) => Boolean(P.pruefe({ kanal: "rede", text, belege: [{ title: "Trinkwasserbrunnen", excerpt: absaetze.map(a => a.text).join(" "), ...mit }] }));
+  const bereit = ort => `Der Bund stellt 20 Millionen Euro bereit (${ort}).`;
+  for (const text of ["Nach Angaben der Bundesregierung sind 5 000 Brunnen gesperrt.", `Nach Angaben der Bundesregierung sind 5 000 Brunnen gesperrt (${A}Vorbemerkung der Fragesteller).`, "Die Bundesregierung nennt 5 000 gesperrte Brunnen (BT-Drs. 21/9001).",
+    "Die Bundesregierung hat geantwortet. Sie nennt 5 000 gesperrte Brunnen.", "Die Fragesteller sprechen von 20 Millionen Euro.", "Die Bundesregierung hält die Brunnen nach Angaben der Verbände für gesperrt.", "Die Bundesregierung plant eine Kürzung der Mittel.",
+    `Die Bundesregierung plant eine Kürzung der Mittel (${A}Antwort auf Frage 1).`, `Der Bundesregierung liegen Zahlen vor (${A}Antwort auf Frage 1).`, `Der Bund stellt keine 20 Millionen Euro bereit (${A}Antwort auf Frage 2).`,
+    ...["Antwort auf Frage 1 der BT-Drs. 21/9001", "BT-Drs. 21/9001, Antwort zu Frage 1", "Antwort der Bundesregierung auf Frage 1, Bundestagsdrucksache 21/9001", "Antwort auf Frage 1", "BT-Drs. 21/9001, S. 9", "BT-Drs. 21/9001, Artikel 1", "BT-Drs. 21/9999"].map(bereit)])
+    assert.equal(ok(text), false, text);
+  for (const text of ["Nach Angaben der Verbände sind 5 000 Brunnen gesperrt.", "Die Bundesregierung hat keine Zahlen dazu, wie viele Brunnen defekt sind.", `Nach Angaben der Verbände sind 5 000 Brunnen gesperrt (${A}Vorbemerkung der Fragesteller).`, "Die Bundesregierung plant keine Kürzung der Mittel.",
+    `Die Bundesregierung plant keine Kürzung der Mittel (${A}Antwort auf Frage 1).`, "In der Antwort auf Frage 2 nennt die Bundesregierung 20 Millionen Euro.",
+    ...["Antwort auf Frage 2 der BT-Drs. 21/9001", "BT-Drs. 21/9001, Antwort zu Frage 2", "BT-Drs. 21/9001", `${A}Antwort auf Frage 2`].map(bereit)]) assert.equal(ok(text), true, text);
+  assert.equal(ok("Nach Angaben der Bundesregierung sind 5 000 Brunnen gesperrt.", {}), true, "ohne Fundstellen prüft Helmut wie bisher");
+});
+
+test("Zweiter Abruf, Frist und Speicher: fehlende Anfrage ergibt den Auszug, eine hängende Reservierung endet, alte Dokumente weichen", async () => {
+  const hole = (u, mehr = {}) => V.gliederung({ dokument: ANTWORT, env: AN, fetch: u.fetch, deps: u.deps, zeitMs: 200, ...mehr });
+  for (const [grund, anfrage] of [["text-anderer-drucksache", []], ["text-anderer-drucksache", anfrageTreffer(LANG.anfrage.text, { drucksachetyp: "Antrag" })], ["text-anderer-drucksache", anfrageTreffer(LANG.anfrage.text, { dokumentnummer: "21/1" })],
+    ["text-anderer-drucksache", [...anfrageTreffer(LANG.anfrage.text), ...anfrageTreffer(LANG.anfrage.text)]], ["text-leer-oder-gescannt", anfrageTreffer("")], ["abruf-status", () => new Response("x", { status: 503 })],
+    ["abruf-zeit", o => new Promise((_, nein) => o.signal.addEventListener("abort", () => nein(Error("x"))))]]) { V.leere(); assert.deepEqual(await hole(dip(treffer(LANG.text), { anfrage })), { ok: false, grund }); }
+  for (const schluessel of [V.TAGESSCHLUESSEL, "quelle|search.dip.bundestag.de|volltext"]) {
+    V.leere(); const u = dip(treffer(LANG.text)), vorher = u.deps.reserviere, ab = performance.now();
+    u.deps.reserviere = o => o.schluessel === schluessel ? new Promise(() => {}) : vorher(o);
+    assert.deepEqual(await hole(u), { ok: false, grund: "abruf-zeit" }); assert.ok(performance.now() - ab < 1500); assert.equal(u.abrufe.length, 0);
+  }
+  // Große Dokumente: Der Speicher behält nur die neuesten.
+  V.leere();
+  const lang = F.kurzerAntrag(NUMMER).text.replace("Im Sommer 2026", `${"Die Kommunen melden Bedarf an Brunnen. ".repeat(36000)}Im Sommer 2026`), gross = dokument("Antrag", lang);
+  const andere = nr => dokument("Antrag", lang, { nr }), abruf = nr => { const u = dip([{ id: String(nr), dokumentnummer: `21/${nr}`, fundstelle: { pdf_url: url(nr) }, text: lang.replaceAll(NUMMER, `21/${nr}`) }]); return hole(u, { dokument: andere(nr), zeitMs: 5000 }).then(r => [r.ok, u.abrufe.length]); };
+  assert.ok(gross.url && lang.length > 1300000);
+  for (let nr = 9300; nr < 9318; nr++) assert.deepEqual(await abruf(nr), [true, 1]);
+  assert.deepEqual(await abruf(9317), [true, 0], "neuestes liegt noch im Speicher"); assert.deepEqual(await abruf(9300), [true, 1], "ältestes ist gewichen");
+  assert.ok(V.belegt() <= V.MAX_SPEICHER, String(V.belegt()));
+  V.leere();
 });
 
 test("Schalter aus: kein Abruf, gleicher Auftrag, gleiche Antwort; nur „on“ schaltet ein", async () => {
@@ -239,10 +328,10 @@ test("Schalter aus: kein Abruf, gleicher Auftrag, gleiche Antwort; nur „on“ 
 });
 
 test("Laufzeit: 1,5 Millionen Zeichen und ungünstiger Text blockieren den Server nicht", () => {
-  const riesig = F.langeAntwort(NUMMER, { fragen: 300, saetze: 32 }).text;
-  for (const text of [riesig, "1. Frage ".repeat(60000), `${LANG.text.slice(0, 3000)}${"a) b? ".repeat(60000)}`, `${LANG.text.slice(0, 3000)}${" \n".repeat(200000)}x`]) {
-    const ab = performance.now(), g = gliederung("Antwort", text);
-    if (g.ok) B.waehleAbschnitte({ gliederung: g, kanal: "rede" });
+  const gross = F.langeAntwort(NUMMER, { fragen: 300, saetze: 32 }), riesig = gross.text, kopf = F.langeAntwort(NUMMER, { fragen: 3 }).text.slice(0, 900);
+  for (const text of [riesig, "1. Frage ".repeat(60000), `${kopf}${Array.from({ length: 60000 }, (_, i) => `\n${i % 999 + 1}. Punkt ${i};`).join("")}`, `${kopf}\n${"Vertrieb: ".repeat(100000)}`, `${kopf}\n${"Gesamtherstellung: H. ".repeat(50000)}`, `${LANG.text.slice(0, 3000)}${"a) b? ".repeat(60000)}`, `${LANG.text.slice(0, 3000)}${" \n".repeat(200000)}x`]) {
+    const ab = performance.now(), g = gliederung("Antwort", text, text === riesig ? gross.anfrage : undefined);
+    for (const x of [g, gliederung("Antrag", text), gliederung("Kleine Anfrage", text)]) if (x.ok) B.waehleAbschnitte({ gliederung: x, kanal: "rede" });
     const ms = performance.now() - ab;
     if (text === riesig) assert.ok(g.ok && text.length > 1200000, `${text.length} ${g.grund}`);
     assert.ok(ms < 3000, `${text.length} Zeichen: ${Math.round(ms)} ms`);

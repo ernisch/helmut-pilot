@@ -174,24 +174,37 @@ Verstehensauftrag. Deshalb bleibt er unverändert; der neue Weg steht daneben.
 **Was jetzt geht.** Erst wenn jemand einen Entwurf zu einer Drucksache beauftragt, lädt `drucksache-volltext.js` genau dieses
 Dokument. `drucksache-gliederung.js` trennt ohne KI Forderungen, Fragen, Antworten samt Unterfragen und gemeinsamen Antworten,
 Vorblatt, Artikel, Paragrafen und Begründung. `buero-grundlage.js` wählt daraus passende Abschnitte bis zur bisherigen Obergrenze
-von 6.000 Zeichen. Jeder trägt eine Fundstelle, etwa „BT-Drs. 21/9203, Antwort auf Frage 41, Seite 27“.
+von 6.000 Zeichen. Jeder trägt eine Fundstelle, etwa „BT-Drs. 21/9203, Antwort auf Frage 41, Seite 26“.
+
+**Frage oder Antwort.** Im Text einer Regierungsantwort ist das Ende einer Frage nicht sicher erkennbar. Deshalb holt Helmut zusätzlich
+die beantwortete Anfrage. Jede Frage und Unterfrage muss lückenlos ab 1 und wortgleich genau einmal in der Antwort stehen, jede Ansage
+(„1 bis 8 sowie 16“) muss passen, und im Regierungstext darf weder eine Frage noch ein Satz aus der Anfrage noch eine Fußnote stehen. Sonst
+gilt für das ganze Dokument der Auszug; eine Teilübernahme gibt es nicht. Eine Seite nennt die Fundstelle nur, wenn jeder Seitenkopf
+eindeutig am Seitenanfang steht und die Stelle nur einmal vorkommt. In den echten Texten liegen die Köpfe meist gemischt, dann fehlt die Seite.
 
 | Erfundenes Dokument | Zeichen | wichtige Angaben hinter Zeichen 3.000, gefunden bisher | jetzt (Rede) |
 |---|---|---|---|
 | Kurzer Antrag, 2 Seiten | 4.450 | 0 von 5 | 5 von 5 |
-| Antwort, 39 Seiten, 60 Fragen | 111.141 | 0 von 5 | 4 von 5 |
+| Antwort, 39 Seiten, 60 Fragen | 110.866 | 0 von 5 | 4 von 5 |
 | Gesetzentwurf, 6 Seiten | 14.738 | 0 von 5 | 5 von 5 |
 | Kleine Anfrage, 2 Seiten | 3.407 | 0 von 2 | 2 von 2 |
 
 **Prüfung.** Die Belegprüfung läuft gegen Auszug und alle gelieferten Abschnitte. Nennt der Entwurf eine Fundstelle, müssen Zahlen und
-Daten des Satzes genau dort stehen. Seiten- und Fragennummern belegen keine Mengen.
+Daten des Satzes genau dort stehen. Seiten- und Fragennummern belegen keine Mengen. Schreibt ein Satz etwas der Bundesregierung oder den
+Fragestellern zu, muss es in deren Text stehen. Verneinungen dürfen sich nicht umkehren. Das ist eine Wortregel, keine Sinnprüfung.
+
+**Nachweis an echten Texten (02.01.2027, lokal vorliegende PDF-Texte, kein Abruf).** 14 von 17 Dokumenten gegliedert, 3 Auszug (zwei Listen
+Schriftlicher Fragen, eine Beschlussempfehlung). Bei vier Antworten stimmen alle 73 Zuordnungen mit dem von Hand gelesenen Text überein. Für
+21/9778 fehlte die Anfrage 21/9358; sie wurde aus der Antwort nachgebildet, 16 der 73 Zuordnungen belegen deshalb nur die Trennung.
 
 **Rechte.** [DIP-Nutzungsbedingungen](https://dip.bundestag.de/documents/nutzungsbedingungen_dip.pdf) vom 27.02.2023, gelesen am 02.01.2027,
 Nr. 4 b: Daten aus der API dürfen „umfassend in jeglicher Form genutzt und weiterverarbeitet werden“. Bei Weitergabe sind Quelle und
 Drucksachennummer zu nennen. Die Grenze von 3.000 Zeichen war eine eigene Entscheidung, keine Auflage.
 
-**Grenzen.** 40 Abrufe je Tag für alle Mandate zusammen (vorhandene atomare Zählung), 8 Sekunden, 8 MB, 1,5 Millionen Zeichen.
-Der Text bleibt höchstens 24 Stunden im Arbeitsspeicher, höchstens 12 Dokumente je Prozess. Die Datenbank wächst nicht, eine Migration entfällt.
+**Grenzen.** 40 Abrufe je Tag für alle Mandate zusammen (vorhandene atomare Zählung); eine Antwort braucht zwei, es reicht also für 20
+Antworten am Tag. 8 Sekunden für alles einschließlich Reservierung, 8 MB, 1,5 Millionen Zeichen.
+Der Text bleibt höchstens 24 Stunden im Arbeitsspeicher, höchstens 12 Dokumente je Prozess
+und rund 40 MB (gemessen 44 MB). Die Datenbank wächst nicht, eine Migration entfällt.
 Bei Störung, fremdem, leerem, gescanntem, beschädigtem oder zu großem Dokument gilt der bisherige Auszug, und am Entwurf steht
 „Grundlage war nur ein Auszug der Drucksache, nicht das ganze Dokument.“ Tabellen entfallen ganz, weil Zahlen ohne Spalte falsche
 Belege wären; auch das steht am Entwurf. Nicht gegliedert werden Unterrichtungen, Berichte der Ausschüsse, Anlagen und Beschlussempfehlungen
@@ -202,6 +215,6 @@ rund 3.000 ohne Absätze. Zum Buchungstarif (0,50 und 4,00 USD je Million) sind 
 zusätzlichen Abschnitte. Der DIP-Abruf ist kostenlos.
 
 **Vor dem Einschalten.** Prüfen, ob der App-Prozess `DIP_API_KEY` und `HELMUT_ANBIETER_STEUERUNG=on` hat. Dann einige echte Drucksachen
-gliedern und mit dem PDF vergleichen: Das Satzbild der echten DIP-Textfassung ist hier nur nachgebildet. Rückweg: Schalter leeren.
+gliedern und mit dem PDF vergleichen: Geprüft sind PDF-Texte, nicht die Textfassung aus der DIP-API. Rückweg: Schalter leeren.
 
 Beleg: `scripts/buero-drucksachen-volltext-ui-test.js`, erfundene Dokumente in `scripts/fixtures/drucksachen-volltext.js`.
