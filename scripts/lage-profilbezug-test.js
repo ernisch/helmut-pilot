@@ -282,6 +282,64 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
           A.equal(P.bewerte({ headline: treffer }, { committees: [fremd] }).passt, false, `${fremd}: ${treffer}`);
       }
     });
+    await test("Haushalt, Finanzen, Digitales, Umwelt, Inneres, Wirtschaft und Gesundheit finden Kernvorlagen, jedes neue Wort hat ein Gegenbeispiel", () => {
+      const faelle = {
+        "Haushaltsausschuss": [["Eckwerte zum Bundesetat beschlossen", "Etat des Karnevalsvereins geprüft"], ["Streit über die Neuverschuldung", "Schuldner wartet auf Urteil"],
+          ["Öffentliche Schulden im dritten Quartal höher", "Private Schulden: Beratung ausgebucht"], ["Empfehlungen des Bundesrechnungshofes umsetzen", "Gerichtshof verhandelt über Nachbarstreit"],
+          ["Sondervermögen Infrastruktur ausweisen", "Vermögen vererbt: Streit unter Geschwistern"], ["Kritik an der Haushaltslücke", "Haushaltsgeräte im Test"], ["Streit im Haushaltsplan", "Haushaltsplanung für Familien"]],
+        "Finanzausschuss": [["Mehrwertsteuer auf Schulessen senken", "Mehrweg im Restaurant"], ["Cum-Cum-Geschäfte aufklären", "Abschluss cum laude gefeiert"],
+          ["Erstattung der Kapitalertragsteuer prüfen", "Ertrag der Apfelernte sinkt"], ["Vereinfachung der Steuerverwaltung", "Steuerrad gestohlen"]],
+        "Digitales und Staatsmodernisierung": [["Offene Software in Behörden bevorzugen", "Offene Türen im Museum"], ["Europäische Brieftasche für Ausweise", "Brieftasche im Zug gefunden"],
+          ["Deutschland-App startet im Testbetrieb", "Dating-App im Vergleich"], ["Strategie zur Cybersicherheit", "Cybersicherheitsfirma zieht um"], ["Open Source in der Verwaltung", "Linux Mint: Open Source für alte Rechner"]],
+        "Umwelt": [["Klimaziele verfehlt", "Klimaanlage im Zug defekt"], ["Kohleausstieg vorziehen", "Holzkohle zum Grillen"], ["Strategie zur Biodiversität", "Bio-Markt eröffnet"]],
+        "Inneres": [["Einbürgerungen schneller abschließen", "Bürgerfest lockt Tausende"], ["Abschiebungen neu regeln", "Schiebetür klemmt"], ["Ende der Grenzkontrollen gefordert", "Grenzstein versetzt"]],
+        "Wirtschaft und Energie": [["Gaskraftwerke zügig ausschreiben", "Gasgrill explodiert"], ["Importpreise gestiegen", "Parkplatzpreise am Zoo"], ["Ausbau der erneuerbaren Energien stockt", "Neue Energie nach dem Urlaub"],
+          ["Bruttoinlandsprodukt schrumpft", "Inlandsreisen beliebt"], ["Strukturwandel in der Lausitz", "Wandel der Mode"]],
+        "Gesundheit": [["Hausärztliche Versorgung auf dem Land", "Hausarzt wegen Betrugs verurteilt"], ["Reform der Notfallversorgung", "Notfall im Zoo"], ["Mehr Geld für Hebammen", "Hebebühne stürzt um"]]
+      };
+      for (const [ausschuss, paare] of Object.entries(faelle)) for (const [treffer, gegen] of paare) {
+        A.equal(P.bewerte({ headline: treffer }, { committees: [ausschuss] }).belege[0]?.art, "haupt", treffer);
+        A.equal(P.bewerte({ headline: gegen }, { committees: [ausschuss] }).passt, false, gegen);
+        for (const fremd of Object.keys(faelle)) if (fremd !== ausschuss)
+          A.equal(P.bewerte({ headline: treffer }, { committees: [fremd] }).passt, false, `${fremd}: ${treffer}`);
+      }
+      A.equal(P.bewerte({ headline: "Abschiebungen in den USA" }, { committees: ["Inneres"] }).passt, false);
+      for (const fremd of ["Staatsverschuldung der USA steigt", "Japans Staatsverschuldung steigt"])
+        A.equal(P.bewerte({ headline: fremd }, { committees: ["Haushaltsausschuss"] }).passt, false, fremd);
+      for (const eigen of ["Neuverschuldung: Deutsche Pläne beunruhigen Frankreichs Regierung", "Haushaltsplanung des Bundes stockt"])
+        A.equal(P.bewerte({ headline: eigen }, { committees: ["Haushaltsausschuss"] }).passt, true, eigen);
+      A.equal(P.bewerte({ headline: "Neuer Justizkrimi im Ersten" }, { committees: ["Recht und Verbraucherschutz"], focusTopics: ["Justiz"] }).passt, false);
+    });
+    await test("Jeder wählbare Schwerpunkt findet eine typische Überschrift, das bloße Wort „Wirtschaft“ trägt keinen", () => {
+      const faelle = { Klima: ["Neues Klimaschutzgesetz beschlossen", "Klimaanlage im Zug defekt"], Energie: ["Energieversorgung wird umgebaut", "Energieriegel zurückgerufen"],
+        Digitalisierung: ["Digitale Verwaltung kommt", "Uhr geht falsch"], Migration: ["Asylverfahren beschleunigen", "Migräne behandeln"], Justiz: ["Strafrecht reformiert", "Strafraum im Nebel"],
+        Arbeit: ["Mindestlohn steigt", "Bauarbeiten am Bahnhof"], Steuern: ["Steuerreform kommt", "Steuermann verletzt"], Arbeitsmarkt: ["Arbeitslosigkeit steigt", "Wochenmarkt öffnet"],
+        Wirtschaft: ["Konjunktur erholt sich", "Treibhausgase aus Wirtschaft und Verkehr sinken"] };
+      for (const [schwerpunkt, [treffer, gegen]] of Object.entries(faelle)) {
+        A.equal(P.bewerte({ headline: treffer }, { focusTopics: [schwerpunkt] }).belege[0]?.art, "thema", treffer);
+        A.equal(P.bewerte({ headline: gegen }, { focusTopics: [schwerpunkt] }).passt, false, gegen);
+      }
+      A.equal(P.bewerte({ headline: "Abschiebungen in den USA" }, { focusTopics: ["Migration"] }).passt, false);
+    });
+    await test("Berlin als Regierungssitz ist kein Bezug zum Land Berlin", () => {
+      const berlin = { state: "Berlin", constituency: "Berlin-Pankow" }, B = "https://dserver.bundestag.de/btd/21/081/2108123.pdf";
+      const arten = (headline, was_ist_passiert = "", best_source_url = "") => P.bewerte({ headline, was_ist_passiert, best_source_url }, berlin).belege.map(b => b.art);
+      for (const [titel, text] of [["Bundeskanzler empfängt Ministerpräsidenten in Berlin"], ["Ausstellung in Berlin eröffnet", "Der Kulturstaatsminister hat in Berlin eine Ausstellung eröffnet."],
+        ["Bundeskanzler gratuliert dem Premierminister", "Er freue sich, ihn bald in Berlin begrüßen zu dürfen."], ["Tagung in der Staatsbibliothek zu Berlin"],
+        ["Viehbestand in Brandenburg gesunken", "Dies teilt das Amt für Statistik Berlin-Brandenburg mit."],
+        ["Besuch des Staatspräsidenten von Beispielland in Berlin"], ["E3-Treffen in Berlin"], ["Bundeskanzler lädt zu Treffen am 19. November in Berlin ein"],
+        ["Neues Webportal vorgestellt", "Die Konferenz des Bundesministeriums für Gesundheit findet vom 25. bis 26. Februar in Berlin statt."]]) A.deepEqual(arten(titel, text), [], titel);
+      for (const [titel, text, url] of [["Bund fördert Wohnungsbau in Berlin", "Die Bundesregierung gibt 50 Millionen Euro."], ["Berliner Senat empfängt Bundesminister"],
+        ["Ausstellung in Berlin eröffnet"], ["Bundesminister trifft Senat: Mehr Geld für Berlin"], ["Zahlen für Berlin und Brandenburg"],
+        // Echte Landesthemen bleiben, auch wenn der Bund vorkommt. Im Zweifel lieber ein Treffer zu viel.
+        ["Sparpaket der Bundesregierung trifft Kitas in Berlin"], ["Bezirke in Berlin schlagen Alarm", "Kürzungen der Bundesregierung treffen die Jugendhilfe."],
+        ["Abgeordnetenhaus stimmt über Verkehrsprojekt in Berlin ab", "Der Bundesminister kam zum Besuch."], ["Wohnungslose in Berlin", "Der Senat stockt auf. Die Bundesministerin besuchte eine Unterkunft."],
+        ["Wohnungslose in Berlin", "Die Bundesministerin besuchte in Berlin eine Unterkunft."], ["Humboldt-Universität zu Berlin streicht Studienplätze"], ["Bundesminister besucht Pflegeheim", "Beim Besuch in Berlin-Friedrichshain traf der Bundesminister Pflegekräfte."],
+        ["Mehr Besucher im Zoo in Berlin", "Die Bundesregierung begleitet den Umbau."], ["Bundesregierung kürzt Gedenkstätten in Berlin die Mittel"], ["Denkmalschutz in Berlin", "Die Bundesregierung wird aufgefordert.", B]])
+        A.deepEqual(arten(titel, text, url), ["region"], titel);
+      A.equal(arten("Bundeskanzler besucht Schule in Berlin-Pankow")[0], "wahlkreis");
+      A.deepEqual(P.bewerte({ headline: "Viehbestand in Brandenburg gesunken", was_ist_passiert: "Dies teilt das Amt für Statistik Berlin-Brandenburg mit." }, { state: "Brandenburg" }).belege.map(b => b.art), ["region"]);
+    });
     await test("Zusätzliche Fachwörter zählen nicht bei Ausland, Haustieren, Fußball und Influencern, bei deutscher Politik und Bundestagsdokumenten schon", () => {
       const B = "https://dserver.bundestag.de/btd/21/081/2108123.pdf", passt = (ausschuss, headline, mehr = {}) => P.bewerte({ headline, ...mehr }, { committees: [ausschuss] }).passt;
       for (const [ausschuss, titel] of [
@@ -309,7 +367,7 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
         ["Digitales", "Rechenzentren von Hackern angegriffen"], ["Finanzausschuss", "Bekämpfung der Geldwäsche im Fußball"]])
         A.equal(P.bewerte({ headline, policy_field }, { committees: [ausschuss] }).passt, true, headline);
       // Gegenprobe über alle Testtitel: Als Bundestagsdokument gilt die Sperre nicht. Nur ein zusätzliches Fachwort darf den Unterschied machen.
-      const zusaetzlich = /^(?:apotheken|arzneimittel|elterngeld|elternzeit|unterhaltsvorschuss|mutterschutz|gleichstellungs|ganztags|bundespolizei|aufenthalts|waffen|staatsangehoerigkeits|bevoelkerungsschutz|baugesetzbuch|baurecht|bauleitplan|bauordnung|wohngeld|stadtentwicklung|vergabe|aussenwirtschafts|kartellrecht|wettbewerbsrecht|handwerksordnung)/;
+      const zusaetzlich = /^(?:bundesetat|neuverschuldung|nettokreditaufnahme|staatsverschuldung|oeffentliche|bundesrechnungshof|sondervermoegen|haushalts|mehrwertsteuer|kapitalertragsteuer|cum |steuer|finanzkontrolle|offene|quelloffene|open source|europaeische|deutschland app|cybersicherheit|netzpolitik|plattformregulierung|klima|kohleausstieg|artenvielfalt|biodiversitaet|kohlenstoffspeicher|co2|einbuergerung|abschiebung|grenzkontroll|bundeskriminalamt|fluechtlings|gaskraftwerk|kraftwerksstrategie|industriestrom|netzausbau|stromnetz|erneuerbare|gebaeudeenergie|wirtschafts|bruttoinlandsprodukt|unternehmensinsolvenz|aussenhandel|importpreis|exportpreis|strukturwandel|hausaerzt|landaerzt|aerztemangel|notfallversorgung|hebammen|apotheken|arzneimittel|elterngeld|elternzeit|unterhaltsvorschuss|mutterschutz|gleichstellungs|ganztags|bundespolizei|aufenthalts|waffen|staatsangehoerigkeits|bevoelkerungsschutz|baugesetzbuch|baurecht|bauleitplan|bauordnung|wohngeld|stadtentwicklung|vergabe|aussenwirtschafts|kartellrecht|wettbewerbsrecht|handwerksordnung)/;
       const fs = require("fs"), titel = new Set();
       for (const datei of fs.readdirSync(__dirname).filter(d => /-test\.js$/.test(d)))
         for (const [, t] of fs.readFileSync(require("path").join(__dirname, datei), "utf8").matchAll(/"([^"\n]{20,200})"/g)) titel.add(t);

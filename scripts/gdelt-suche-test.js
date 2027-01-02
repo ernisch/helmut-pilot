@@ -21,6 +21,39 @@ test("OR bindet die Nachbarn, Klammern und UND gelten", () => {
   assert.deepEqual(titel("(Pflege OR Rente) Reform", l).sort(), ["Pflege Reform", "Rente Reform"]);
   assert.deepEqual(titel("Pflege OR Rente Reform", l).sort(), ["Pflege Reform", "Rente Reform"]);
 });
+test("Die Parteisuche der Grünen findet keine Grüne Woche und keinen Garten", () => {
+  const partei = ["Grüne fordern Digitalabgabe", "Die Grünen wollen das Deutschlandticket", "Grünen-Chefin kritisiert Haushalt", "Berliner Grüne stellen Plan vor", "Union und Grüne streiten",
+    "Bündnis 90/Die Grünen beschließen Konzept", "Grüne Jugend wählt Vorstand", "Grüne Abgeordnete fragt nach", "GRÜNE: Kritik am Etat", "Streit im Grünen-Vorstand", "Grüne Vorsitzende tritt ab", "Grüne Co-Chefin fordert Tempo", "Grüne Umweltpolitikerin warnt", "Grüne Familienministerin im Gespräch", "Grüne Woche: Grüne fordern Hilfe für Höfe"];
+  const alltag = ["Grüne Woche in Berlin eröffnet", "Wohnen im Grünen: Was ein Garten kostet", "Ausflug ins Grüne", "Grüne Happen fürs Brot", "So wird der Rasen grüne Pracht", "Rezepte: Grüne Smoothies"];
+  const query = `(${T.PRESSE_PARTEIEN["Bündnis 90/Die Grünen"]}) when:2d`;
+  assert.deepEqual(titel(query, [...partei, ...alltag].map(t => a(t)), { max: 50 }).sort(), [...partei].sort());
+  // Andere Suchen lesen die Überschrift unverändert.
+  assert.deepEqual(titel("Woche", [a("Grüne Woche in Berlin eröffnet")]), ["Grüne Woche in Berlin eröffnet"]);
+});
+test("Berliner Wahlkreise werden mit ihren Ortsteilen gesucht, „Mitte“ nie allein", () => {
+  const { orte, regionen } = require("../lib/helmut/oeffentliche-suchbegriffe");
+  const namen = Object.values(require("../lib/helmut/quellenarchitektur/seeds/regionale-originale").BUND_WAHLKREISNAMEN);
+  assert.deepEqual(orte(["Berlin-Tempelhof-Schöneberg"]), ["Tempelhof", "Schöneberg"]);
+  assert.deepEqual(orte(["Berlin-Spandau – Charlottenburg Nord"]), ["Spandau", "Charlottenburg Nord"]);
+  assert.deepEqual(orte(["Berlin-Friedrichshain-Kreuzberg – Prenzlauer Berg Ost"]), ["Friedrichshain", "Kreuzberg", "Prenzlauer Berg Ost"]);
+  assert.deepEqual(orte(["Berlin-Mitte"]), ["Berlin-Mitte"]);
+  assert.deepEqual(orte(["Tempelhof-Schöneberg 3"]), ["Tempelhof", "Schöneberg"]);
+  assert.deepEqual(orte(["Potsdam – Potsdam-Mittelmark II – Teltow-Fläming II"]), ["Potsdam", "Potsdam-Mittelmark", "Teltow-Fläming"]);
+  assert.deepEqual(titel(`(${orte(regionen(["Berlin-Pankow"])).join(" OR ")})`, [a("Pankow: Neue Schule eröffnet"), a("Pankower Tor wird bebaut"), a("Berlin feiert")]).sort(),
+    ["Pankow: Neue Schule eröffnet", "Pankower Tor wird bebaut"]);
+  assert.ok(namen.filter(n => n.startsWith("Berlin-")).every(n => orte([n]).every(ort => ort === "Berlin-Mitte" || !/Berlin|^Mitte$/.test(ort))));
+});
+test("Das Profilformular bietet jeden Wahlkreis in Berlin und Brandenburg an, und die Pressesuche findet jeden", () => {
+  const S = require("../lib/helmut/oeffentliche-suchbegriffe"), { BUND_WAHLKREISNAMEN: W } = require("../lib/helmut/quellenarchitektur/seeds/regionale-originale");
+  const quelltext = fs.readFileSync(path.join(__dirname, "../client.js"), "utf8");
+  const auswahl = new Function("return " + /const constituencyOptionsByState = (\{[\s\S]*?\n\});/.exec(quelltext)[1])();
+  for (const [land, von, bis] of [["Brandenburg", 56, 65], ["Berlin", 74, 85]]) {
+    const amtlich = Object.entries(W).filter(([nr]) => nr >= von && nr <= bis).map(([, name]) => name);
+    assert.equal(amtlich.length, bis - von + 1);
+    assert.deepEqual([...auswahl[land]].sort(), amtlich.sort(), land);
+    assert.ok(auswahl[land].every(name => S.istMandatswert("wahlkreis", name) && S.orte(S.regionen([name])).length));
+  }
+});
 test("site: gilt für das Haus und seine Unterseiten, nicht für fremde Endungen", () => {
   const l = [a("Eins", "taz.de"), a("Zwei", "blogs.taz.de"), a("Drei", "nichttaz.de")];
   assert.deepEqual(titel("site:taz.de", l).sort(), ["Eins", "Zwei"]);

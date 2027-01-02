@@ -206,6 +206,12 @@ check("9 Konkreter Wahlkreisort in mentioned_locations -> Wahlkreis-Reiter",
 check("9b Zugehörige Kommune -> Wahlkreis-Reiter",
   runConstituency({ profileFields: { constituency: "Salzgitter-Wolfenbüttel", regionalInterests: ["Niedersachsen", "Salzgitter"] },
     mentioned_locations: ["Salzgitter"], docs: [docSalzgitter] }).granted);
+for (const [constituency, state, ort, treffer] of [["Uckermark – Barnim I", "Brandenburg", "Uckermark", true], ["Cottbus – Spree-Neiße", "Brandenburg", "Cottbus", true],
+  ["Berlin-Tempelhof-Schöneberg", "Berlin", "Schöneberg", true], ["Berlin-Pankow", "Berlin", "Pankow", true],
+  ["Berlin-Pankow", "Berlin", "Neukölln", false], ["Berlin-Mitte", "Berlin", "Mitte", false], ["Leipzig I", "Sachsen", "Leipzig", false]])
+  check(`9c ${constituency}: ${ort} -> ${treffer ? "Wahlkreis-Reiter" : "NICHT"}`,
+    runConstituency({ profileFields: { constituency, state }, mentioned_locations: [ort],
+      docs: [{ title: `Investitionen in ${ort}`, url: "https://www.example.org/nachrichten/investitionen" }] }).granted === treffer);
 check("10 Bundesland allein (Niedersachsen) -> NICHT (Landes- statt Bundesebene)",
   !runConstituency({ profileFields: { constituency: "Salzgitter-Wolfenbüttel", regionalInterests: ["Niedersachsen", "Salzgitter-Wolfenbüttel"] },
     mentioned_locations: ["Europa", "Bundesrepublik Deutschland", "Niedersachsen"], docs: [{ source_type: "bundestag", source_name: "Bundesrat", url: "https://www.bundesrat.de/x" }] }).granted);

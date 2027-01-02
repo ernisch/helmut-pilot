@@ -487,7 +487,9 @@ const constituencyOptionsByState = {
     "Osnabrück-Land",
     "Osnabrück-Stadt"
   ],
-  "Berlin": ["Berlin-Mitte", "Berlin-Pankow", "Berlin-Charlottenburg-Wilmersdorf", "Berlin-Friedrichshain-Kreuzberg-Prenzlauer Berg Ost", "Berlin-Neukölln"],
+  // Alle zwölf Berliner und zehn Brandenburger Bundestagswahlkreise in amtlicher Schreibweise.
+  "Berlin": ["Berlin-Mitte", "Berlin-Pankow", "Berlin-Reinickendorf", "Berlin-Spandau – Charlottenburg Nord", "Berlin-Steglitz-Zehlendorf", "Berlin-Charlottenburg-Wilmersdorf",
+    "Berlin-Tempelhof-Schöneberg", "Berlin-Neukölln", "Berlin-Friedrichshain-Kreuzberg – Prenzlauer Berg Ost", "Berlin-Treptow-Köpenick", "Berlin-Marzahn-Hellersdorf", "Berlin-Lichtenberg"],
   "Hamburg": ["Hamburg-Mitte", "Hamburg-Altona", "Hamburg-Eimsbüttel", "Hamburg-Nord", "Hamburg-Wandsbek"],
   "Bremen": ["Bremen I", "Bremen II - Bremerhaven"],
   "Nordrhein-Westfalen": ["Köln I", "Köln II", "Düsseldorf I", "Dortmund I", "Essen I", "Bonn", "Münster", "Bielefeld-Gütersloh II"],
@@ -498,7 +500,9 @@ const constituencyOptionsByState = {
   "Sachsen-Anhalt": ["Magdeburg", "Halle", "Harz", "Dessau-Wittenberg"],
   "Schleswig-Holstein": ["Kiel", "Lübeck", "Flensburg-Schleswig", "Pinneberg"],
   "Thüringen": ["Erfurt-Weimar-Weimarer Land II", "Jena-Sömmerda-Weimarer Land I", "Gera-Greiz-Altenburger Land"],
-  "Brandenburg": ["Potsdam", "Cottbus-Spree-Neiße", "Uckermark-Barnim I", "Dahme-Spreewald-Teltow-Fläming III"],
+  "Brandenburg": ["Prignitz – Ostprignitz-Ruppin – Havelland I", "Uckermark – Barnim I", "Oberhavel – Havelland II", "Märkisch-Oderland – Barnim II",
+    "Brandenburg an der Havel – Potsdam-Mittelmark I – Havelland III – Teltow-Fläming I", "Potsdam – Potsdam-Mittelmark II – Teltow-Fläming II", "Dahme-Spreewald – Teltow-Fläming III",
+    "Frankfurt (Oder) – Oder-Spree", "Cottbus – Spree-Neiße", "Elbe-Elster – Oberspreewald-Lausitz"],
   "Mecklenburg-Vorpommern": ["Rostock-Landkreis Rostock II", "Schwerin-Ludwigslust-Parchim I", "Vorpommern-Rügen-Vorpommern-Greifswald I"],
   "Rheinland-Pfalz": ["Mainz", "Koblenz", "Trier", "Ludwigshafen/Frankenthal"],
   "Saarland": ["Saarbrücken", "Saarlouis", "St. Wendel"]
@@ -10027,9 +10031,9 @@ function channelFallbackStatement(decision, channel) {
       "- Freigabe für öffentliche Kommunikation vorbereiten."
     ].join("\n");
   }
-  if (channel === "citizen_dialogue") return `${base} Mir ist wichtig, dass Politik hier konkret im Alltag wirkt: bei guter Arbeit, sozialer Sicherheit und fairen Chancen.`;
+  if (channel === "citizen_dialogue") return `${base} Mir ist wichtig, dass Politik hier konkret im Alltag wirkt.`;
   if (channel === "instagram") return `${base}\n\nPolitik muss konkret besser machen, was Menschen jeden Tag betrifft.`;
-  if (channel === "linkedin") return `${base}\n\nEntscheidend ist die konkrete Wirkung: bessere Arbeitsbedingungen, soziale Sicherheit und eine Umsetzung, die kontrollierbar ist.`;
+  if (channel === "linkedin") return `${base}\n\nEntscheidend sind die konkrete Wirkung und eine Umsetzung, die kontrollierbar ist.`;
   return `${base} ${action}`.trim();
 }
 
@@ -10664,12 +10668,14 @@ function toTeamRiskText(value) {
 }
 
 function taskBriefQuestions(task) {
+  const committee = profile?.committee || profile?.committees?.[0] || "";
+  const linie = committee ? `Welche Linie passt zu Ihrem Ausschuss (${committee})?` : "Welche Linie passt zu Ihrem Mandat?";
   const text = `${task.title || ""} ${task.description || ""}`.toLowerCase();
   if (text.includes("wohngeld")) {
     return [
       "Was genau plant oder kritisiert die Bundesregierung beim Wohngeld?",
       "Welche soziale Wirkung hätte das für Menschen mit geringem Einkommen?",
-      "Welche Linie passt für Arbeit und Soziales?",
+      linie,
       "Reaktion heute ja oder nein?"
     ];
   }
@@ -10693,7 +10699,7 @@ function taskBriefQuestions(task) {
     return [
       "Was ist der konkrete Vorschlag oder Kritikpunkt beim Arbeitszeitgesetz?",
       "Welche Schutzrechte wären betroffen?",
-      "Welche Linie passt für Arbeit und Soziales?",
+      linie,
       "Welche Formulierung ist pressefähig?"
     ];
   }
