@@ -15,7 +15,7 @@ const path = require("node:path");
 const Z = require("../lib/helmut/buero-zitate");
 const S = require("../lib/helmut/buero-satzpruefung");
 
-const MAX_AUFRUFE = 90, MAX_MIKRO_USD = 500000, AUSGABE = 2500, JE_ANFRAGE = 10, DURCHGAENGE = 3, ABSTAND_MS = 9000;
+const MAX_AUFRUFE = 90, MAX_MIKRO_USD = 500000, AUSGABE = 2500, JE_ANFRAGE = 10, DURCHGAENGE = 3, MAX_AUSFAELLE = 3, ABSTAND_MS = 9000;
 // Modell fest: Testdeployment aus docs/betrieb/lokale-produktionsumgebung-20261209.md. Bedient ein anderes, bricht der Lauf ab.
 const DEPLOYMENT = "helmut-briefing-test-mini5", MODELL = /^gpt-5-mini(?:-2025-08-07)?$/u;
 const SCHWELLE = { falsch: 0, unterstellung: 0.02, gut: 0.8 };
@@ -52,7 +52,7 @@ function begrenzt(sende, { maxAufrufe = MAX_AUFRUFE, maxMikroUsd = MAX_MIKRO_USD
 
 async function messe(daten, rohFrage) {
   const ausfall = [], FRIST = 600000; // Die Frist je Anfrage setzt der Sender; hier zählt auch die Wartezeit dazwischen.
-  const frage = async auftrag => { try { return await rohFrage(auftrag); } catch (fehler) { ausfall.push(String(fehler.message).slice(0, 80)); throw fehler; } };
+  const frage = async auftrag => { if (ausfall.length >= MAX_AUSFAELLE) throw Error("abgebrochen"); try { return await rohFrage(auftrag); } catch (fehler) { ausfall.push(String(fehler.message).slice(0, 80)); throw fehler; } };
   const pruefe = async eingabe => { const vorher = ausfall.length, r = await S.pruefe({ ...eingabe, frage, fristMs: FRIST }); if (r.grund && ausfall.length === vorher) ausfall.push(r.grund); return r; };
   const { zitate, titel } = daten.rahmen, kopf = `⟦B${zitate[0].nr}⟧ Ich will Antworten. Das reicht nicht. Dabei bleiben wir.`;
   const saetze = ["falsch", "unterstellung", "gut"].flatMap(art => Object.entries(daten[art] || {}).flatMap(([gruppe, liste]) => liste.map(satz => ({ art, gruppe, satz, frei: 0, geprueft: 0 }))));

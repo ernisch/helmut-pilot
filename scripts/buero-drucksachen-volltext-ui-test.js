@@ -274,6 +274,7 @@ test("Messskript: feste Obergrenze über Neustarts, genau ein Testkonto, Ausfall
     let mal = 0; streng = () => ++mal !== 2;
     const einmal = await M.messe(daten, M.begrenzt(sende).frage); assert.deepEqual([einmal.bestanden, einmal.werte.unterstellung], [false, 1]); assert.match(einmal.durchgekommen.join(), /1 von 3: .*marode/u);
     const knapp = await M.messe(daten, M.begrenzt(sende, { maxAufrufe: 1 }).frage); assert.deepEqual([knapp.gueltig, knapp.bestanden], [false, false]); assert.ok(knapp.gruppen["gut: b"].nichtGeprueft === 12 && knapp.gestrichen.length === 0, "nicht geprüft ist nicht gestrichen");
+    anfragen = 0; const defekt = await M.messe(daten, async () => { anfragen += 1; throw Error("anbieter-status-400"); }); assert.deepEqual([anfragen, defekt.gueltig], [3, false], "nach drei Ausfällen endet der Lauf, statt die Grenze zu verbrauchen");
     anfragen = 0; await M.messe(daten, M.begrenzt(sende, { maxMikroUsd: M.kosten(0, M.AUSGABE) }).frage); assert.equal(anfragen, 0, "reicht das Geld nicht für den Höchstbetrag, geht keine Anfrage raus");
     const buch = path.join(ordner, "verbrauch.json"), eins = M.ablage(buch); assert.throws(() => M.ablage(buch), /läuft schon/u);
     await M.begrenzt(sende, eins).frage("x"); await assert.rejects(M.begrenzt(async () => { throw Error("weg"); }, eins).frage("x")); eins.schliesse();
@@ -555,7 +556,7 @@ test("Oberfläche: eine Zeile am Entwurf, nur wenn der Server einen Hinweis lief
   assert.match(client, /\$\{grundlageHinweis \? `\n\s+<p class="buero-detail-linecheck">\$\{escapeHtml\(grundlageHinweis\)\}<\/p>` : ""\}/u);
   assert.match(client, /\.\.\.\(result\.grundlageHinweis \? \{ grundlageHinweis: /u);
   // Ohne Satzprüfung ist der Entwurf vorläufig: eigener Hinweis, Knopf zum Wiederholen, kein Festhalten im Zwischenspeicher.
-  assert.ok(client.includes(`"satzpruefung-fehlgeschlagen": "${S.AUSFALL}"`)); assert.match(client, /if \(vorhanden && !vorhanden\.vorlaeufig\) return;/u); assert.match(client, /vorlaeufig && !loading \? '<button [^>]*data-office-generate>Erneut versuchen/u);
+  assert.ok(client.includes(`"satzpruefung-fehlgeschlagen": "${S.AUSFALL}"`)); assert.match(client, /if \(vorhanden && !\(erneut && vorhanden\.vorlaeufig\)\) return;/u); assert.match(client, /vorlaeufig && !loading \? '<button [^>]*data-office-generate>Erneut versuchen/u);
 });
 
 (async () => {

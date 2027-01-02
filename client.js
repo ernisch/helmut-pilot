@@ -9296,7 +9296,7 @@ function bindActions() {
     button.addEventListener("click", () => shareOfficeDraft());
   });
   app.querySelectorAll("[data-office-generate]").forEach((button) => {
-    button.addEventListener("click", () => generateSelectedOfficeDraft({ userInitiated: true }));
+    button.addEventListener("click", () => generateSelectedOfficeDraft({ userInitiated: true, erneut: true }));
   });
   app.querySelectorAll("[data-office-choose]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -10412,7 +10412,7 @@ function recheckOfficeDraftOnForeground() {
   });
 }
 
-async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
+async function generateSelectedOfficeDraft({ userInitiated = false, erneut = false } = {}) {
   // A selected topic, a cache miss or a render is never consent to spend.
   // Every paid draft requires a separate explicit create/retry action.
   if (userInitiated !== true) return;
@@ -10433,9 +10433,9 @@ async function generateSelectedOfficeDraft({ userInitiated = false } = {}) {
     return;
   }
   loadOfficeDraftCache();
-  // Ohne Satzprüfung ist der Entwurf nur vorläufig und darf neu erstellt werden.
+  // Ohne Satzprüfung ist der Entwurf nur vorläufig: Der Knopf darf ihn neu erstellen, das bloße Öffnen nicht.
   const vorhanden = officeDraftEntry(decision, format);
-  if (vorhanden && !vorhanden.vorlaeufig) return;
+  if (vorhanden && !(erneut && vorhanden.vorlaeufig)) return;
   if (!officeCreationReady(decision)) {
     officeDraftErrors[key] = "quellenbasis-fehlt";
     officeDraftErrorBindings[key] = officeDraftEntryBinding(decision, format);
