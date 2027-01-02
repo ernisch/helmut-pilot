@@ -72,6 +72,34 @@ solange der kompatible Schutz fehlt. Die SQL-Rückmigration verweigert den
 Rückbau, wenn bereits Sperren oder Ausführungsnachweise existieren. Die
 Sperren dürfen auch bei einem Code-Rückweg nicht verloren gehen.
 
+## Migration und Schalter: Wirkung und Reihenfolge
+
+Lokal gegen echte PostgreSQL geprüft am 01.01.2027 (`scripts/kundenweg-lokal.sh`, Morgen mit `live-plan`):
+
+| Migration | Schalter | Löschung | Morgenlauf |
+| --- | --- | --- | --- |
+| aus | aus | Konto und Inhalte weg. Offene Aufträge und Treffer der Personensuche bleiben, Antwort `reste-im-quellenmotor` | läuft |
+| aus | an | nichts gelöscht, `mandatsloeschung-nicht-freigegeben` | **fällt aus**, Aufträge scheitern am fehlenden Ausführungsnachweis |
+| an | aus | nichts gelöscht, `mandatsloeschung-nicht-freigegeben` | läuft |
+| an | an | vollständig, `vollzogen`, keine Spur der Kennung in der Datenbank | läuft |
+
+Reihenfolge beim Freischalten, jeder Schritt mit eigener Freigabe:
+
+1. App und Worker auf einen Stand mit dieser Fassung bringen.
+2. Außerhalb der Morgenfenster Worker anhalten, laufende Aufträge und offene Löschanfragen enden lassen.
+3. Migration `20261212144000` anwenden. Sie läuft auch nach allen späteren Migrationen durch. Schemacache von PostgREST neu laden.
+4. Erst danach den Schalter für App und alle Worker setzen und beide starten. Nie vor der Migration.
+5. Mit einem erfundenen Mandat löschen, `vollzogen` und leere Gegenlesung prüfen, dann den nächsten Morgen lesen.
+
+Gewöhnliche Vorgänge eines Mandats (Schreiben, Einreihen, Übernehmen, Arbeitsstart, Kostenzeile) nehmen die Sperre geteilt und
+laufen nebeneinander. Nur die Löschfunktionen nehmen sie exklusiv: Sie warten auf offene Schreibvorgänge und setzen nichts, wenn
+ihre Frist vorher abläuft. Solange eine Löschung wartet oder prüft, werden neue Schreibvorgänge dieses Mandats mit `55P03`
+(`mandatsloeschung-sperrkonflikt`) abgewiesen. `storage-transport.js` wiederholt genau diese Abweisung kurz, falls die Prüfung
+die Löschung ablehnt und das Mandat bleibt. Ist die Löschsperre gesetzt, ist jedes Schreiben endgültig abgewiesen. Bis zum
+02.01.2027 schlossen sich in der noch nicht angewendeten Migration auch gewöhnliche Schreibvorgänge gegenseitig aus.
+
+Wurde ein Mandat vorher auf dem alten Weg gelöscht, entfernt dieselbe Löschung durch die Verwaltung danach auch die Reste.
+
 ## Lokale Abnahme
 
 ```sh

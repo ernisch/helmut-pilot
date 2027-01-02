@@ -120,6 +120,9 @@ const listOf = (arr) => async () => arr.map((p) => ({ ...p }));
   check("(3) Cron: zwei aktive Mandanten OHNE Env gefunden (beide)", rc2.reason === "ok" && rc2.tenantIds.length === 2);
   const ra2 = await tenantContext.resolveActiveTenant({ requested: "test-politician-two", deps: { listProfiles: listOf([one, two]) } });
   check("(3) Request: Auswahl unter mehreren aktiven Mandaten (requested) wird honoriert", ra2.tenantId === "test-politician-two");
+  const raFremd = await tenantContext.resolveActiveTenant({ requested: "gibt-es-nicht", deps: { listProfiles: listOf([one]) } });
+  check("(2) Request: genannte, unbekannte Kennung wird NICHT durch das einzige aktive Mandat ersetzt",
+    raFremd.tenantId === "" && raFremd.reason === "mandant-unbekannt");
   const ra2none = await tenantContext.resolveActiveTenant({ deps: { listProfiles: listOf([one, two]) } });
   check("(3) Request: mehrere aktive, keine Auswahl -> KEIN geratener Mandant", ra2none.tenantId === "" && ra2none.reason === "mehrere-mandanten-auswahl-noetig");
 

@@ -78,6 +78,9 @@ const eins = adresse("beispielbetriebe-wachsen"), zwei = adresse("beispiel-ohne-
     A.equal(D.toRawDocumentRow(items[0]).summary, null);
   });
   await test("Langer Text endet mit einem ganzen Satz", () => {
+    // 01.01.2027: „&sect;“ stand als Zeichencode im Text der echten Artikelseite.
+    const recht = I.original(eins, seite(eins, { koerper: "<p>Die erfundene Regel nach &sect;&nbsp;16e SGB&nbsp;II gilt ab 10&nbsp;&euro; f&uuml;r alle&hellip; &lt;b&gt; bleibt Text.</p>" }));
+    A(recht.content.includes("nach § 16e SGB II gilt ab 10 € für alle… &lt;b&gt; bleibt Text."), recht.content);
     const o = I.original(eins, seite(eins, { koerper: `<p>${"Dieser erfundene Satz füllt den Beitrag für die Prüfung der Länge. ".repeat(40)}</p>` }));
     A(o.content.length <= 1200 && o.content.length > 900 && o.content.endsWith("."));
   });

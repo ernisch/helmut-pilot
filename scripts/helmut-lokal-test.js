@@ -187,6 +187,44 @@ t("live-plan leitet den Abrufplan aus den Datenmigrationen ab und laeuft in der 
   assert.match(ablauf, /quellen-entwicklungspruefung\.js produktionsnah ohne live-plan/);
   assert.match(ablauf, /require\("\.\/scripts\/live-plan-abnahme"\)/);
 });
+t("Prüfstand löscht nur den selbst angelegten Ordner, nie den vorgefundenen TMPDIR", () => {
+  const fremd = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "helmut-fremd-"));
+  try {
+    fs.writeFileSync(path.join(fremd, "fremde-datei"), "bleibt");
+    // In der CI steht GITHUB_SHA auf einem anderen Commit als der Checkout. Darum geht es hier nicht.
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GITHUB_"))), TMPDIR: fremd };
+    delete env.HELMUT_QUELLEN_DB_UHR; // Ohne Datenbankuhr endet der Lauf sofort, das Aufräumen läuft trotzdem.
+    const r = require("node:child_process").spawnSync(process.execPath, [path.join(__dirname, "quellen-pruefstand.js"), "live-plan"], { env, encoding: "utf8" });
+    assert.match(r.stdout + r.stderr, /Kontrollierte Datenbankuhr fehlt/);
+    assert.deepEqual(fs.readdirSync(fremd), ["fremde-datei"]);
+  } finally { fs.rmSync(fremd, { recursive: true, force: true }); }
+});
+t("live-woche hat sieben Tage, feste Prüfpunkte und ist in der CI von Hand startbar", () => {
+  const W = require("./fixtures/live-woche"), { NAMEN } = require("./live-woche-pruefpunkte");
+  assert.equal(W.tage.length, 7);
+  W.tage.slice(1).forEach((tag, i) => assert.equal(Date.parse(tag) - Date.parse(W.tage[i]), 86400000, "Die Tage folgen aufeinander"));
+  assert(new Set(W.tage.map(tag => tag.slice(0, 7))).size === 2, "Monatswechsel fehlt");
+  assert(W.tage.some(tag => new Date(tag).getUTCDay() === 6) && W.tage.some(tag => new Date(tag).getUTCDay() === 0), "Wochenende fehlt");
+  assert.equal(new Set(W.mandate.map(m => m.id)).size, 3);
+  assert(["Berlin", "Brandenburg"].every(land => W.mandate.some(m => m.state === land)), "Beide Regionalpakete brauchen ein Mandat");
+  assert(NAMEN.length >= 26 && new Set(NAMEN).size === NAMEN.length);
+  const ablauf = fs.readFileSync(path.join(__dirname, "../.github/workflows/manuelle-quellenpruefung.yml"), "utf8");
+  assert.match(ablauf, /- live-plan\n\s+- live-woche\n/);
+  assert.match(ablauf, /inputs\.pruefvariante != 'live-woche' && '24' \|\| '22\.24\.0'/, "Die Woche läuft mit dem Node des Servers");
+  assert.doesNotMatch(ablauf, /produktionsnah ohne live-woche/, "Über zwei Minuten: nicht im Pflichtlauf");
+});
+t("Schalterabgleich meldet jede Abweichung und verweigert Zugangsdaten", () => {
+  const S = require("./lokal-umgebung/schalter"), dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "helmut-schalter-")), datei = path.join(dir, "liste.txt");
+  const schreibe = werte => { fs.writeFileSync(datei, Object.entries(werte).map(([n, w]) => `${n}=${w}`).join("\n") + `\nNODE ${process.version}\n`); return S.bericht("worker", datei); };
+  try {
+    assert.equal(schreibe(S.ROLLEN.worker).offen, 0);
+    const { HELMUT_AUTH_PATCH_V1: _ohne, ...fehlt } = S.ROLLEN.worker;
+    assert.equal(schreibe(fehlt).abweichungen[0].name, "HELMUT_AUTH_PATCH_V1");
+    assert.equal(schreibe({ ...S.ROLLEN.worker, HELMUT_NEUER_SCHALTER: "on" }).offen, 1);
+    assert.equal(schreibe({ ...S.ROLLEN.worker, HELMUT_V3_STORE: "off" }).offen, 1);
+    assert.throws(() => schreibe({ HELMUT_API_TOKEN: "geheimer-wert" }), error => /HELMUT_API_TOKEN/.test(error.message) && !error.message.includes("geheimer-wert"));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
 t("OS-Netzsperrenachweis ist ein Versuch, keine Selbstauskunft", () => {
   const r = pruefeOsNetzsperre({ spawn: () => ({ stdout: "EPERM\n" }) });
   assert.equal(r.ok, process.platform === "darwin");
@@ -202,6 +240,34 @@ t("Worker-Isolation unterscheidet Linux-Loopback von fremden Schnittstellen", ()
 });
 
 (async () => {
+  {
+    // Aufzeichnung ohne Netz: jede Adresse einmal, nach robots.txt, mit Abstand, nur erlaubte Anbieter, nie im Testlauf.
+    const A = require("./lokal-umgebung/aufzeichnung"), dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "helmut-aufzeichnung-"));
+    const regeln = A.robotsRegeln("User-agent: *\nDisallow: /intern\nAllow: /intern/frei$\nCrawl-delay: 5\n\nUser-agent: AndererBot\nDisallow: /");
+    assert.deepEqual(["/a", "/intern/x", "/intern/frei", "/intern/frei2"].map(p => regeln.erlaubt("https://beispiel.de" + p)), [true, false, true, false]);
+    assert.equal(regeln.abstandMs, 5000);
+    assert.equal(A.robotsRegeln("User-agent: HelmutBot\nDisallow: /\n\nUser-agent: *\nAllow: /").erlaubt("https://beispiel.de/a"), false);
+    const kopf = { "user-agent": "HelmutBot/1.0 political-briefing" }, abrufe = [], schutz = process.env.HELMUT_LOKALER_SCHUTZ;
+    let uhr = Date.parse("2027-01-01T10:00:00Z");
+    const deps = { ordner: dir, jetzt: () => uhr, warte: async ms => { uhr += ms; },
+      abruf: async url => { abrufe.push([url, uhr]); return { status: 200, headers: {}, body: Buffer.from(url.endsWith("robots.txt") ? "User-agent: *\nDisallow: /gesperrt" : "ok") }; } };
+    const liste = ["https://www.diw.de/de/rss_publications.xml", "https://www.diw.de/gesperrt/a", "https://search.dip.bundestag.de/api/v1/vorgang", "https://news.google.com/rss",
+      "http://www.diw.de/a", "https://www.diw.de/a?apikey=1"].map(url => ({ url, kopf }));
+    try {
+      process.env.HELMUT_LOKALER_SCHUTZ = "aktiv";
+      await assert.rejects(A.zeichneAuf(liste, deps), /nie in einem Test/);
+      assert.equal(abrufe.length, 0);
+      delete process.env.HELMUT_LOKALER_SCHUTZ;
+      const r = await A.zeichneAuf(liste, deps);
+      assert.deepEqual(abrufe.map(([url]) => url), ["https://www.diw.de/robots.txt", liste[0].url]);
+      assert(abrufe[1][1] - abrufe[0][1] >= 20000, "Abstand des Anbieters fehlt");
+      assert.equal(r.ausgelassen.length, 5);
+      await A.zeichneAuf(liste, deps);
+      assert.equal(abrufe.length, 2, "Keine Adresse wird ein zweites Mal geholt");
+      assert.equal(A.zulaessig({ url: liste[0].url, kopf: { "user-agent": "Mozilla/5.0" } }), "Kennung ist nicht die von Helmut");
+    } finally { if (schutz === undefined) delete process.env.HELMUT_LOKALER_SCHUTZ; else process.env.HELMUT_LOKALER_SCHUTZ = schutz; fs.rmSync(dir, { recursive: true, force: true }); }
+    console.log("PASS Aufzeichnung hält robots.txt, Abstand, Rechteliste und einen Abruf je Adresse ein");
+  }
   const { virtuellerLeerlauf } = require("./lokal-umgebung/virtueller-leerlauf");
   let jetzt = 1000;
   const messung = { leerlaufAnzahl: 0, virtuellerLeerlaufMs: 0 };

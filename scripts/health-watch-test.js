@@ -240,6 +240,16 @@ test("Drei Artikel mit demselben Hindernis fallen nach drei Stunden auf, regulä
   assert.deepEqual((await pruefe(Array(1000).fill(P + "budget-nicht-verfuegbar"))).befunde, [B.casUnbekannt], "gekappt");
 });
 
+test("Eine ausgefallene Pflichtquelle warnt, ein Bereich ohne Erlaubnis nicht", async () => {
+  const morgen = (versorgung, vollstaendig) => { const s = stand("2026-12-12", "2026-12-12T06:28:00Z");
+    Object.assign(s.briefing.currentHelmutState.versorgung, versorgung); s.briefing.paketStatus.vollstaendig = vollstaendig; return s; };
+  const befunde = async (...a) => (await lese({ ...deps({ lesePaket: async () => morgen(...a) }), morgen: true })).befunde;
+  const ausfall = await befunde({ zustand: "offen", informationsluecken: ["Plenartagesordnungen (Bund Basis)"] }, false);
+  assert.ok(ausfall.includes(B.paketTeilweise) && ausfall.includes(B.informationenOffen));
+  const erlaubt = await befunde({ zustand: "kein-bekannter-rueckstand", informationsluecken: [] }, true);
+  assert.ok(!erlaubt.includes(B.paketTeilweise) && !erlaubt.includes(B.informationenOffen));
+});
+
 test("Einzelne nicht ausgewertete Artikel bleiben im Morgenbefund benannt", async () => {
   const mit = versorgung => { const s = stand("2026-12-12", "2026-12-12T06:28:00Z");
     Object.assign(s.briefing.currentHelmutState.versorgung, versorgung); return s; };
@@ -549,6 +559,67 @@ test("Blockierte Auftraege trennen Altbestand, externe Rechtefaelle und gesperrt
   }
 });
 
+// 28.01.2027 im lokalen Wochenlauf: HTTP 503 am Donnerstag, ab Freitag liefert die Quelle wieder.
+test("Ein Quellenausfall endet als Störung, sobald dieselbe Quelle wieder vollständig gelesen ist", async t => {
+  const S = require("../lib/helmut/storage"), F = require("../lib/helmut/quellen-faelligkeit"), P = require("../lib/helmut/scalable-pipeline");
+  const nr = n => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
+  const quelle = { id: "statistik-feed", crawlMethod: "rss", url: "https://quelle.example.invalid/feed.xml", rssUrl: "https://quelle.example.invalid/feed.xml" };
+  const job = (n, tag, status, mehr = {}) => ({ id: nr(n), tenant_id: null, job_type: "source_fetch", status, attempts: 3, max_attempts: 3,
+    last_error: status === "fehlgeschlagen" ? "HTTP 503" : null, first_due_at: tag + "T04:30:00.000Z", finished_at: tag + "T05:00:00.000Z",
+    payload: { art: "geteilt", quelle }, ...mehr });
+  let jobs, belege, belegfehler;
+  const beleg = async (j, ergebnis = { art: "keine-funde", rohIds: [], analyse: [] }) => F.speicher({ storeId: "main",
+    request: async (_, { body }) => { const { id, data } = JSON.parse(body); belege.push({ id, data }); return [{ id, data }]; } })
+    .sichern({ id: j.id, tenantId: j.tenant_id, firstDueAt: j.first_due_at, payload: j.payload }, ergebnis, Date.parse(j.finished_at) - 1000);
+  ersetzeQueueTransport(t, (url, methode) => {
+    const q = url.searchParams, offen = jobs.filter(j => j.status === "fehlgeschlagen");
+    if (url.pathname.endsWith("/rpc/helmut_job_metrics")) return [{ endgueltig_fehler: offen.length }];
+    assert.equal(methode, "GET");
+    if (url.pathname === "/rest/v1/helmut_quellen_dlq") return [];
+    const ids = /^in\.\((.*)\)$/.exec(q.get("id") || "")?.[1].split(",");
+    if (url.pathname === "/rest/v1/helmut_store") return belegfehler ? null : belege.filter(b => ids.includes(b.id));
+    assert.equal(url.pathname, "/rest/v1/helmut_jobs");
+    if (ids) return jobs.filter(j => ids.includes(j.id));
+    if (q.get("status") === "eq.erledigt") {
+      assert.equal(q.get("payload->quelle->>id"), 'in.("statistik-feed")');
+      return jobs.filter(j => j.status === "erledigt" && j.finished_at > q.get("finished_at").slice(3)).sort((a, b) => b.finished_at.localeCompare(a.finished_at));
+    }
+    return q.get("id") ? [] : offen;
+  });
+  const DO = "2027-01-28", FR = "2027-01-29", SA = "2027-01-30", ausfall = () => job(1, DO, "fehlgeschlagen");
+  const pruefe = async (liste, belegt = liste.filter(j => j.status === "erledigt"), ergebnis) => {
+    jobs = liste; belege = []; belegfehler = false;
+    for (const j of belegt) await beleg(j, ergebnis);
+    const { kennzahlen: k } = await S.jobQueueMetrics(), b = await S.jobQueueBlockiert();
+    assert.deepEqual([b.aktuell, b.aufgeholt, b.blockiert], [k.endgueltig_fehler_aktuell, k.endgueltig_fehler_aufgeholt, k.endgueltig_fehler]);
+    return [k.endgueltig_fehler_aktuell, k.endgueltig_fehler_aufgeholt];
+  };
+  assert.deepEqual(await pruefe([ausfall()]), [1, 0], "Der Ausfall selbst meldet sich");
+  assert.deepEqual(await pruefe([ausfall(), job(2, FR, "erledigt")]), [0, 1], "Am Folgetag vollständig gelesen");
+  const status = await P.betriebsstatus({ env: { HELMUT_SCALABLE_PIPELINE: "on" }, deps: { metrics: S.jobQueueMetrics, blockierte: S.jobQueueBlockiert,
+    zurueckgestellte: async () => ({ verfuegbar: true, texte: [] }) } });
+  assert.deepEqual((await lese(deps({ leseQueue: async () => status }))).befunde, [], "Health Watch ist wieder ruhig");
+  assert.ok(status.befunde.includes("endgueltige-fehler-aufgeholt:1"), "Der Ausfall bleibt als Geschichte sichtbar");
+
+  const andere = { ...quelle, id: "statistik-feed", url: "https://quelle.example.invalid/anderer.xml", rssUrl: "https://quelle.example.invalid/anderer.xml" };
+  for (const [name, liste, belegt, ergebnis] of [
+    ["erneuter Ausfall nach der Erholung", [ausfall(), job(2, FR, "erledigt"), job(3, SA, "fehlgeschlagen")]],
+    ["andere Adresse unter derselben Kennung", [ausfall(), job(2, FR, "erledigt", { payload: { art: "geteilt", quelle: andere } })]],
+    ["anderes Mandat", [ausfall(), job(2, FR, "erledigt", { tenant_id: "synthetisch-a" })]],
+    ["Erfolg vor dem Ausfall", [ausfall(), job(2, "2027-01-27", "erledigt")]],
+    ["Abruf ohne Beleg", [ausfall(), job(2, FR, "erledigt")], []],
+    ["nur teilweise gelesen", [ausfall(), job(2, FR, "erledigt")], undefined, { art: "teilweise", rohIds: [], analyse: [] }],
+    ["Archivauftrag", [job(1, DO, "fehlgeschlagen", { payload: { art: "person-archiv", quelle } }), job(2, FR, "erledigt")]],
+    ["gescheiterte Auswertung", [job(1, DO, "fehlgeschlagen", { job_type: "document_understanding" }), job(2, FR, "erledigt")]]
+  ]) {
+    const erwartet = name.startsWith("erneuter") ? [1, 1] : [1, 0];
+    assert.deepEqual(await pruefe(liste, belegt, ergebnis), erwartet, name);
+  }
+  await pruefe([ausfall(), job(2, FR, "erledigt")]);
+  belegfehler = true;
+  assert.equal((await S.jobQueueMetrics()).kennzahlen.endgueltig_fehler_aktuell, 1, "Ein Lesefehler macht keinen Ausfall erledigt");
+});
+
 test("Historische und verworfene Faelle bleiben sichtbar, aber ohne aktiven Befund; neue Fehler melden weiter", async () => {
   const { klassifiziereUnbekanntenGrund, vorHistorischemStand, fasseUnbekannteAusgaengeZusammen
   } = require("../lib/helmut/befundklassen");
@@ -660,6 +731,55 @@ test("Vollständige Informationsausgabe ohne Arbeitsauftrag ist kein Briefingaus
     stoere(paket.briefing);
     assert.deepEqual(await pruefe(paket), [B.briefingUnbrauchbar], name);
   }
+});
+
+// 30. und 31.01.2027 im lokalen Wochenlauf: alle Quellen gelesen, seit Donnerstag nichts Neues erschienen.
+test("Ruhiges Wochenende mit vollständigem Paket ist kein Ausfall, ein Morgen ohne belegte Quellen schon", async () => {
+  const { __prepareBriefingResponse: ausgabe } = require("../server"), { RUHE_MAX_STUNDEN } = require("../lib/helmut/briefing-frische");
+  const pruefe = async (bauePaket, { stoere = () => {}, alterStunden = 42 } = {}) => {
+    const { briefing } = bauePaket(), erzeugtAm = briefing.gespeicherterNachweis.erzeugtAm;
+    briefing.currentHelmutState.versorgung.informationsluecken = [];
+    const frischeKontext = { jetzt: winter, berlinTag: "2026-12-12", speicherFehler: null, fenster: null,
+      datenstand: new Date(winter.getTime() - alterStunden * 3600000).toISOString(),
+      lauf: { vertragVersion: 1, berlinTag: "2026-12-12", status: "erfolg", ausloeser: "morgenlauf", erzeugtAm } };
+    stoere(briefing, frischeKontext);
+    const antwort = ausgabe(briefing, { frischeKontext });
+    return { befunde: (await lese(deps({ morgen: true, lesePaket: () => ({ briefing: antwort, frischeKontext }) }))).befunde,
+      aktuell: antwort.freshness.vertrag.aktuell, zustand: antwort.currentHelmutState.status };
+  };
+  const ruhig = () => stand("2026-12-12", "2026-12-12T06:28:00Z");
+  for (const [name, paket] of [["Ruhelage", ruhig], ["neue Informationen ohne Handlungsbedarf", informationsstand]])
+    assert.deepEqual(await pruefe(paket), { befunde: [], aktuell: true, zustand: "empty" }, name);
+
+  for (const [name, stoere, weitere = []] of [
+    ["offene Pflichtquelle", b => { b.currentHelmutState.versorgung.informationsluecken = ["Parlamentsmeldungen"]; }, [B.informationenOffen]],
+    ["Artikel ohne Auswertung", b => { b.currentHelmutState.versorgung.artikelLuecken = 2; }, [B.artikelOffen]],
+    ["unbekannte Versorgung", b => { b.currentHelmutState.versorgung.zustand = "unbekannt"; }],
+    ["Paket unvollständig", b => { b.paketStatus.vollstaendig = false; }, [B.paketTeilweise]],
+    ["Morgenlauf gescheitert", (b, k) => { k.lauf.status = "fehler"; }],
+    ["Quittung von gestern", (b, k) => { k.lauf.berlinTag = "2026-12-11"; }]
+  ]) {
+    const r = await pruefe(ruhig, { stoere });
+    assert.equal(r.aktuell, false, name);
+    assert.deepEqual(r.befunde, [...weitere, B.briefingUnbrauchbar].sort(), name);
+  }
+  // Eine Sitzung heute zu einer Drucksache von vorgestern: Das Datum bleibt als älter gekennzeichnet, das Briefing ist brauchbar.
+  const termin = () => {
+    const paket = ruhig(), anlass = { art: "bevorstehender-schritt", termin: "2026-12-12", documentIds: ["rd-1"], text: "TOP 1 heute", recommendation: "Drucksache prüfen",
+      beleg: { documentId: "rd-1", url: "https://quelle.example.invalid/drucksache.pdf" }, profilbezug: { satz: "Ihr Hauptausschuss berät heute.", belege: [{ art: "haupt" }] } };
+    Object.assign(paket.briefing.currentHelmutState, { status: "stale", staleState: true, emptyState: null, tagesAnlass: anlass, primaryItem: { id: "vg-1", title: "Drucksache", meldungAt: "2026-12-10T00:00:00Z" } });
+    return paket;
+  };
+  assert.deepEqual(await pruefe(termin), { befunde: [], aktuell: true, zustand: "stale" }, "Termin heute mit älterer Drucksache");
+  for (const [name, stoere] of [
+    ["ohne Terminbeleg", b => { b.currentHelmutState.tagesAnlass = null; }],
+    ["Morgenlauf gescheitert", (b, k) => { k.lauf.status = "fehler"; }],
+    ["Quittung von gestern", (b, k) => { k.lauf.berlinTag = "2026-12-11"; }],
+    ["Quellenversorgung unbekannt", b => { b.currentHelmutState.versorgung.zustand = "unbekannt"; }],
+    ["Briefing mit Fehlerzustand", b => { b.currentHelmutState.errorState = true; }]
+  ]) assert.deepEqual((await pruefe(termin, { stoere })).befunde, [B.briefingUnbrauchbar], `Termin heute, ${name}`);
+  // Liefern alle Quellen tagelang nichts, ist eher das Lesen kaputt als die Lage ruhig.
+  assert.deepEqual((await pruefe(ruhig, { alterStunden: RUHE_MAX_STUNDEN + 1 })).befunde, [B.briefingUnbrauchbar]);
 });
 
 test("Leeres Briefing mit gültiger Lage ist eine Störung, eine belegte Meldung daneben nicht", async () => {
@@ -781,7 +901,7 @@ test("Der private Watch vertraut dem aktiven Worker auch nach einem reinen App-R
     pfade.push(url.pathname);
     if (url.pathname === "/rest/v1/helmut_jobs") {
       if (url.searchParams.get("select") === "id" && url.searchParams.get("limit") === "1") {
-        assert.match(url.searchParams.get("or"), /due_at\.lte\.2026-12-27T22:42:00\.000Z/);
+        assert.match(url.searchParams.get("or"), /due_at\.lte\.2026-12-27T22:30:06\.000Z/, "Maßgeblich ist der Zeitpunkt der Workerprüfung");
       }
       return [];
     }

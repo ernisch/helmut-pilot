@@ -26,6 +26,8 @@ function response(status, payload) {
 globalThis.fetch = async (url, options = {}) => {
   const u = new URL(url);
   assert.equal(u.hostname, "example.invalid");
+  // Ohne Reste einer Löschung: Die Kennung ist frei.
+  if (["/rest/v1/helmut_jobs", "/rest/v1/raw_documents"].includes(u.pathname)) return response(200, []);
   assert.equal(u.pathname, "/rest/v1/helmut_store");
   const method = options.method || "GET";
   calls.push({ method, url: u, options });
@@ -154,6 +156,19 @@ async function check(name, run) {
       assert.deepEqual(blob.systemErrors, [{ id: "peer" }]);
       assert.equal(calls.filter((c) => c.method === "PATCH").length, 2);
     });
+    await check("Zugang entziehen, Konto loeschen und Tagestermine ueberstehen eine parallele Aenderung", async () => {
+      const buero = await accounts.createUser(user(1, { role: "referent", politicianId: undefined }));
+      await accounts.addAssignment(buero.id, "local-2");
+      for (const schritt of [() => accounts.addDailyInput({ politicianId: "local-2", title: "Termin" }),
+        () => accounts.removeDailyInput(blob.dailyInputs[0].id, "local-2"),
+        () => accounts.removeAssignment(buero.id, "local-2"), () => accounts.deleteUser(buero.id, "andere-verwaltung")]) {
+        conflictOnce = true;
+        await schritt();
+        assert.equal(conflictOnce, false);
+        assert.deepEqual(blob.systemErrors, [{ id: "peer" }]);
+      }
+      assert.deepEqual([blob.users, blob.assignments, blob.dailyInputs].map(x => x.length), [0, 0, 0]);
+    });
     await check("Laufprotokoll bewahrt bei CAS Konflikt den fremden Stand und seinen eigenen Beleg", async () => {
       conflictOnce = true;
       const result = await storage.recordProcessRun({ process: "briefing-lage", runId: "lauf-cas",
@@ -193,7 +208,7 @@ async function check(name, run) {
       const clock = Date.now;
       globalThis.fetch = async (...args) => {
         const result = await transport(...args);
-        Date.now = () => clock() + 31000;
+        if (/helmut_store/.test(args[0])) Date.now = () => clock() + 31000;
         return result;
       };
       try {

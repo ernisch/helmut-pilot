@@ -34,6 +34,7 @@ globalThis.fetch = async (input, options = {}) => {
   calls.push({ method, path: url.pathname, body, bytes: Buffer.byteLength(options.body || ""),
     select: url.searchParams.get("select") });
   if (method === "GET") {
+    if (["/rest/v1/helmut_jobs", "/rest/v1/raw_documents"].includes(url.pathname)) return response(200, []);
     assert.equal(url.pathname, "/rest/v1/helmut_store");
     return response(200, blob ? [selectedRow("main-auth", blob, input)] : []);
   }
@@ -52,6 +53,8 @@ globalThis.fetch = async (input, options = {}) => {
     if (loseReply) { loseReply = false; throw Error("simulierter Antwortverlust nach gespeichertem RPC"); }
     return response(200, [{ id: "main-auth" }]);
   }
+  // Ohne Löschmigration kennt PostgREST die Sperrabfrage nicht.
+  if (url.pathname === "/rest/v1/rpc/helmut_mandatsloeschung_gesperrte") return response(404, { code: "PGRST202" });
   assert.equal(url.pathname, "/rest/v1/helmut_store");
   if (method === "POST") {
     if (blob) return response(409, {});
@@ -204,7 +207,8 @@ async function check(name, run) { reset(); await run(); passed++; console.log("P
         email: "auth-store-partial@example.invalid", role: "abgeordneter", password: "Synthetischer-Pruefzugang"
       });
       assert.deepEqual(calls.filter(c => c.method !== "GET").map(c => [c.method, c.path]),
-        [["POST", "/rest/v1/helmut_store"]]);
+        [["POST", "/rest/v1/rpc/helmut_mandatsloeschung_gesperrte"], // liest nur
+          ["POST", "/rest/v1/helmut_store"]]);
       delete blob._authStoreRevision; calls = [];
       await accounts.createSession(user.id);
       assert.equal(calls[1].body.p_expected_revision, null);

@@ -22,7 +22,7 @@ let pass = 0, fail = 0;
 function check(name, cond) { if (cond) { pass++; console.log(`PASS  ${name}`); } else { fail++; console.log(`FAIL  ${name}`); } }
 
 const profilesTable = new Map(), mandateTable = new Map(), blobRows = new Map();
-let calls = [];
+let calls = [], offenerAuftrag = false;
 function res(s, p) { const b = p == null ? "" : JSON.stringify(p); return { ok: s >= 200 && s < 300, status: s, statusText: "OK", text: async () => b }; }
 
 globalThis.fetch = async (url, opt = {}) => {
@@ -54,6 +54,7 @@ globalThis.fetch = async (url, opt = {}) => {
     if (method === "DELETE") { const im = /user_id=eq\.([^&]+)/.exec(path); const id = im ? decodeURIComponent(im[1]) : null; const had = mandateTable.delete(id); return res(200, had ? [{ user_id: id }] : []); }
     if (method === "GET") return res(200, [...mandateTable.values()]);
   }
+  if (offenerAuftrag && method === "GET" && path.startsWith("/rest/v1/helmut_jobs")) return res(200, [{ id: "auftrag" }]);
   return res(200, []); // andere Kindtabellen-DELETEs / main-auth-Handling: leer
 };
 
@@ -77,6 +78,13 @@ function emptyMain() { return { profiles: {}, mandateProfiles: {}, rawItems: [] 
     check("A: relationale Loeschung mandate_profiles (DELETE)", relDelete("/rest/v1/mandate_profiles"));
     check("A: SQL-Zeilen tatsaechlich entfernt", profilesTable.size === 0 && mandateTable.size === 0);
     check("A: Loeschung meldet ok", rA && rA.ok === true);
+
+    check("A: leere Mandatszeile bleibt nicht zurueck", !blobRows.has(`main-p-${id}`));
+    offenerAuftrag = true;
+    const rRest = await storage.deleteProfileData(id);
+    check("A: verbliebener Auftrag wird nie als vollstaendige Loeschung gemeldet",
+      rRest.ok === false && rRest.loeschstatus === "reste-im-quellenmotor" && rRest.verblieben.join() === "helmut_jobs");
+    offenerAuftrag = false;
 
     console.log("== B) Exklusiv, aber STALE Blob-Kopie vorhanden -> main-Write entfernt sie ==");
     profilesTable.clear(); mandateTable.clear(); blobRows.clear();

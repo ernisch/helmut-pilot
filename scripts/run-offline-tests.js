@@ -124,6 +124,7 @@ const WERKZEUG_VERWEIGERUNG = new Set([
 // oder die keine Tests, sondern Werkzeuge/Backfills sind.
 const DENYLIST = new Set([
   "artikel-warteschlange-datenbank-test.js", // Pflicht im produktionsnahen Morgen mit isolierter PostgreSQL und PostgREST
+  "textauszuege-leeren-datenbank-test.js", // läuft im selben PostgreSQL-Pflichtschritt am Ende von quellenrechte-sperre-datenbank-test.js
   "quellenrechte-sperre-datenbank-test.js", // eigener fail-closed PostgreSQL-Schritt im Required-Check (HELMUT_REQUIRE_PG=1; Migration, Abbruch, Rückweg)
   "ko-quellenfassungen-datenbank-test.js", // eigener Pflichtschritt PG17/PostgREST; keine positive Abnahme ohne native Umgebung
   "speicherentlastung-datenbank-test.js", // echte PostgreSQL- und PostgREST-Prüfung im Datenbankschritt
@@ -150,6 +151,7 @@ const DENYLIST = new Set([
   "auth-quellen-kern-datenbank-test.js", // aktueller kleiner PostgreSQL-/PostgREST-Pflichtschritt
   "brandenburg-wp8-migration-datenbank-test.js", // reiner isolierter PostgreSQL-SQL-Vertrag der WP8-Leser-Migrationen (Erstinstallation/Upgrade/Rueckweg); GoTrue nicht erforderlich
   "anbietersteuerung-datenbank-test.js", // eigener Pflichtschritt, fehlendes PostgreSQL gilt nicht als PASS
+  "kundenweg-datenbank-test.js", // Kundenweg gegen echte lokale PostgreSQL und App-Server: PORT=5470 scripts/kundenweg-lokal.sh
   "mandatsjobs-loeschvollzug-datenbank-test.js", // eigener Pflichtschritt gegen isolierte PostgreSQL
   "jobqueue-wiedervorlage-belegt-datenbank-test.js", // eigener Pflichtschritt: beleggebundene Wiedervorlage, isolierte PostgreSQL
   "smoke-test.js", // zielt per Default auf die Production-URL
@@ -237,6 +239,7 @@ const STANDARD = new Set([
   "rls-policy-simulation-test.js",          // RLS-Policies
   "security-hardening-sql-test.js",         // SQL-Haertung (GRANT/Policy)
   "p1-security-check.js",                   // P1-Sicherheitsgate (Server/Frontend-Vertrag)
+  "zugang-haertung-test.js",               // Mandatsangabe, Kundenfelder, Push nach Entzug
   "privacy-authz-test.js",                  // Zugriffsberechtigung auf personenbezogene Daten
   "privacy-vollstaendigkeit-test.js",       // Datenschutz-Vollstaendigkeit
   "cache-isolation-test.js",                // Cache-Isolation je Mandant
@@ -255,6 +258,7 @@ const STANDARD = new Set([
   "synthetik-500-provider-routen-test.js",  // gebundenes Quelleninventar aller erkannten Anbieterpfade
   "supabase-response-timeout-test.js",      // Antwort-Timeout der DB-Engstelle
   "supabase-http2-abbruch-test.js",         // verlorene Antwort unter HTTP/1.1 und HTTP/2 (Node 26)
+  "supabase-sperrkonflikt-test.js",         // kurzer Sperrkonflikt des Löschschutzes wird wiederholt
   "supabase-request-limit-test.js",         // echte Requestfrist <=20s, nur verkuerzbare Aufruffrist
   "bb-quellen-cutover-operator-test.js",     // enger Landesquellen-Cutover und geschuetzter Rueckweg
   "bb-quellen-cutover-baseline-test.js",     // Berlin erhalten, Zustandsdrift und unbekannte Writes sperren
@@ -364,7 +368,7 @@ const STANDARD = new Set([
   "cron-abdeckung-test.js",                 // Gemeinsamer Abschluss aller Quellencron-Pfade
   "fach-parteiquellen-test.js",             // Gleiche Zuordnung für Fachgebiete und Parteien
   "landesmodule-deutschland-test.js",        // Gleiches Landesmodell und echte Parserbelege
-  "sachsen-medienservice-test.js",           // Begrenzter amtlicher JSON-Abruf und ehrliche Belegmetadaten
+  "sachsen-medienservice-test.js",           // Gespeicherte Belegmetadaten und beide Speicherprojektionen
   "quellen-ergaenzungsplan-test.js",         // Ergänzungen ohne Überschreiben des Bestands
   "neutrale-quellenzuordnung-plan-test.js"   // Genau begrenzte Neutralitätskorrektur mit Rückweg
 ].filter((file) => !historischeMengensuite(file)));
@@ -379,6 +383,7 @@ const FAST_CORE = new Set([
   "cross-tenant-security-test.js",
   "tenant-guard-test.js",
   "tenant-neutrality-test.js",
+  "zugang-haertung-test.js",
   "secret-redaction-test.js",
   "source-mode-test.js",
   "flags-test.js",

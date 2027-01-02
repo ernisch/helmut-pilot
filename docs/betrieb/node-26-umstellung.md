@@ -51,7 +51,7 @@ Vorher: kein Lage- oder Morgenlauf aktiv.
 Prüfpunkte: beide `active` ohne Neustartzähler nach 30 Sekunden, `https://app.mithelmut.de/` lädt, Anmeldung klappt,
 Lage und Briefing öffnen, `sudo systemctl start helmut-health-watch@betrieb.service` endet ohne neuen Befund,
 im Journal keine Zeile mit `fetch failed` oder `DeprecationWarning`.
-*Rückweg:* Schritt 2 zurück, erneut neu starten. Danach Schritt 6, der Umstellungs-PR bleibt Entwurf.
+*Rückweg:* Schritt 2 zurück, erneut neu starten. Danach Schritt 5 (Updater wieder starten), der Umstellungs-PR bleibt Entwurf.
 
 **4 · Umstellungs-PR mergen (rund 30 Minuten CI).**
 Die Basis des PR muss `main` sein (nach dem Merge der Vorbereitung umstellen) und der Branch aktuell.

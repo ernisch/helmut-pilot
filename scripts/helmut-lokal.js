@@ -30,6 +30,7 @@ const SPERRE = path.join(__dirname, "lokal-umgebung/netzsperre.sb");
 const VARIANTEN = Object.freeze({
   "zwei-tage": "Kapazitaetsprobe: zwei Arbeitstage, 754 Altauftraege, Poolengpass (laengster Lauf)",
   "live-plan": "Der heutige Abrufplan aus Production: zwei Morgen, echte Rechteliste, echte Datenmigrationen",
+  "live-woche": "Der heutige Abrufplan über sieben Betriebstage mit drei Mandaten und eingebauten Störungen",
   "sauberer-morgen": "Ein sauberer Morgen: Quellenfenster, PDF/DIP/ICS, Queue, Lage, Radar, Morgenbriefing",
   "pilot-morgen": "Regulärer Pilotmorgen mit allen amtlichen Pflichtwegen und simulierten Antworten",
   "pilot-betriebstag": "Betriebsnachlauf am 11.12. bis zum belegten Stichtag mit synthetischen Testdaten",
@@ -279,6 +280,8 @@ function pruefstandEnv(z, laufDir, ki = {}, checkout = w.ROOT) {
     ...(ki.azure ? { HELMUT_LOKAL_AZURE_VERMITTLUNG: JSON.stringify({
       port: ki.azure.port, token: ki.azure.token, model: ki.azure.model, budgetMicroUsd: ki.azure.budgetMicroUsd
     }) } : {}),
+    ...(ki.schalter ? { HELMUT_LOKAL_SCHALTER: ki.schalter } : {}), ...(ki.menge ? { HELMUT_LOKAL_MENGE: "on" } : {}),
+    ...(ki.aufzeichnung ? { HELMUT_LOKAL_AUFZEICHNUNG: ki.aufzeichnung } : {}),
     ...(ki.stoerung ? { HELMUT_LOKAL_STOERUNG: ki.stoerung } : {})
   };
 }
@@ -296,7 +299,13 @@ async function lauf(variante = "sauberer-morgen", opt = {}, checkout) {
     throw Error("Azure erfordert einen sauberen Commit, sauberer-morgen --nur-commit und eine private Freigabedatei");
   const kiModi = require("./lokal-umgebung/ki-modi");
   const ki = { fehler: opt.kiFehler, tageslimit: opt.kiTageslimit, erwartung: opt.kiErwartung,
-    stoerung: opt.stoerung, speicherMb: opt.speicherMb };
+    stoerung: opt.stoerung, speicherMb: opt.speicherMb, menge: opt.menge,
+    aufzeichnung: opt.echt && require("./lokal-umgebung/aufzeichnung").ORDNER };
+  if ((opt.echt || opt.schalter || opt.menge) && variante !== "live-woche") throw new Error("--echt, --schalter und --menge gehören zur Variante live-woche");
+  if (opt.schalter) {
+    const S = require("./lokal-umgebung/schalter");
+    ki.schalter = JSON.stringify(Object.fromEntries(Object.keys(S.ROLLEN).map(rolle => [rolle, S.uebernehme(rolle, S.lies(path.join(opt.schalter, `schalter-${rolle}.txt`)))])));
+  }
   if (ki.speicherMb !== undefined && !(Number(ki.speicherMb) >= 64 && Number(ki.speicherMb) <= 16384)) throw new Error("--speicher: 64 bis 16384 (MB)");
   require("./lokal-umgebung/stoerungen").parse(ki.stoerung);
   kiModi.parseFehler(ki.fehler); kiModi.parseTageslimit(ki.tageslimit);
@@ -463,6 +472,11 @@ const HILFE = `HELMUT lokale produktionsnahe Testumgebung (macOS)
                                                 --speicher <MB>   V8-Heap-Grenze (Speicherdruck; Cloud-Limits nur angenaehert)
                                                 Infrastruktur: --stoerung db-ausfall@03:00+4,neustart@03:15
                                                     (Supabase-API-Ausfall fuer 4 Slots; Server-/Worker-Neustart)
+                                                Nur live-woche: --echt             einmal aufgezeichnete echte Antworten (siehe aufzeichnen)
+                                                    --menge            vorher großen erfundenen Altbestand anlegen
+                                                    --schalter <Ordner> Schalterwerte vom Server statt der Vorgaben
+  node scripts/helmut-lokal.js aufzeichnen [Lauf-Ordner]       Adressen, die dem letzten Lauf mit --echt fehlten, einmal abrufen (braucht Netz)
+  node scripts/helmut-lokal.js schalter <worker|app> <Datei>   Schalter vom Server mit dem lokalen Lauf vergleichen
   node scripts/helmut-lokal.js szenarien        Katalog der Fehlerszenarien (Produktionsvorfaelle + Stoerungsproben), letzter Stand
   node scripts/helmut-lokal.js szenario <id>    Ein Szenario ausfuehren; nach der Reparatur derselbe Befehl = gezielte Wiederholung
   node scripts/helmut-lokal.js bericht          Letzten Befund anzeigen
@@ -484,12 +498,29 @@ async function main(argv) {
     case "stop": return einzeln(async () => { await stop(); return 0; });
     case "reset": return einzeln(async () => { await reset(); return 0; });
     case "sync": console.log(JSON.stringify(sync({ abrufen: rest.includes("--abrufen") }), null, 2)); return 0;
+    case "aufzeichnen": {
+      const lauf = rest[0] || letzterBericht()?.dir || "", datei = path.join(lauf, "bericht.fehlend.json");
+      if (!fs.existsSync(datei)) throw Error("Keine fehlenden Adressen gefunden. Erst einen Lauf mit live-woche --echt ausführen");
+      const r = await require("./lokal-umgebung/aufzeichnung").zeichneAuf(JSON.parse(fs.readFileSync(datei, "utf8")), { log: text => console.log(text) });
+      console.log(JSON.stringify(r, null, 2));
+      return r.rest ? 1 : 0;
+    }
+    case "schalter": {
+      const [rolle, datei] = rest;
+      if (!datei) throw Error("schalter erwartet worker oder app und eine Schalterdatei");
+      const r = require("./lokal-umgebung/schalter").bericht(rolle, datei);
+      console.log(JSON.stringify(r, null, 2));
+      return r.offen ? 1 : 0;
+    }
     case "lauf": {
       const o = { ref: "HEAD", arbeitsstand: true }, pos = [];
       for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
         if (a === "--ref") { o.ref = rest[++i]; o.arbeitsstand = false; }
         else if (a === "--nur-commit") o.arbeitsstand = false;
+        else if (a === "--echt") o.echt = true;
+        else if (a === "--menge") o.menge = true;
+        else if (a === "--schalter") { o.schalter = rest[++i]; if (!o.schalter) throw Error("--schalter erwartet den Ordner mit schalter-worker.txt und schalter-app.txt"); }
         else if (a === "--ki") { o.ki = rest[++i]; if (!o.ki) throw Error("--ki erwartet simuliert oder azure"); }
         else if (a === "--azure-freigabe") { o.azureFreigabe = rest[++i]; if (!o.azureFreigabe) throw Error("--azure-freigabe erwartet eine private JSON-Datei"); }
         else if (a === "--ki-fehler") o.kiFehler = rest[++i];

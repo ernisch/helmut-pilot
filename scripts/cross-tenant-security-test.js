@@ -132,8 +132,8 @@ async function throwsTenant(fn) {
     const auth = require("../lib/helmut/auth");
     check("Abgeordneter A fordert B an -> bekommt A (hart gebunden, requested ignoriert)",
       auth.pickPoliticianId({ role: "abgeordneter", politicianId: A }, B, [A]) === A);
-    check("Referent mit Zuweisung nur A fordert B an -> Fallback A (nie die Fremd-ID)",
-      auth.pickPoliticianId({ role: "referent" }, B, [A]) === A);
+    check("Referent mit Zuweisung nur A fordert B an -> kein Mandat, kein Ersatz",
+      auth.pickPoliticianId({ role: "referent" }, B, [A]) === null);
     check("Referent ohne Zuweisung -> null (kein Mandat)",
       auth.pickPoliticianId({ role: "referent" }, B, []) === null);
     check("getAllowedPoliticianIds: Abgeordneter nur eigenes Mandat",

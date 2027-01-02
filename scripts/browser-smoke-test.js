@@ -1234,7 +1234,8 @@ async function tagespaketSmoke(playwright, { jsonb = false, ruhelageOnly = false
             && /Neueste Quelle vom 22\. Juni\./.test(await page.locator(".ui-lage-details").textContent())
             && await page.locator("[data-lage-auswertung]").count() === 0);
         await page.locator((isMobile ? ".mobile-dock" : ".nav-list") + ' [data-view="radar"]').click();
-        await page.locator('[data-radar-segment="committees"]').click();
+        check(`${label}: Radar ohne Umfeldhinweis zeigt keinen leeren Umfeldblock`,
+          !(await page.locator("#radar2-root").innerText()).includes("Ihr Umfeld"));
         {
           // Design 17.12.2026, seit 22.12.2026 auf allen Breiten: Die Zusammenfassung oben sagt kurz „… nennt Ihren Namen“. Der lange Zuordnungsbeleg
           // (der Satz zur fehlenden Ton-Bewertung) bleibt bis zum Aufklappen verborgen.

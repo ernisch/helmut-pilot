@@ -658,6 +658,27 @@ async function main() {
     basis.belege.clear();
     A.equal(abgleich(ausgabe).faelligkeiten[0].grund, "ergebnisbeleg_fehlt");
   });
+  await test("Faktenstand ohne Auswertung ist bei vollständigem Morgenpaket belegt und keine Lücke", async () => {
+    const weg = require("../lib/helmut/landesfakten-abruf").katalogQuellen().find(w => w.id === "bundestag-abstimmungslisten"), pfad = "rp-" + weg.id;
+    const faktenquelle = { id: weg.id, retrievalPathId: pfad, url: weg.url, type: "parliament", crawlMethod: "landesfakten-serie" };
+    const payload = { art: "geteilt", quelle: faktenquelle }, hash = "a".repeat(64);
+    const job = { id, idempotency_key: "fakten", tenant_id: null, first_due_at: due, due_at: due, freshness_window: "2026-11-19T00Z",
+      priority: 100, status: "erledigt", finished_at: "2026-11-19T04:33:00Z", payload };
+    const beleg = await Q.speicher({ storeId: "fixture", request: async (_path, o) => [JSON.parse(o.body)] })
+      .sichern({ id, tenantId: null, firstDueAt: due, payload }, { art: "faktenstand", rohId: "rd-" + hash, belegHash: hash }, jetzt);
+    const ausgabe = { user_id: profile.id, payload: { briefing: { currentHelmutState: {} } }, generated_at: "2026-11-19T05:14:00Z" };
+    const bericht = (ausgaben, mehr = {}) => C.abgleichen({ catalog: { retrievalPaths: [{ id: pfad, legacy_source_id: weg.id, url: weg.url,
+      method: weg.crawlMethod, activation_mode: "always_on", status: "healthy" }], packages: [], packagePaths: [] },
+    profiles: [profile], env, jetztMs: Date.parse("2026-11-19T06:00:00Z"), manifest: null, jobs: [{ ...job, ...mehr }], analyseJobs: [],
+    belege: new Map([[id, beleg]]), ausgaben });
+    // Mit und ohne fertiges Paket dasselbe Ergebnis. Vorher stürzte der Abgleich genau beim fertigen Paket ab.
+    for (const ausgaben of [new Map([[`2026-11-19|${profile.id}`, ausgabe]]), new Map()]) {
+      const [f] = bericht(ausgaben).faelligkeiten;
+      A.deepEqual([f.abruf, f.produkt, f.grund], ["faktenstand", "faktenstand_gesichert", null]);
+    }
+    const spaet = bericht(new Map(), { finished_at: "2026-11-21T00:00:00Z" }).faelligkeiten[0];
+    A.deepEqual([spaet.verspaetet, spaet.grund], [true, "frist_verfehlt"]);
+  });
   await test("Abgleich prüft verdrängte Katalog-Personensuche anhand des Profilfeeds", () => {
     const profil = { ...profile, fullName: "Testmandat Bund" };
     const person = require("../lib/helmut/scheduler").personNewsSource(profil);
@@ -1077,6 +1098,28 @@ async function main() {
     A.equal(typeof bericht.faelligkeiten[0].blocker, "string");
     A(bericht.faelligkeiten[0].blocker.length > 0);
     A(gelesen.some(p => p.includes("quellenplan-2026-11-19")));
+  });
+  await test("Ein nachgeholter Quellenausfall ist keine offene Lücke mehr, ein laufender schon", async () => {
+    const TAG = 86400000, weg = { id: "fixture-feed", url: "https://fixture.invalid/feed", rssUrl: "https://fixture.invalid/feed", crawlMethod: "rss" };
+    const job = (nr, ms, status) => ({ id: id.slice(0, -1) + nr, idempotency_key: "abruf-" + nr, tenant_id: null, first_due_at: new Date(ms).toISOString(),
+      due_at: new Date(ms).toISOString(), freshness_window: new Date(ms).toISOString().slice(0, 13) + "Z", priority: 100, status,
+      finished_at: new Date(ms + 60000).toISOString(), last_error: status === "fehlgeschlagen" ? "HTTP 503" : null, payload: { art: "geteilt", quelle: weg } });
+    const bericht = async jobs => {
+      const belege = new Map();
+      for (const j of jobs.filter(j => j.status === "erledigt"))
+        await Q.speicher({ storeId: "fixture", request: async (_, { body }) => { const r = JSON.parse(body); belege.set(j.id, r.data); return [r]; } })
+          .sichern({ id: j.id, tenantId: null, firstDueAt: j.first_due_at, payload: j.payload }, { art: "keine-funde", rohIds: [], analyse: [] }, Date.parse(j.finished_at));
+      return C.abgleichen({ catalog: { retrievalPaths: [{ id: "rp-fixture" }], packages: [], packagePaths: [], publishers: [] }, profiles: [], manifest: null,
+        jobs, belege, analyseJobs: [], ausgaben: new Map(), jetztMs: jetzt, env });
+    };
+    const ausfall = job(1, jetzt - 2 * TAG, "fehlgeschlagen"), erfolg = job(2, jetzt - TAG, "erledigt");
+    const abruf = r => r.faelligkeiten.map(f => [f.abruf, f.grund]);
+    A.deepEqual(abruf(await bericht([ausfall])), [["fehlgeschlagen", "abruf_endfehler"]]);
+    const geheilt = await bericht([ausfall, erfolg]);
+    A.deepEqual(abruf(geheilt), [["aufgeholt", null], ["keine-funde", null]]);
+    A.deepEqual(geheilt.luecken, []);
+    A.equal(geheilt.faelligkeiten[0].blocker, "HTTP 503");
+    A.deepEqual(abruf(await bericht([ausfall, erfolg, job(3, jetzt - 3600000, "fehlgeschlagen")])).at(-1), ["fehlgeschlagen", "abruf_endfehler"]);
   });
   await test("Fälligkeitsleser bindet den Tagesplan an den Berliner Betriebstag", async () => {
     const gelesen = [];

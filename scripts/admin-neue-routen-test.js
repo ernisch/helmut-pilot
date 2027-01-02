@@ -199,12 +199,14 @@ async function login(port, email, password) {
     const del2 = await req(port, "POST", "/api/privacy/delete?politicianId=test-mandat", { headers: { Cookie: adminCookie, "x-csrf-token": csrf }, body: { confirm: "falsch" } });
     check("D privacy/delete mit falschem confirm -> 400 (Server-Bestaetigung Pflicht)", del2.status === 400, `status=${del2.status}`);
     // Mandats-Aufloesung ist NIE Autorisierung aus dem Query-Parameter: ein
-    // Abgeordneter wird hart auf sein EIGENES Mandat gepinnt (pickPoliticianId) —
-    // ein fremdes Mandat aus der URL wird ignoriert, fremde Daten sind unerreichbar.
+    // Abgeordneter bleibt an sein EIGENES Mandat gebunden. Nennt er bei der Loeschung
+    // ein anderes, wird nichts geloescht, auch nicht das eigene.
     const mdbDelete = await req(port, "POST", "/api/privacy/delete?politicianId=fremdes-mandat", { headers: { Cookie: mdbCookie, "x-csrf-token": csrf }, body: { confirm: "DELETE" } });
-    const mdbDeleteJson = (() => { try { return JSON.parse(mdbDelete.body); } catch (_) { return {}; } })();
-    check("D Abgeordneter erreicht NIE ein fremdes Mandat (Aufloesung pinnt aufs eigene)",
-      mdbDelete.status === 200 && mdbDeleteJson.politicianId === "test-mandat", `status=${mdbDelete.status} pid=${mdbDeleteJson.politicianId}`);
+    check("D Abgeordneter loescht mit fremder Angabe weder das fremde noch das eigene Mandat", mdbDelete.status === 400, `status=${mdbDelete.status}`);
+    const mdbEigen = await req(port, "POST", "/api/privacy/delete?politicianId=test-mandat", { headers: { Cookie: mdbCookie, "x-csrf-token": csrf }, body: { confirm: "DELETE" } });
+    const mdbEigenJson = (() => { try { return JSON.parse(mdbEigen.body); } catch (_) { return {}; } })();
+    check("D Abgeordneter loescht sein eigenes Mandat",
+      mdbEigen.status === 200 && mdbEigenJson.politicianId === "test-mandat", `status=${mdbEigen.status} pid=${mdbEigenJson.politicianId}`);
 
     // E) Ungueltige Parameter bleiben harmlos.
     const badLimit = await req(port, "GET", "/api/admin/audit?limit=abc", { headers: { Cookie: adminCookie } });

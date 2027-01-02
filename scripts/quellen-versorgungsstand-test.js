@@ -358,7 +358,7 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
       A.equal(state.frischeVertrag.ruhelage, false);
       A(!/Quellen wurden geprüft/.test(result.freshness.reason));
       const html = require("./lib/briefing-ansichten")(result, now.toISOString()).html.briefing;
-      A(!html.includes("Heute liegt keine neue Meldung vor."));
+      A(!html.includes("liegt heute keine neue Meldung vor."));
       A(!html.includes("hstand-state-card--quiet"));
       A.equal(JSON.stringify(b), before);
     });
@@ -468,7 +468,7 @@ async function test(name, fn) { await fn(); pass++; console.log("PASS " + name);
       A(!/Quellen wurden geprüft/.test(result.freshness.reason));
       const html = require("./lib/briefing-ansichten")(result, now.toISOString()).html.briefing;
       A(html.includes("hstand-state-card--error"));
-      A(!html.includes("Heute liegt keine neue Meldung vor."));
+      A(!html.includes("liegt heute keine neue Meldung vor."));
     } finally { V.lese = original; koAntwort = []; }
   });
   await test("Neues positives Teilpaket wird nach Restabschluss mit neuen Fakten per Partial-CAS ergaenzt", async () => {

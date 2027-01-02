@@ -6,7 +6,9 @@ const root = process.env.HELMUT_TEST_ROOT;
 const params = JSON.parse(Buffer.from(process.env.HELMUT_TEST_WORKER_CONFIG, "base64").toString());
 assert.equal(process.env.HELMUT_LOKALER_SCHUTZ, "aktiv");
 assert.equal(require(root + "/scripts/lokal-umgebung/os-netzsperre").pruefeWorkerIsolation().ok, true);
-require(root + "/scripts/fixtures/quellenrechte-offen")({ simuliertesNetz: true });
+// `live-woche` bringt eigene Antworten mit und lässt die Rechteliste unverändert aktiv.
+const woche = params.woche && require(root + "/scripts/fixtures/live-woche");
+if (!woche) require(root + "/scripts/fixtures/quellenrechte-offen")({ simuliertesNetz: true });
 assert.match(params.rest, /^http:\/\/127\.0\.0\.1:\d+$/);
 Object.assign(process.env, params.env, { SUPABASE_URL: "https://helmut-fixture.supabase.co",
   HELMUT_WORKER_SUPABASE_HOST: "helmut-fixture.supabase.co" });
@@ -24,13 +26,14 @@ const uhr = { now: () => millis, setze(zeit) {
   chmodSync(pfad + ".tmp", 0o644); renameSync(pfad + ".tmp", pfad);
 } };
 let angehalten = false;
+const spur = () => woche ? { abrufe: fixture.abrufe, modellarbeit: fixture.modellarbeit, injiziert: fixture.injizierteAntworten } : {};
 const fixture = await require(root + "/scripts/fixtures/quellen-pruefstand").transport(uhr, {
-  saubererMorgen: true,
+  saubererMorgen: true, eigeneAntworten: woche ? woche.antworten(uhr) : null,
   rendezvous: ziel => {
     if (!params.unterbrechen || angehalten || typeof ziel !== "string"
         || !ziel.startsWith("https://search.dip.bundestag.de/")) return false;
     angehalten = true;
-    process.send?.({ art: "quellenantwort-wartet", ziel, zeit: uhr.now() });
+    process.send?.({ art: "quellenantwort-wartet", ziel, zeit: uhr.now(), ...spur() });
     return true;
   }
 });
@@ -81,6 +84,6 @@ const arbeite = pipeline.arbeite;
 const schlafe = require(root + "/scripts/lokal-umgebung/virtueller-leerlauf").virtuellerLeerlauf(uhr, { leerlaufAnzahl: 0, virtuellerLeerlaufMs: 0 });
 pipeline.arbeite = optionen => arbeite({ ...optionen, deps: { schlafe, ...optionen.deps } });
 process.on("SIGTERM", async () => {
-  process.send?.({ art: "fixture-ende", zeit: millis, unbekannt: fixture.unbekannt });
+  process.send?.({ art: "fixture-ende", zeit: millis, unbekannt: fixture.unbekannt, ...spur() });
   await fixture.stoppe();
 });

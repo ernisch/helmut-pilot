@@ -32,6 +32,7 @@ on:
         options:
           - zwei-tage
           - live-plan
+          - live-woche
           - sauberer-morgen
           - wiederanlauf
 
@@ -79,7 +80,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: ${{ inputs.node_version || (github.event_name == 'workflow_dispatch' && '24' || '26.15.1') }}
+          node-version: ${{ inputs.node_version || (github.event_name == 'workflow_dispatch' && inputs.pruefvariante != 'live-woche' && '24' || '26.15.1') }}
       - name: Gepinnte Abhängigkeiten bereitstellen
         run: |
           set -e

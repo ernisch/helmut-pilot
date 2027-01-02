@@ -90,7 +90,7 @@ Aufträge, falsch gezählte Pflichtbereiche). Jeder PR mit unabhängiger Abnahme
 | C | Google-Anzeigen: `client.js`, `server.js`, `v3_logik.js` | −120 | Admin, Browser | niedrig | mit B |
 | D | Google-Abruf: Gate umbenennen; `crawler.js:959–1230`, `storage.js:1586 ff.`, `scheduler.js`, `scalable-pipeline.js`, `worker-betrieb.js:403`, `anbieter-steuerung.js`, `oeffentliche-suchbegriffe.js`, `source-mode.js`, `source-demand.js`, `crawl-run-state.js` | −1.200 | Crawler, Abrufabstand, GDELT, Queue | **hoch** | nein |
 | E | Andere Quellen aus Katalog und Seeds | −1.500 | Wege-Test, Seed-Drift | mittel | nein |
-| F | Pflichtbereiche (Abschnitt 4) und Doku | ±400 | Morgen, Pakete, Health Watch | **hoch** | nein |
+| F (gebaut 01.01.2027, vorgezogen) | Pflichtbereiche (Abschnitt 4) und Doku | ±400 | Morgen, Pakete, Health Watch | **hoch** | nein |
 | G | Ungenutzter Lesecode: Berliner Senat, Landtagspresse BB, Sachsen; Aufrufe in `crawler.js`, `source-mode.js` | −3.000 | Import- und Dispatchtests | mittel | nein |
 | H | Datenbank, eigene Freigabe | SQL | isolierte PostgreSQL | hoch | nein |
 | I | Standleser und Rest-Google nach H | −2.000 | Speicher, Anzeige | mittel | nein |
@@ -104,40 +104,64 @@ D bei Bedarf teilen: Linkauflösung, dann Umbenennung.
 - **E:** `fach-bibb-qube-21168` gilt ohne `bekanntgabe` als frei; beim Entfernen ausdrücklich behandeln.
 - **Später:** `scalable-pipeline.js:1043` wirft bei fehlender Quelle vor der Rechteprüfung in `:1049`. Der Sperrgrund steht nicht in der Auftragszeile. `artikel-versionskonflikt-test.js:74` schaltet die Prüfung für die ganze Suite ab.
 - **F/H aus der Abnahme von B:** `rp-be-staatskanzlei` ist der 165. Google-Weg, steht nur noch in der Datenbank und fehlt im eingefrorenen Altbestand und in `ALTWEGE_IN_DATENBANK`. „Regional Niedersachsen“ ist aktiv, hat aber keinen Weg mehr. `quellen-abbau-google-katalog-test.js:66` prüft den Ausschlussgrund nicht, `saas-foundation-test.js:246` läuft leer.
-- **F:** Die lokalen Morgenvarianten `zwei-mandate-morgen` und `pilot-pflichtquellen` sind seit der Quellensperre veraltet (3 und 19 rote Punkte, auf `main` und mit A gleich) und mit den Pflichtbereichen neu zu fassen.
+- **F (erledigt):** Alle lokalen Morgenvarianten prüfen wieder gegen die echte Pflichtliste. Die Pflichtabrufe liest
+  `scripts/fixtures/pflichtabrufe.js` unabhängig vom Produkt aus der Testdatenbank.
+
+**Stand 02.01.2027, Schritt C:** Die Google-News-Anzeigen sind entfernt (Anteil in der Verwaltung, Auflösungsquote im
+Gesundheitsbericht). Bewusst geblieben: die Google-Link-Prüfung für alte Dokumente in `client.js`, `server.js` und
+`radarState.js`, der Hinweis bei „Fehlende Links“, die Laufdaten `providerBreakdown` und `googleUrlResolution` samt
+Feld in `alarm-payload.js` (mit D und I) und die eingefrorene Originalvorlage `verwaltung/claude-original/v3_logik.js`
+(Beispieldaten, nicht ausgeliefert, per Prüfsumme gebunden).
+
+**Stand 02.01.2027, Schritt G:** Der Lesecode für die Berliner Senatswege, die Landtagspresse-Kette Brandenburg und den
+Abruf beim Medienservice Sachsen ist entfernt; `crawler.js` sperrt diese Wege ohne Abruf. Geblieben: die Leser
+gespeicherter Dokumente samt `brandenburg-landtag-presse-rss.js` und `brandenburg-landtag-presseartikel*.js`,
+`berlin-lpd-feed.js`, die Zuordnungen in `source-mode.js`, der Cutover-Operator und alle Katalogzeilen.
 
 ## 4. Pflichtbereiche nach dem Abbau
 
-| Paket | Bleibt Pflicht |
-|---|---|
-| Bund Basis | `regierung_bund`, `parlamentsdokumentation`, Plenum und Sitzungskalender (Termine) |
-| Arbeit und Soziales | `fachmedien`, `amtliche_daten`, Ausschuss und Fachvorgänge über DIP, Ausschusstermine |
-| Fachpakete | Ausschuss über DIP; `fachmedien` nur Finanzen, Wirtschaft, Bildung/Familie, Digitales, Wohnen; `amtliche_daten` nur Wirtschaft, Bildung/Familie, Digitales, Gesundheit |
-| Brandenburg | Landesparlament, Plenum, Ausschüsse, Gesetzgebung (nur Titel) |
-| Bayern | Plenum, Drucksachen, Anfragen, Gesetzgebung |
-| Hessen, Schleswig-Holstein | Landesregierung, Staatskanzlei, Ministerien |
-| Berlin | PARDOK-Klassen |
-| Partei-, Regionalpakete, übrige Länder | keine |
+**Umgesetzt am 01.01.2027 (Schritt F, vorgezogen, ohne Migration).** Pflicht ist ein Bereich nur, wenn die
+Rechteliste mindestens einen Weg des Pakets für ihn erlaubt (`darfLiefern` in `quellenrechte.js`, `bedarfFuerMandat`
+in `morgen-abdeckung.js`). Es gibt keine zweite Namensliste. Kommt eine Erlaubnis samt Weg dazu, wird der Bereich von
+selbst wieder Pflicht.
 
-- Der DIP-Ausschussnachweis kommt aus der Korrektur der falsch gezählten Pflichtbereiche; ohne belegten Nachweis
-  bleibt „Ausschuss über DIP“ offen.
-- In `morgen-abdeckung.js` entfallen die Sonderregeln Wahlkreis und Region (Z. 119–124, 147–158) sowie die
-  Landtags-Termine (Z. 131–136).
-- `required_evidence_roles` mitkürzen, sonst bleibt „Pflichtrolle fehlt“ dauerhaft (`abdeckungspruefung.js:56`).
-- Vollzähligkeitsregeln in `paket-vollstaendigkeit.js` („alle Ausschüsse“, „alle Fraktionen“) an erlaubte Wege
-  binden.
+Zwei Regeln für Überschriften und für Bereiche mit mehreren nötigen Wegen:
+
+- **Teile:** Tragen mehrere Wege einen Bereich nur gemeinsam, ist jeder Teil eine eigene Pflicht mit eigenem Namen (`TEILE` in
+  `morgen-abdeckung.js`). Heute gilt das für die Mitteilungen der Bundesregierung: „Texte der Pressemitteilungen“ (GovData-Datei) und
+  „übrige Meldungen, nur Überschriften“ (RSS). Fällt ein Weg aus, nennen Ergebnisstand und Quellenübersicht den fehlenden Teil.
+- **Überschriften ersetzen keinen Text:** Gibt es einen erlaubten Weg mit Text, zählt nur er, auch wenn er ausfällt. Sind nur Überschriften
+  erlaubt, belegt der bestätigte Abruf den Bereich. Sein Name sagt „nur Überschriften“, und die Verwaltung führt ihn in einer eigenen Liste.
+
+| Mandat | Pflicht | Ohne Erlaubnis, keine Pflicht mehr |
+|---|---|---|
+| Bundestag, Basis | Mitteilungen der Bundesregierung, Drucksachen und Vorgänge (DIP), Plenartagesordnungen, Sitzungskalender | Parlamentsmeldungen, Bundespolitische Berichterstattung |
+| Bundestag, Ausschuss | Ausschusstagesordnungen und Fachbezogene Parlamentsvorgänge (DIP), soweit der Ausschuss einen Weg hat; Fachberichterstattung nur bei Fächern mit freier Quelle | Zuständige Ausschüsse, Mitteilungen der zuständigen Ministerien, übrige Fachberichterstattung |
+| Wahlkreis und Region | keine | Berichterstattung aus Wahlkreis und Region |
+| Berlin | Ausschussunterlagen, Drucksachen, Schriftliche Anfragen, Gesetzgebung, Plenarunterlagen | Rest |
+| Brandenburg | Landtagsmeldungen, Ausschussunterlagen, Gesetzgebung, Plenarunterlagen | Rest |
+| Bayern | vier Bereiche | Rest |
+| Hessen, Schleswig-Holstein | je zwei Bereiche | Rest |
+| Übrige Länder | keine, der Stand bleibt „unbekannt“ | alles |
+
+Brandenburg folgt derselben Regel: Alle vier Bereiche heißen „nur Überschriften“, weil der Landtag keine Texte freigibt. Ihre Wege sind
+erlaubt, aber ausgeschaltet und als ungeklärt markiert. Sie bleiben deshalb eine offene Lücke, bis jemand sie prüft und einschaltet. Das ist
+ein eigener Schritt und nicht Teil von F. Betroffen sind nur Landtagsmandate aus Brandenburg.
+
+Abweichungen vom ersten Entwurf: „Ausschuss über DIP“ ist keine Pflicht, weil DIP keine Ausschussmeldungen liefert.
+GDELT-Suchen sind Titelquellen und begründen keine Pflicht.
 
 Kein falsches Grün (CLAUDE.md §4.4):
 
-- Entfallene Bereiche stehen in der Verwaltung als eigene Liste „nicht abgedeckt, keine Erlaubnis“, getrennt von
+- Entfallene Bereiche stehen in der Verwaltung als eigene Liste „Nicht abgedeckt, keine Erlaubnis“, getrennt von
   Störungen.
-- Ein leerer Plan liefert weiter `null`, also „unbekannt“ (`morgen-abdeckung.js:160`), nie „vollständig“. Länder
-  ohne Quelle gelten als nicht versorgt.
-- Erlaubt, aber ausgeschaltet bleibt eine offene Lücke.
-- Neuer Test: Jede Pflichtklasse hat mindestens einen erlaubten Weg.
+- Erlaubt, aber ausgeschaltet, defekt oder in der Datenbank fehlend bleibt eine offene Lücke.
+- Ein leerer oder unlesbarer Plan bleibt „unbekannt“. Länder ohne Quelle gelten als nicht versorgt.
+- Die Kundenansicht spricht nur von den ausgewerteten Quellen.
 
-Doku in Schritt F: `START_HERE.md` §5 Nr. 3 um „Pflicht nur mit erlaubter Quelle; Fehlendes nennt die
-Verwaltung“ ergänzen. `ARCHITECTURE.md` Z. 146, 188 f., 247, 410 ohne Google News.
+Bewusst nicht geändert: `required_evidence_roles` in der Datenbank (der Code rechnet die Rollen selbst herunter), die
+Vollzähligkeitsregeln in `paket-vollstaendigkeit.js` und `ARCHITECTURE.md` Z. 146 und 188 (erst mit Schritt D, solange
+der Google-Abrufcode noch steht).
 
 ## 5. Datenbank (nur Plan, nichts ausgeführt)
 

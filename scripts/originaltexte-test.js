@@ -332,7 +332,8 @@ test("Kundenansicht zeigt den Originaltext in Absätzen und unverändert, ohne O
   A.ok(start > 0 && ende > start);
   const text = v => String(v ?? "").replace(/\s+/g, " ").trim();
   const sandbox = { hstandText: text, uiSieText: v => v.replace("Fragesteller", "GEÄNDERT"), escapeHtml: v => v.replace(/</g, "&lt;"), escapeAttribute: v => v,
-    uiKurzAnWortgrenze: v => v, hstandStandQuelle: () => null, renderSourceNotice: () => "", hstandKicker: () => "", HELMUT_ICON_DOC: "" };
+    uiKurzAnWortgrenze: v => v, hstandStandQuelle: () => null, renderSourceNotice: () => "", hstandKicker: () => "", renderNaechsterTermin: () => "", HELMUT_ICON_DOC: "",
+    kiMerkmal: istKi => istKi ? " data-ki" : "", briefingkartenSindKi: () => false };
   const render = vm.runInNewContext(`${source.slice(start, ende)}\nrenderHstandStandKarten`, sandbox);
   const html = render([{ title: "T", summary: "Eins. Zwei Fragesteller <b>.", originaltext: ["Eins.", "Zwei Fragesteller <b>."] }]);
   A.ok(html.includes('<p class="hstand-body">Eins.</p><p class="hstand-body hstand-stand-why">Zwei Fragesteller &lt;b>.</p>'));

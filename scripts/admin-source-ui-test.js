@@ -9,7 +9,7 @@
 //  - Statuszaehler mit verstaendlichen Text-Labels (gesund/defekt/... nicht nur Farbe)
 //  - Problematische Abrufwege: Herausgeber, Methode, Fehlerserie, letzter Erfolg,
 //    konkrete Handlungsempfehlung
-//  - Klumpenrisiko (Google-News-Anteil) inkl. Quelle der Zahl
+//  - Zufluss- und Messlauf-Karte
 //  - Watchdog-Zustand aus den Workflow-Dateien (aktiv vs. nur manuell)
 //  - Punkt 16: automatisch erkannte Quellenstoerungen (Zustand, Problem seit,
 //    letzte Lieferung, Paket-/Mandatswirkung, Handlungsstufe, offengelegte
@@ -63,7 +63,7 @@ api.setUser({ id: "admin1", role: "admin" });
 
 // A) Nicht verfuegbar (lokales Backend): Hinweis statt erfundener Zahlen.
 api.clearData();
-api.setData("sources", { generatedAt: new Date().toISOString(), verfuegbar: false, hinweis: "Relationale Quellen-Tabellen nicht erreichbar (Supabase-Backend erforderlich) — keine erfundenen Kennzahlen.", statusCounts: null, zaehler: null, problematischeWege: null, herausgeber: null, googleNews: null, letzterShadowLauf: null, watchdog: { briefingWatchdog: { verfuegbar: true, aktiv: true, zeitplanUtc: "30 5 * * *", quelle: ".github/workflows/briefing-watchdog.yml" }, healthWatch: { verfuegbar: true, aktiv: false, zeitplanUtc: null, quelle: ".github/workflows/health-watch.yml" } } });
+api.setData("sources", { generatedAt: new Date().toISOString(), verfuegbar: false, hinweis: "Relationale Quellen-Tabellen nicht erreichbar (Supabase-Backend erforderlich) — keine erfundenen Kennzahlen.", statusCounts: null, zaehler: null, problematischeWege: null, herausgeber: null, letzterShadowLauf: null, watchdog: { briefingWatchdog: { verfuegbar: true, aktiv: true, zeitplanUtc: "30 5 * * *", quelle: ".github/workflows/briefing-watchdog.yml" }, healthWatch: { verfuegbar: true, aktiv: false, zeitplanUtc: null, quelle: ".github/workflows/health-watch.yml" } } });
 const offView = api.render();
 check("A1 Ohne relationale Tabellen: Server-Hinweis sichtbar", offView.includes("keine erfundenen Kennzahlen"));
 check("A2 Keine erfundenen Statuszahlen", !/adm-tile-value">\d/.test(offView));
@@ -89,7 +89,6 @@ api.setData("sources", {
     { id: "h1", name: "Ministerium X", typ: "ministry", vertrauen: "hoch", wege: [{ id: "p1", name: "Ministerium X HTML", methode: "html", status: "broken", fehlerserie: 11, letzterErfolg: minsAgo(60 * 24 * 9) }], schlechtesterStatusRang: 5 },
     { id: "h2", name: "ARD", typ: "media", vertrauen: "hoch", wege: [{ id: "p3", name: "ARD Tagesschau", methode: "rss", status: "healthy", fehlerserie: 0, letzterErfolg: minsAgo(30) }], schlechtesterStatusRang: 0 }
   ],
-  googleNews: { laeufe: 12, googleChecked: 400, googleOk: 350, googleFailed: 50, directChecked: 500, directOk: 480, directFailed: 20, anteilOkProzent: 42 },
   letzterShadowLauf: { savedAt: minsAgo(60 * 20), modus: "shadow", abdeckungDokumenteProzent: 96 },
   watchdog: {
     briefingWatchdog: { verfuegbar: true, aktiv: true, zeitplanUtc: "30 5 * * *", quelle: ".github/workflows/briefing-watchdog.yml" },
@@ -107,7 +106,8 @@ check("B5 Problematische Wege: Herausgeber + Methode + Fehlerserie", view.includ
 check("B6 Konkrete Handlungsempfehlung je Weg (mit Beleg -> 'liefert nicht mehr')", view.includes("Reparieren oder ersetzen — liefert nicht mehr."));
 check("B6b Ehrlich: broken OHNE Abruf-Verlauf sagt NICHT 'liefert nicht mehr', sondern 'ohne Abruf-Verlauf'", view.includes("ohne Abruf-Verlauf — Konfiguration/Aktivierung prüfen"));
 check("B6c Kontext-Notiz: Status stammt aus der Quellen-Architektur (kann vom Crawl abweichen)", view.includes("Quellen-Architektur") && view.includes("aktive Crawl kann davon abweichen"));
-check("B7 Google-News-Anteil mit Quelle der Zahl", view.includes("42 %") && view.includes("Crawl-Läufen"));
+check("B7 Messlauf-Karte ohne Google-News-Anteil", view.includes("Zufluss &amp; Messläufe") || view.includes("Zufluss & Messläufe"));
+check("B7b keine Google-News-Anzeige", !view.includes("Google-News-Anteil"));
 check("B8 Shadow-Messlauf mit Abdeckung", view.includes("Abdeckung 96"));
 check("B9 Watchdog aktiv mit UTC-Zeitplan", view.includes("30 5 * * *") && view.includes("aktiv"));
 check("B10 Health-Watch ehrlich 'nur manuell'", view.includes("nur manuell"));
@@ -125,7 +125,7 @@ const basis = {
   generatedAt: new Date().toISOString(), verfuegbar: true, hinweis: null,
   statusCounts: { healthy: 4, degraded: 0, broken: 0, needs_review: 155, paused: 0, archived: 0 },
   zaehler: { herausgeber: 38, abrufwege: 163, pakete: 9, paketPfade: 165 },
-  problematischeWege: [], herausgeber: [], googleNews: null, letzterShadowLauf: null,
+  problematischeWege: [], herausgeber: [], letzterShadowLauf: null,
   watchdog: { briefingWatchdog: { verfuegbar: true, aktiv: true, zeitplanUtc: "30 5 * * *" }, healthWatch: { verfuegbar: true, aktiv: false, zeitplanUtc: null } }
 };
 api.setData("sources", {
@@ -300,6 +300,23 @@ check("G10 Eingeschränkte Abdeckung wird nicht als bestätigt beschriftet", !co
 api.setData("sources", { ...basis, abdeckung: { status: "versorgung_belegt", summary: null, findings: [], limits: [] } });
 const provenCoverage = api.render();
 check("G11 Bestätigung bezieht sich ausdrücklich auf geprüfte Belege", provenCoverage.includes("Versorgung in den geprüften Belegen bestätigt"));
+
+check("G12 Ohne offene Erlaubnis gibt es keine Liste", !provenCoverage.includes("Nicht abgedeckt, keine Erlaubnis"));
+
+api.setData("sources", { ...basis, abdeckung: { status: "versorgung_belegt", summary: null, findings: [], limits: [],
+  nichtAbgedeckt: [{ bereich: "Parlamentsmeldungen (Bund Basis)", mandate: 2 }, { bereich: attack, mandate: 1 }] } });
+const ohneErlaubnis = api.render();
+check("G13 Bereiche ohne Erlaubnis stehen in eigener Liste, nicht als Störung", ohneErlaubnis.includes("Nicht abgedeckt, keine Erlaubnis")
+  && ohneErlaubnis.includes("Parlamentsmeldungen (Bund Basis)") && ohneErlaubnis.includes("Das ist keine Störung"));
+check("G14 Mit offenen Bereichen behauptet die Verwaltung keine volle Versorgung", ohneErlaubnis.includes("nicht alle Bereiche abgedeckt")
+  && !ohneErlaubnis.includes("Versorgung in den geprüften Belegen bestätigt"));
+check("G16 Ohne reine Überschriftenbereiche fehlt deren Liste", !ohneErlaubnis.includes("Nur Überschriften erlaubt"));
+api.setData("sources", { ...basis, abdeckung: { status: "versorgung_belegt", summary: null, findings: [], limits: [],
+  nurUeberschriften: [{ bereich: "Mitteilungen der Bundesregierung: übrige Meldungen, nur Überschriften", mandate: 2, hinweis: "Kabinettsthemen " + attack }, { bereich: attack, mandate: 1 }] } });
+const nurTitel = api.render();
+check("G17 Die Verwaltung nennt Bereiche, aus denen nur Überschriften kommen", nurTitel.includes("Nur Überschriften erlaubt")
+  && nurTitel.includes("übrige Meldungen, nur Überschriften") && nurTitel.includes("Kabinettsthemen") && !nurTitel.includes(attack));
+check("G15 Bereichsnamen können kein HTML einschleusen", !ohneErlaubnis.includes(attack));
 
 console.log(`\n${failed === 0 ? "ALLE GRÜN" : failed + " FEHLGESCHLAGEN"} — ${passed}/${passed + failed} Quellen-UI-Assertions`);
 process.exit(failed > 0 ? 1 : 0);

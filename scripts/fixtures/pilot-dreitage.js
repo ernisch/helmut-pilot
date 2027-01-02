@@ -17,13 +17,19 @@ const betriebstag = process.argv[2] === "pilot-betriebstag";
 const siebentage = process.argv[2] === "pilot-siebentage" && require("./pilot-siebentage");
 const paketerholung = process.argv[2] === "pilot-paketerholung" || siebentage;
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
+// Drei- und Fünftagelauf führen denselben Katalog mit den Fachpaketen des Mandats.
+const mitFachpaketen = !betriebstag && !paketerholung;
+const { PFLICHTBEREICHE } = require("./pflichtabrufe");
 const tage = Object.freeze(siebentage ? siebentage.tage : betriebstag ? ["2026-12-11"] : paketerholung ? ["2026-12-11", "2026-12-12"]
   : pflichtquellen ? ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"]
     : ["2026-12-14", "2026-12-15", "2026-12-16"]);
 const artBudget = Object.freeze({ googleMinute: 30, originaleTag: 16 });
 const fachbericht = require("../../lib/helmut/quellen-wirtschaftsdienst").PATH_ID;
-const mandatsarten = ["ausschuss-themen", "fraktion-partei", "ministerien", "person-aktuell", "person-archiv",
-  "regierung-vorhaben", "region", "themen-medien"].sort();
+// Freigegebene Wege, die in der eingefrorenen Planprobe fehlen: Fachbericht und Textdatei der Bundesregierung.
+const ergaenzteWege = [fachbericht, "rp-" + require("../../lib/helmut/quellen-bundesregierung-govdata").ID];
+// Seit #1913 sechs Titelsuchen je Mandat. Personensuchen plant Helmut ohne Katalogeintrag nicht.
+const mandatsarten = ["ausschuss-themen", "ausschuss-themen-digitales", "ausschuss-themen-wirtschaft-energie",
+  "bundespolitik", "fraktion-partei", "region"].sort();
 const rechtepausen = ["rp-deutschlandfunk-politik", "rp-tagesschau-politik"];
 const pflichtFachpakete = new Set(["pkg-fach-wirtschaft-energie", "pkg-arbeit-und-soziales", "pkg-fach-digitales-staatsmodernisierung"]);
 const synthetischerVerlag = { id: "publisher-fixture-bundesmedien", name: "Synthetische Bundesmedien",
@@ -33,8 +39,9 @@ const synthetischeBundesmedien = ["bundespolitik", "hauptstadt", "deutschlandpol
   name, url: `https://nachrichten.fixture.invalid/feeds/${name}.xml`, method: "rss", represents_type: "media",
   status: "healthy", activation_mode: "auto", coverage_classes: ["leitmedien_bund"]
 }));
-const pflichtkatalogluecken = ["Bundespolitische Berichterstattung (Bund Basis)", "Berichterstattung aus dem Wahlkreis"];
-const dipInformationsluecke = "Parlamentarische Vorgänge und Drucksachen (Bund Basis)";
+const dipInformationsluecken = ["Parlamentarische Vorgänge und Drucksachen (Bund Basis)",
+  "Fachbezogene Parlamentsvorgänge (Arbeit und Soziales)"];
+const plenumInformationsluecke = "Plenartagesordnungen (Bund Basis)";
 const artikelPfad = tag => `/breg-de/aktuelles/synthetische-arbeitsvermittlung-${tag.replaceAll("-", "")}`;
 const wiwo = Object.freeze({
   url: "https://www.wiwo.de/politik/deutschland/synthetische-pflegevorlage/100276000.html",
@@ -62,18 +69,20 @@ function vorbereiten(basis) {
   const modell = require("./google-altbestand").mitAltbestand(require("../../lib/helmut/quellenarchitektur").buildFullModel(),
     { status: "needs_review", activation_mode: "auto" });
   const { v1Sources } = require("../../lib/helmut/sources");
-  const vorlagen = basis.katalog(false, false, false, paketerholung || pflichtquellen);
+  const vorlagen = basis.katalog(false, false, false, paketerholung || mitFachpaketen);
   const termine = vorlagen.retrievalPaths.filter(p => p.method === "structured_download");
   // Der Nachzug prüft die fachlichen Paketzuordnungen. Die RSS-Antworten
   // laufen durch den Worker und der Prüfstand legt dafür keine Quittungen an.
   const zusatzPfade = paketerholung
     ? [...vorlagen.morgenBelegPfade.filter(p => ![...rechtepausen, "rp-rbb24-politik", "rp-fach-dlf-wirtschaft-rss"].includes(p.id)),
       ...synthetischeBundesmedien] : [];
-  if (paketerholung || pflichtquellen) {
+  if (paketerholung || mitFachpaketen) {
     // Derselbe simulierte Leerfeed deckt beide Fachpakete über das reguläre frühe Abruffenster.
-    const pfad = modell.retrievalPaths.find(p => p.id === fachbericht);
-    assert(pfad && pfad.method === "rss", "Freigegebener Wirtschaftsfeed fehlt im Basiskatalog");
-    zusatzPfade.push(pfad);
+    for (const id of ergaenzteWege) {
+      const pfad = modell.retrievalPaths.find(p => p.id === id);
+      assert(pfad && pfad.method === "rss", `Freigegebener Weg fehlt im Basiskatalog: ${id}`);
+      zusatzPfade.push(pfad);
+    }
   }
   const pfade = new Map([...modell.retrievalPaths, ...termine, ...zusatzPfade].map(p => [p.id, p]));
   const katalogIds = new Set([...soll.katalog, ...zusatzPfade.map(p => p.id)]);
@@ -97,7 +106,7 @@ function vorbereiten(basis) {
   assert.equal(publishers.length, publisherIds.size);
   const paketLinks = vorlagen.packagePaths.filter(l => paketerholung
     ? katalogIds.has(l.retrieval_path_id) : termine.some(t => t.id === l.retrieval_path_id));
-  if (paketerholung || pflichtquellen) {
+  if (paketerholung || mitFachpaketen) {
     for (const id of rechtepausen) {
       const pfad = retrievalPaths.find(p => p.id === id);
       assert.equal(pfad?.status, "paused", id);
@@ -106,11 +115,11 @@ function vorbereiten(basis) {
     }
   }
   if (paketerholung) {
-    paketLinks.push(...modell.packagePaths.filter(l => l.retrieval_path_id === fachbericht));
+    paketLinks.push(...modell.packagePaths.filter(l => ergaenzteWege.includes(l.retrieval_path_id)));
   }
-  if (pflichtquellen) {
+  if (mitFachpaketen) {
     // Nur bereits im Prüfplan vorhandene Wege an ihre tatsächlichen Fachpakete binden.
-    // Insbesondere bleiben pausierte Leitmedien und fehlende Regionalwege unversorgt.
+    // Pausierte Leitmedien und fehlende Regionalwege bleiben draußen und sind seit Abbau F keine Pflicht.
     const fachLinks = [...vorlagen.packagePaths, ...modell.packagePaths].filter(l =>
       katalogIds.has(l.retrieval_path_id) && pflichtFachpakete.has(l.package_id));
     const gebunden = new Set(paketLinks.map(l => `${l.package_id}/${l.retrieval_path_id}`));
@@ -142,22 +151,21 @@ function vorbereiten(basis) {
     // #1817 ergänzt Plenarergebnisse am bestehenden Weg, ohne eine Plan-ID anzulegen.
     assert.deepEqual(abrufwege(quellen.get("rp-bundestag")).map(weg => new URL(weg).pathname.split("/").at(-1)),
       ["aktuellethemen.rss", "hib.rss", "pressemitteilungen.rss"]);
-    const inventar = new Map([...quellen].filter(([id]) => !pflichtquellen || id !== fachbericht));
+    const inventar = new Map([...quellen].filter(([id]) => !mitFachpaketen || !ergaenzteWege.includes(id)));
     assert.equal(hashWege(inventar), soll.wegeHash, "Katalogleser muss die öffentliche Planprobe exakt binden");
   }
   const katalog = { retrievalPaths, publishers, packages, packagePaths };
   let planvertrag;
-  if (pflichtquellen) {
+  if (mitFachpaketen) {
     // Inventar und Abrufdefinition bleiben fixiert. Der Testplan lässt beide
     // Rechtepausen aus und ergänzt den vorhandenen synthetischen Fachabruf.
     const aktiveWege = new Map([...quellen].filter(([id]) => !rechtepausen.includes(id)));
     assert.equal(require("../../lib/helmut/oeffentliche-suchbegriffe").katalogPersonenname(mandat.id, katalog), "");
     const bereiche = require("../../lib/helmut/morgen-abdeckung").planFuerMandat(mandat, katalog);
     assert(bereiche?.length, "Informationsbedarf der Pflichtquellenprobe fehlt");
-    const katalogluecken = bereiche.filter(b => !b.pfade.length).map(b => b.name);
-    assert.deepEqual(katalogluecken, pflichtkatalogluecken, "Gebundene Pflichtkataloglücken");
-    planvertrag = { oeffentlich: aktiveWege.size, wegeHash: hashWege(aktiveWege), rechtepausen, fachbericht, katalogluecken,
-      mandatsarten: mandatsarten.filter(art => !art.startsWith("person-")) };
+    assert.deepEqual(bereiche.map(b => b.name).sort(), [...PFLICHTBEREICHE], "Pflichtbereiche weichen vom erwarteten Plan ab");
+    assert.deepEqual(bereiche.filter(b => !b.pfade.length).map(b => b.name), [], "Ein Pflichtbereich hat keinen Abrufweg");
+    planvertrag = { oeffentlich: aktiveWege.size, wegeHash: hashWege(aktiveWege), rechtepausen, fachbericht, mandatsarten };
   }
   return { mandat, katalog, legacySources, quellen, mandatsquellen, manifest: soll.manifest, planvertrag };
 }
@@ -211,11 +219,12 @@ function abgerufen(q) {
   return q?.belegHash && ["rohfassungen", "terminstand", "keine-funde", "bestaetigt_unveraendert"].includes(q.abruf);
 }
 
-function pflichtquellenFristBelegt(quellen, frist, dipTeilstand) {
+function pflichtquellenFristBelegt(quellen, frist, dipTeilstand, verspaetet = null) {
   const pflichten = quellen.filter(q => Date.parse(q.morgenbriefingFrist) === frist);
-  return pflichten.length === 41 && new Set(pflichten.map(q => q.wegId)).size === 41
+  return pflichten.length === 42 && new Set(pflichten.map(q => q.wegId)).size === 42
     && pflichten.some(q => q.wegId === "rp-dip")
-    && pflichten.every(q => q.aktuell && q.verspaetet === false && q.belegHash
+    && (!verspaetet || pflichten.some(q => q.quelle === verspaetet))
+    && pflichten.every(q => q.aktuell && q.verspaetet === (q.quelle === verspaetet) && q.belegHash
       && (dipTeilstand && q.wegId === "rp-dip"
         ? q.abruf === "teilweise" && q.grund === "abruf_inhalt_unvollstaendig"
         : abgerufen(q)));
@@ -253,17 +262,19 @@ function pruefeRadarQuellen() {
 function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauftraege, tageslimit, dipOriginal,
   fassungskonflikte, frist, paketStart, mandatsId, planvertrag }) {
   const { tag, morgenstand, kundenausgaben, budgettage, quellen } = bericht;
-  const pflicht = morgenstand?.versorgung?.pflichtAbrufabdeckung;
-  const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
   const tagesbuch = budgettage.find(b => b.tag === tag);
   const dip = quellen.find(q => q.wegId === "rp-dip");
   const analysen = bericht.folgearbeit.filter(a => a.job_type === "document_understanding");
   const erwartetTeil = tag === dipUnbelegt.tag;
   const plenumVerspaetet = !pflichtquellen && tag === tage[2];
   const morgenTeil = erwartetTeil || plenumVerspaetet;
-  const erwarteteInformationsluecken = [...pflichtkatalogluecken, ...(erwartetTeil ? [dipInformationsluecke] : [])].sort();
-  const katalogTeil = pflichtquellen && isDeepStrictEqual(
-    [...(morgenstand?.versorgung?.informationsluecken || [])].sort(), erwarteteInformationsluecken);
+  const erwarteteInformationsluecken = [...(erwartetTeil ? dipInformationsluecken : []),
+    ...(plenumVerspaetet ? [plenumInformationsluecke] : [])].sort();
+  // Zwei getrennte Zeugen: die Quittungen in der Datenbank und der Stand, den das Paket nennt.
+  const pflichtstandBelegt = isDeepStrictEqual(bericht.pflichtabrufe?.bereiche, [...PFLICHTBEREICHE])
+    && isDeepStrictEqual(bericht.pflichtabrufe.offen, erwarteteInformationsluecken)
+    && isDeepStrictEqual([...(morgenstand?.versorgung?.informationsluecken || ["fehlt"])].sort(), erwarteteInformationsluecken)
+    && morgenstand.versorgung.zustand === (morgenTeil ? "offen" : "kein-bekannter-rueckstand");
   const dipEingangsfehler = JSON.parse(db.psql(`select coalesce(jsonb_agg(to_jsonb(fall) order by dokument), '[]'::jsonb) from (
     select payload->>'dipDokumentId' as dokument, status, attempts from public.helmut_jobs
     where job_type='document_understanding' and ${sqlTag(tag)}
@@ -338,8 +349,7 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     ...nachweisGebunden(bericht, planvertrag),
     ...(pflichtquellen ? {
       keineHtmlErsatzmeldung: htmlAlsQuelle === 0,
-      katalogTeilstandBelegt: katalogTeil && keinePausiertenLeitmedien(quellen)
-        && morgenstand.versorgung.zustand === "offen"
+      katalogTeilstandBelegt: pflichtstandBelegt && keinePausiertenLeitmedien(quellen)
         && (morgenstand.versorgung.artikelLuecken ?? 0) === Number(erwartetTeil),
       fachabrufVorRedaktionsschluss: fachQuittungen.length === 1 && fachQuittungen.every(q =>
         q.status === "erledigt" && q.ergebnis === "keine-funde" && q.belegHash
@@ -351,16 +361,14 @@ function pruefeTag(db, bericht, vorher, { slots, cronTermine, transport, altauft
     quellenBestaetigt: quellen.every(q => erwartetTeil && q === dip
       ? q.belegHash && q.abruf === "teilweise" && q.grund === "abruf_inhalt_unvollstaendig"
       : abgerufen(q)) && transport.unbekannt.length === 0 && dipEhrlich,
-    pflichtenRechtzeitig: pflichtquellen ? dipEhrlich && pflichtquellenFristBelegt(quellen, frist, erwartetTeil)
-      : pflicht?.geplant === 41 && pflicht.geliefert === (plenumVerspaetet ? 40 : 41)
-      && pflicht.bestaetigt === (morgenTeil ? 40 : 41)
-      && abdeckung?.geplant > 0 && abdeckung.geplant - abdeckung.bestaetigt === (morgenTeil ? 1 : 0),
-    kundenausgabenBelegt: lageRechtzeitig && (katalogTeil || morgenTeil || bericht.briefingFrist) && morgenstand?.lageQuellenGebunden
+    pflichtenRechtzeitig: dipEhrlich && pflichtstandBelegt
+      && pflichtquellenFristBelegt(quellen, frist, erwartetTeil, plenumVerspaetet ? "bt-termine-plenum" : null),
+    kundenausgabenBelegt: lageRechtzeitig && (morgenTeil || bericht.briefingFrist) && morgenstand?.lageQuellenGebunden
       && morgenstand.dipDokumente.includes(dipOriginal)
-      && (katalogTeil || morgenTeil || (dip?.grund === null && dip.produkt === "mandatspaket_belegt"))
+      && (morgenTeil || (dip?.grund === null && dip.produkt === "mandatspaket_belegt"))
       && morgenstand.lageQuellenUrls.length === 2 && morgenstand.lageQuellenUrls.every(url => url === dipOriginal)
       && kundenausgaben.every((a, i) => {
-        const teilweise = katalogTeil || erwartetTeil || (plenumVerspaetet && i === 0);
+        const teilweise = erwartetTeil || (plenumVerspaetet && i === 0);
         return a.gebunden && a.vollstaendig === !teilweise && a.lage.sichtbareVorgaenge
           && a.briefing.sichtbarerFachinhalt && a.radar.vorhanden && a.radar.sichtbareSignale
           && (teilweise ? a.paket === "teilweise" && a.fehler.includes("quellenversorgung-unvollstaendig")

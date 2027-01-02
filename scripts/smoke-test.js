@@ -153,7 +153,7 @@ async function checkAuthMode() {
   ok(refLogin.res.statusCode === 200, "Referent can log in");
 
   const refForeign = await requestAbsolute("GET", `${baseUrl}/api/profile/current?politicianId=${encodeURIComponent(foreignPolId)}`, { cookie: refLogin.cookie });
-  ok(refForeign.statusCode === 200 && parseJson(refForeign, "ref foreign").id === mdbPolId, "Referent cannot read a foreign mandate via URL param (IDOR blocked)");
+  ok(refForeign.statusCode === 403 && !String(refForeign.body).includes(foreignPolId), "Referent cannot read a foreign mandate via URL param (IDOR blocked)");
 
   const refCsrf = await authCsrf(refLogin.cookie);
   const dailyInput = await authSend(refLogin.cookie, refCsrf, "POST", `/api/daily-inputs?politicianId=${encodeURIComponent(mdbPolId)}`, { title: "Smoke Termin", goal: "Test" });

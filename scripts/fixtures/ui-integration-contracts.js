@@ -53,7 +53,7 @@ function quietIntegrationPayload() {
     generatedAt:payload.briefing.generatedAt,briefingType:"morning",primaryItem:null,primaryVorgangId:null,
     recommendation:"",items:[],emptyState:{kind:"quiet"},qualityStatus:"partial",staleState:false,
     frischeVertrag:{aktuell:true,ruhelage:true,berlinTag:"2026-11-06",lauf:{erzeugtAm:receiptAt},
-      hinweis:"Heute liegt keine neue Meldung vor. Ältere Vorgänge stehen unten als weiterhin relevant oder Hintergrund."}};
+      hinweis:"In den ausgewerteten Quellen liegt heute keine neue Meldung vor. Ältere Vorgänge stehen unten als weiterhin relevant oder Hintergrund."}};
   payload.briefing.lageBriefing={available:true,demo:false,fromCache:true,generatedAt:"2026-11-06T05:00:00.000Z",
     paragraphs:vorgaenge.slice(0,2).map((v,index)=>({
       text:index===0 ? "Der synthetische Lagebericht enthält den belegten Sachstand zur Ausschussberatung. Eine zusätzliche Tagespriorität ist darin nicht ausgewiesen."

@@ -84,6 +84,7 @@ const {
 } = require("./lib/helmut/op03-supabase-auth");
 const { createAccountTransition, canUseGoTrue } = require("./lib/helmut/op03-kontowechsel");
 const accounts = require("./lib/helmut/accounts");
+const kiKennzeichnung = require("./lib/helmut/ki-kennzeichnung");
 const inviteMail = require("./lib/helmut/invite-mail");
 // Timing-Schutz des anonymen Passwort-Resets (Entkopplung + Antwortgitter).
 const resetTiming = require("./lib/helmut/reset-timing");
@@ -732,11 +733,19 @@ async function handleRequest(request, response) {
   // im Legacy-Modus bleibt das bisherige Verhalten erhalten.
   let politicianId;
   let allowedPoliticians = null;
+  let mandatswahl = null;
+  let mandatVorausgewaehlt = false;
+  const requested = url.searchParams.get("politicianId") || url.searchParams.get("profileId");
   if (accountAuth && authUser) {
     allowedPoliticians = await auth.getAllowedPoliticianIds(authUser);
-    const requested = url.searchParams.get("politicianId") || url.searchParams.get("profileId");
-    politicianId = auth.pickPoliticianId(authUser, requested, allowedPoliticians);
-    if (!politicianId && !op03Runtime.currentSession()) politicianId = await defaultPoliticianIdForUser(authUser, allowedPoliticians);
+    mandatswahl = auth.waehleMandat(authUser, requested, allowedPoliticians);
+    politicianId = mandatswahl.id;
+    // Nur der App-Start darf ohne Angabe eines von mehreren erlaubten Mandaten oeffnen. Die Antwort
+    // weist das aus; jeder weitere Abruf nennt sein Mandat.
+    if (mandatswahl.grund === "auswahl-noetig" && url.pathname === "/api/app/start") {
+      politicianId = await defaultPoliticianIdForUser(authUser, allowedPoliticians);
+      mandatVorausgewaehlt = Boolean(politicianId);
+    }
     // DATENLECK-SCHUTZ: Ein eingeloggter Account-Nutzer OHNE gültiges Mandat darf
     // NIE still auf ein fremdes Mandat fallen. Klarer Zustand statt
     // fremder Daten: API -> 403 (no-mandate); SPA-HTML/Assets fallen durch (Leerzustand).
@@ -752,13 +761,19 @@ async function handleRequest(request, response) {
         url.pathname.startsWith("/api/admin/") ||
         url.pathname.startsWith("/api/auth/") ||
         url.pathname === "/api/user/notification-settings" ||
-        url.pathname === "/api/feedback" ||
+        (url.pathname === "/api/feedback" && !auth.mandatsangabe(requested).genannt) ||
         url.pathname === "/api/security/csrf";
       const allowThrough =
         url.pathname.startsWith("/api/cron/") ||
         (isAdminUser && mandateExemptPath) ||
+        (mandatswahl.grund === "auswahl-noetig" && MANDATSFREIE_ABRUFE.includes(url.pathname)) ||
         (!url.pathname.startsWith("/api/"));
       if (!allowThrough) {
+        if (mandatswahl.grund === "ungueltig") return sendMandatsangabeUngueltig(response);
+        if (mandatswahl.grund === "nicht-erlaubt") {
+          return sendForbidden(response, "Dieses Mandat ist für Ihr Konto nicht freigegeben.", "mandat-nicht-erlaubt");
+        }
+        if (mandatswahl.grund === "auswahl-noetig" && url.pathname !== "/api/app/start") return sendMandatsauswahlFehlt(response);
         return sendForbidden(response, "Kein Mandat zugewiesen. Bitte an einen Administrator wenden.", "no-mandate");
       }
       // sonst: statische Auslieferung bzw. mandatsfreier Admin-/Auth-Pfad, kein Fremddaten-Read.
@@ -771,11 +786,14 @@ async function handleRequest(request, response) {
     //   * Admin-Bypass (secret-geschuetzt) darf jedes Mandat per ?politicianId waehlen.
     //   * sonst: ?politicianId, falls es ein AKTIVES Mandat benennt; sonst genau EIN
     //     aktives Mandat (ohne Environment-Auswahl); sonst "" -> Auswahl/Leerzustand.
-    const requested = url.searchParams.get("politicianId") || url.searchParams.get("profileId");
+    const angabe = auth.mandatsangabe(requested);
+    if (angabe.genannt && !angabe.gueltig && url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/cron/")) {
+      return sendMandatsangabeUngueltig(response);
+    }
     if (adminBypass) {
       // Admin-Bypass (secret-geschuetzt) darf jedes Mandat waehlen; ohne Parameter
       // greift dieselbe Aufloesung wie fuer normale Zugriffe (einziges aktives Mandat).
-      politicianId = tenantContext.slugifyTenantId(requested)
+      politicianId = angabe.id
         || (await tenantContext.resolveActiveTenant({ deps: { listProfiles: listFullProfiles } })).tenantId;
     } else {
       const resolved = await tenantContext.resolveActiveTenant({ requested, deps: { listProfiles: listFullProfiles } });
@@ -814,7 +832,8 @@ async function handleRequest(request, response) {
           // Legacy-Zugang ohne aufloesbaren Einzelmandanten: Auswahl-/Leerzustand
           // (der Account-Modus wird oben bereits per no-mandate abgefangen).
           const mandates = await activeMandateList();
-          return { needsMandateSelection: mandates.length > 1, empty: mandates.length === 0, mandates };
+          return { needsMandateSelection: mandates.length > 1 || (mandates.length === 1 && Boolean(requested)),
+            empty: mandates.length === 0, mandates };
         }
         const startAt = Date.now();
         const timings = [];
@@ -850,7 +869,8 @@ async function handleRequest(request, response) {
           },
           // Umsetzungsnotiz §9: echte Build-Version an den Client durchreichen
           // (Profil-Footer zeigt sie statt der toten "Version 1.0").
-          version: ASSET_VERSION
+          version: ASSET_VERSION,
+          ...(mandatVorausgewaehlt ? { mandatVorausgewaehlt: true } : {})
         };
       } finally { notiereOeffnung(); }
     });
@@ -869,8 +889,10 @@ async function handleRequest(request, response) {
       // (kein hartes Abweisen), aber fehlende Pflichtangaben werden dem Nutzer
       // MITGETEILT statt still ignoriert — die Antwort traegt den vollstaendigen
       // Validierungsstatus (state/fehlende Felder/Erklaerung).
-      return handleJson(request, response, async (body) => {
+      return handleJson(request, response, async (eingabe) => {
+        // Der OP-03-Speicherweg weist fremde Felder selbst ab; sonst gilt die Erlaubnisliste.
         const scopedProfile = op03Runtime.currentSession() ? await activeProfile(politicianId) : null;
+        const body = accountAuth && !scopedProfile && authUser?.role !== "admin" ? nurKundenfelder(eingabe) : eingabe;
         const normalized = await normalizeProfile(body, politicianId, scopedProfile);
         const saved = scopedProfile
           ? await require("./lib/helmut/storage").saveOp03ProfilePreferences(scopedProfile, normalized, body)
@@ -1038,7 +1060,8 @@ async function handleRequest(request, response) {
         return null;
       }
       const saved = await savePushSubscription(politicianId, body.subscription || body, {
-        userAgent: request.headers["user-agent"] || ""
+        userAgent: request.headers["user-agent"] || "",
+        userId: authUser?.id || null
       });
       return { ok: true, id: saved.id };
     });
@@ -1099,8 +1122,9 @@ async function handleRequest(request, response) {
         return sendForbidden(response, "Nur der Mandatsinhaber oder ein Administrator darf die Mandatsdaten exportieren.", "privacy-export-forbidden");
       }
     }
+    if (mandatsbezugUnklar(mandatswahl, requested)) return sendMandatsauswahlFehlt(response);
     return handleAsync(response, async () => {
-      const result = await exportProfileData(politicianId);
+      const result = kiKennzeichnung.kennzeichneAuskunft(await exportProfileData(politicianId));
       // DSGVO-Audit-Trail (Audit-Fix 2026-07): Export/Loeschung werden mit
       // minimalen Metadaten protokolliert (keine Inhalte).
       if (!op03Runtime.currentSession()) {
@@ -1126,6 +1150,7 @@ async function handleRequest(request, response) {
         return sendForbidden(response, "Nur der Mandatsinhaber oder ein Administrator darf die Mandatsdaten löschen.", "privacy-delete-forbidden");
       }
     }
+    if (mandatsbezugUnklar(mandatswahl, requested)) return sendMandatsauswahlFehlt(response);
     return handleJson(request, response, async (body) => {
       if (String(body.confirm || "").trim() !== "DELETE") {
         response.writeHead(400, jsonHeaders());
@@ -1287,6 +1312,10 @@ async function handleRequest(request, response) {
       const result = await (scoped ? op03Runtime.withApprovedOffice(politicianId, recheckOffice, generate) : generate());
       if (scoped && (result.fallbackReason === "op03-buero-beleg-geaendert"
         || result.aiEnabled && !await recheckOffice())) return anlassFehlt();
+      // Nur der Pruefwert, nie der Text. Er folgt Auskunft, Loeschung und Obergrenze des Protokolls; ohne Ablage bleibt der Entwurf nutzbar.
+      if (result.aiEnabled && result.text && !scoped) await accounts.recordAudit({ action: "ki.text", userId: authUser?.id || null,
+        politicianId, detail: kiKennzeichnung.pruefwert(result.text) })
+        .catch(() => console.warn("[ki-kennzeichnung] Pruefwert nicht gespeichert"));
       return body.office === true ? { ...result, bueroQuellenbindung: decision.bueroQuellenbindung } : result;
     });
   }
@@ -1979,7 +2008,7 @@ async function handleRequest(request, response) {
           ok: false, text: unbestimmtText,
           state: "Status nicht bestimmbar", severity: "unbestimmt",
           healthBlockers: [], healthWarnings: ["mandantenliste-nicht-lesbar", "briefingstufen-nicht-bestimmbar"],
-          rollingCrawl: null, overdueCrons: [], googleUrlResolutionRate: null
+          rollingCrawl: null, overdueCrons: []
         };
         if (dryRun) {
           return { dryRun: true, ok: false, skipped: true, reason, tenants: 0, text: unbestimmtText, reports: [] };
@@ -2042,7 +2071,6 @@ async function handleRequest(request, response) {
           });
           reports.push({
             tenant: tenantId, ok: r.ok, text: r.text, overdueCrons: r.overdueCrons,
-            googleUrlResolutionRate: r.googleUrlResolutionRate,
             // Härtungs-Sprint: Zustand/Blocker/rollierende Crawl-Sicht für den
             // aggregierten Alarm-Payload (nur technische Felder).
             state: r.state, severity: r.severity,
@@ -2185,8 +2213,7 @@ async function handleRequest(request, response) {
           ...((briefingStufen && briefingStufen.unbestimmt) || [])
         ],
         rollingCrawl: worstRolling,
-        overdueCrons: reports.flatMap((r) => r.overdueCrons || []),
-        googleUrlResolutionRate: reports.map((r) => r.googleUrlResolutionRate).filter((x) => x != null).sort((a, b) => a - b)[0] ?? null
+        overdueCrons: reports.flatMap((r) => r.overdueCrons || [])
       };
       const [delivery, webhook] = await Promise.all([
         sendCallMeBotMessage(buildAlarmText(aggregate)),
@@ -3687,7 +3714,7 @@ async function handleRequest(request, response) {
   }
 
   // Quellen & Watchdog: Statuszaehler und problematische Abrufwege aus den
-  // relationalen Quellen-Tabellen + Google-News-Anteil aus crawlRuns.
+  // relationalen Quellen-Tabellen.
   if (url.pathname === "/api/admin/sources-status" && request.method === "GET") {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
     return handleAsync(response, async () => {
@@ -4221,6 +4248,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // Gesperrte Beitraege belegen auch an einem zeigbaren Vorgang nichts (Rechteliste, quellenrechte-anzeige.js).
   const leseQuellen = async auswahl => require("./lib/helmut/quellenrechte-anzeige").jeVorgang(opts.leseQuellen
     ? await opts.leseQuellen(userId, auswahl, publicationPolicy) : await loadSourcesByVorgang(auswahl));
+  // Auch die interne Entwurfsgrundlage kann als Paket gespeichert werden.
+  const leseEntwurfsquellen = async auswahl => require("./lib/helmut/quellenrechte-anzeige").jeVorgang(await loadPruefSourcesByVorgang(auswahl, opts));
   let kos = [];
   // Nur interne, rein lesende Fachpruefung; kein Queryparameter aktiviert sie.
   const ausgabe = (briefing, sourcesByVorgang = {}) => {
@@ -4327,7 +4356,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // best_source_url auf genau diesen Leerpfaden weiterhin still.
   const emptyKeepMentions = async (reason, kandidaten = understood, geladeneQuellen = null) => {
     let mentionSources = geladeneQuellen || (korrekturDaten ? korrekturDaten.sourcesByVorgang
-      : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(kandidaten, opts) : {});
+      : opts.aussagenEingabe ? await leseEntwurfsquellen(kandidaten) : {});
     if (!korrekturDaten && !geladeneQuellen) await loadMentionSourcesInto(profile, kandidaten, mentionSources, leseQuellen);
     mentionSources = quellenTagesbetrieb.quellenstandBis(mentionSources, opts.quellenBis, eingangBis);
     return ausgabe(projiziere({
@@ -4382,7 +4411,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // der automatischen Vorauswahl beurteilen koennen. Im normalen Abruf werden
   // nur die vorhandene Vorauswahl und bis zu sechs Radar-Kontextkandidaten gelesen.
   let sourcesByVorgang = korrekturDaten ? korrekturDaten.sourcesByVorgang
-    : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(understood, opts)
+    : opts.aussagenEingabe ? await leseEntwurfsquellen(understood)
       : await leseQuellen(selected.concat(kontextKos.filter(ko => !selectedIds.has(ko.vorgang_id))));
   // Radar-Erwähnungen belegen (Audit-Folgebranch): "Über dich" zeigt eine
   // Eigenerwähnung nur mit echter Quellen-URL. Quellen wurden aber bisher NUR für
@@ -5415,6 +5444,10 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
         ? { ...frischeKontext.lauf, status: briefingLauf.STATUS_INCOMPLETE } : frischeKontext.lauf,
       datenstandIso: frischeKontext.datenstand,
       quellen: frischeKontext.lauf ? frischeKontext.lauf.quellen : null,
+      // Ein ruhiger Tag ist kein alter Datenstand. Es zählt nur das quittierte, vollständige Paket von heute ohne offene Quelle.
+      quellenBestaetigt: briefing.paketStatus?.vollstaendig === true && briefing.paketStatus.quittungGebunden === true
+        && briefing.paketStatus.tag === frischeKontext.berlinTag
+        && require("./lib/helmut/morgen-abdeckung").vollversorgungBestaetigt(state?.versorgung),
       // Weitere Prioritäten liegen getrennt vom Hauptvorgang. Beide gehören
       // zur sichtbaren Meldungsmenge; sonst wird eine Einzelmeldung zur Ruhe.
       items: state?.emptyState?.kind === "information"
@@ -6218,8 +6251,6 @@ async function buildMotorHealthReport(politicianId, {
     severity: klass.severity,
     overdueCrons: slotPruefung ? slotPruefung.fehlendeSlots : [],
     rollingCrawl: null,
-    googleUrlResolution: null,
-    googleUrlResolutionRate: null,
     budget,
     idle: null,
     classificationCoverage: coverage,
@@ -6414,16 +6445,6 @@ async function buildLegacyHealthReport(politicianId) {
     ? `⏰ Cron überfällig: ${overdueCrons.map((c) => `${c.name} (${fmtAge(c.h)})`).join(", ")} · Verstanden zuletzt: ${fmtAge(completeKoH)}`
     : `⏰ Crawl/Lage-Cron aktuell · Verstanden zuletzt: ${fmtAge(completeKoH)}`;
 
-  // Google-News-Auflösungsquote (Audit-Folgebranch): SPOF-Frühwarnung. Bricht
-  // Googles URL-Auflösung ein, "gelingt" der Crawl weiter, aber Links kippen
-  // still zu Proxy/leer. <50% aufgelöst bei nennenswertem Volumen = Warnsignal.
-  const gnr = crawl?.googleUrlResolution || null;
-  const gnrRate = gnr && gnr.attempted > 0 ? gnr.resolved / gnr.attempted : null;
-  const gnrLine = gnr && gnr.attempted > 0
-    ? `🔗 Google-News-Links: ${Math.round(gnrRate * 100)}% aufgelöst (${gnr.resolved}/${gnr.attempted})${gnrRate < 0.5 ? " ⚠️ niedrig" : ""}`
-    : null;
-  const gnrDegraded = gnrRate != null && gnrRate < 0.5 && gnr.attempted >= 10;
-
   const text = [
     describeState(classification),
     "",
@@ -6431,7 +6452,6 @@ async function buildLegacyHealthReport(politicianId) {
     `Briefing: ${briefingItems} Einträge · Verstanden zuletzt: ${fmtAge(completeKoH)} · Fehler (24h): ${errors24}`,
     cronLine,
     ...(rollingLine ? [rollingLine] : []),
-    ...(gnrLine ? [gnrLine] : []),
     // P1-6: KI-Budget-Ausschöpfung (Calls/Limit/Rest/Skips) + Leerlauf-Warnung.
     budget.limit != null
       ? `🧮 KI-Budget: ${budget.calls}/${budget.limit} genutzt · Rest ${budget.remaining} · Skips ${budget.skips}${budget.exhausted ? " ⚠️ erschöpft" : (budget.status === "knapp" ? " ⚠️ knapp" : "")}`
@@ -6451,14 +6471,12 @@ async function buildLegacyHealthReport(politicianId) {
     // degradiert = Alarm (kippt ok); eine einmalige, selbst-erholte Störung im
     // Fenster = Warnung (sichtbar in Text + Payload, kippt ok nicht — dokumentierte
     // Empfehlung gegen Fehlalarm-Müdigkeit, siehe health_report_rollierend.md).
-    ok: ok && overdueCrons.length === 0 && !gnrDegraded && axes.ok && rollingCrawl.alertLevel !== "alarm",
+    ok: ok && overdueCrons.length === 0 && axes.ok && rollingCrawl.alertLevel !== "alarm",
     text,
     state: classification.state,
     severity: classification.severity,
     overdueCrons: overdueCrons.map((c) => c.name),
     rollingCrawl,
-    googleUrlResolution: gnr,
-    googleUrlResolutionRate: gnrRate,
     // P1-6: strukturierte Achsen für Watchdog/Admin (nur technische Zähler).
     budget,
     idle,
@@ -6781,6 +6799,10 @@ function verfolgeSystemfehler(eintrag) {
 // Beabsichtigte Client-Fehler (error.statusCode < 500) duerfen ihre publicMessage
 // zeigen; alles andere wird zu einem neutralen 500 und landet im System-Fehlerlog.
 function respondError(response, error, context = {}) {
+  // Die Datenbank sperrt Kennungen gelöschter Mandate. Das ist eine fachliche Absage, keine Störung.
+  if (!error?.statusCode && /"message":"mandatsloeschung-gesperrt"/.test(String(error?.message || ""))) {
+    error = accounts.httpError(409, "Diese Mandatskennung gehört zu einem gelöschten Mandat und ist gesperrt. Bitte eine andere Kennung verwenden.");
+  }
   const status = Number(error && error.statusCode) || 500;
   if (status >= 500) {
     console.error("Server error", error);
@@ -6796,6 +6818,26 @@ function respondError(response, error, context = {}) {
     : "Interner Serverfehler. Bitte später erneut versuchen.";
   response.writeHead(status, jsonHeaders());
   response.end(JSON.stringify({ error: publicMessage }, null, 2));
+}
+
+// Ohne Mandatsbezug: bleiben auch erreichbar, wenn ein Konto mit mehreren Mandaten keines nennt.
+const MANDATSFREIE_ABRUFE = Object.freeze(["/api/security/csrf", "/api/user/notification-settings", "/api/push/public-key",
+  "/api/ai/status", "/api/storage/status", "/api/ops/jobqueue"]);
+
+// Auskunft und Löschung treffen genau das genannte Mandat. Nur der Inhaber darf ohne Angabe sein eigenes meinen.
+function mandatsbezugUnklar(mandatswahl, requested) {
+  return mandatswahl ? mandatswahl.abweichend || !["eigen", "genannt"].includes(mandatswahl.grund)
+    : !auth.mandatsangabe(requested).gueltig;
+}
+
+function sendMandatsangabeUngueltig(response) {
+  response.writeHead(400, jsonHeaders());
+  response.end(JSON.stringify({ error: "Die Mandatsangabe ist ungültig.", reason: "mandat-ungueltig" }, null, 2));
+}
+
+function sendMandatsauswahlFehlt(response) {
+  response.writeHead(400, jsonHeaders());
+  response.end(JSON.stringify({ error: "Bitte das Mandat ausdrücklich angeben.", reason: "mandat-fehlt" }, null, 2));
 }
 
 function handleAsync(response, handler) {
@@ -7831,10 +7873,9 @@ async function buildAdminCustomers({ regularOnly = false } = {}) {
 // die ausgelassenen Felder nicht — kein Platzhalter, der wie ein Befund aussieht.
 async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
   const nurKern = umfang === "kern";
-  const [rows, shadow, runs, telemetrie, mandate, quellendokumente, abdeckungslaeufe] = await Promise.all([
+  const [rows, shadow, telemetrie, mandate, quellendokumente, abdeckungslaeufe] = await Promise.all([
     listSourceArchitectureRows().catch(() => null),
     getSourceModeShadowLastRun().catch(() => null),
-    listCrawlRuns(20).catch(() => []),
     // Punkt 16: der neue Lesepfad auf die Quellen-Telemetrie. Defensiv -> []
     // bedeutet "keine Erkennung moeglich", nicht "keine Stoerung".
     listSourceCrawlTelemetry({ days: 14 }).catch(() => []),
@@ -7844,31 +7885,6 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
     nurKern ? null : require("./lib/helmut/storage").listRawDocuments({ days: 30, limit: 800 }).catch(() => null),
     listProcessRuns({ process: "quellen-abdeckung", limit: 1 }).catch(() => [])
   ]);
-
-  // Google-News-Anteil (Klumpenrisiko) aus den letzten Crawl-Laeufen. Grund:
-  // source_crawl_telemetry hat keinen Lesepfad im Code (Analyse 2026-07) —
-  // crawlRuns.providerBreakdown ist die einzige belastbare Quelle.
-  let googleNews = null;
-  const withProviders = (runs || []).filter((r) => r && r.providerBreakdown && (r.providerBreakdown.googleNews || r.providerBreakdown.direct));
-  if (withProviders.length) {
-    const sum = { googleChecked: 0, googleOk: 0, googleFailed: 0, directChecked: 0, directOk: 0, directFailed: 0 };
-    for (const run of withProviders) {
-      const g = run.providerBreakdown.googleNews || {};
-      const d = run.providerBreakdown.direct || {};
-      sum.googleChecked += Number(g.checked) || 0;
-      sum.googleOk += Number(g.ok) || 0;
-      sum.googleFailed += Number(g.failed) || 0;
-      sum.directChecked += Number(d.checked) || 0;
-      sum.directOk += Number(d.ok) || 0;
-      sum.directFailed += Number(d.failed) || 0;
-    }
-    const totalOk = sum.googleOk + sum.directOk;
-    googleNews = {
-      laeufe: withProviders.length,
-      ...sum,
-      anteilOkProzent: totalOk > 0 ? Math.round((sum.googleOk / totalOk) * 100) : null
-    };
-  }
 
   const statusRank = { broken: 5, degraded: 4, needs_review: 3, paused: 2, archived: 1, healthy: 0 };
   let statusCounts = null;
@@ -8073,7 +8089,6 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
     paketInventur,
     ...(nurKern ? {} : { abdeckung, faelligkeitsabgleich }),
     letzteAutomatischeAbdeckungspruefung: require("./lib/helmut/quellenarchitektur/cron-abdeckung").abdeckungAusProzesslauf(abdeckungslaeufe[0]),
-    googleNews,
     letzterShadowLauf: shadow
       ? {
           savedAt: shadow.savedAt || null,
@@ -8748,6 +8763,25 @@ function mergeProfileDefaults(profile) {
   };
 }
 
+// Nur diese Felder setzen der Kunde und sein Büro selbst. Alles andere (Betrieb, Kosten, Zuordnung,
+// Löschstand, Konto) bleibt der Verwaltung vorbehalten; ein neues Feld ist damit zunächst gesperrt.
+const KUNDENFELDER = new Set(["fullName", "nameVariants", "party", "faction", "function", "role", "parliamentType",
+  "politicalLevel", "politische_ebene", "governmentRole", "constituency", "state", "location",
+  "committee", "committees", "committeeUnknown", "deputyCommittees", "focusTopics", "topicPriorities", "reportingTopics",
+  "noGoTopics", "riskTopics", "opportunityTopics", "regionalTopics", "regionalInterests", "relevantMinistries",
+  "monitoringTargets", "opponents", "localMedia", "communicationStyle", "mainQuestion", "outputNeeds", "publicPositions",
+  "keyAudiences", "currentCampaigns", "preferredChannels", "officeFormats", "officeHandoffMethod", "upcomingAppointments",
+  "onboardedAt"]);
+const KENNUNGSFELDER = ["politicianId", "politician_id", "userId", "user_id", "tenantId", "tenant_id", "mandateId", "profileId"];
+
+function ohneFelder(objekt, felder) {
+  return Object.fromEntries(Object.entries(objekt && typeof objekt === "object" ? objekt : {}).filter(([feld]) => !felder.includes(feld)));
+}
+
+function nurKundenfelder(eingabe) {
+  return Object.fromEntries(Object.entries(eingabe && typeof eingabe === "object" ? eingabe : {}).filter(([feld]) => KUNDENFELDER.has(feld)));
+}
+
 async function normalizeProfile(profile, politicianId, current = null) {
   politicianId = tenantContext.requireTenantId(politicianId, "normalizeProfile");
   const base = current || await activeProfile(politicianId);
@@ -8760,9 +8794,10 @@ async function normalizeProfile(profile, politicianId, current = null) {
     profile = { ...profile };
     delete profile.profilValidierung;
   }
+  // Die Mandatskennung ist allein `id`. Mitgeschickte Zweitkennungen werden nie gespeichert.
   const next = {
-    ...base,
-    ...profile,
+    ...ohneFelder(base, KENNUNGSFELDER),
+    ...ohneFelder(profile, KENNUNGSFELDER),
     id: base.id,
     fullName: stringValue(profile.fullName, base.fullName),
     party: optionalProfileText(profile.party, base.party),
@@ -8917,12 +8952,6 @@ function budgetCentValue(value, fallback) {
   if (Number.isFinite(num) && num === 0) return null; // 0 = zuruecksetzen auf Default
   if (Number.isFinite(num) && Number.isInteger(num) && num > 0) return num;
   return value; // ungueltig: unveraendert durchreichen -> Validierung meldet „fehlerhaft"
-}
-
-function politicianIdFromUrl(url) {
-  // KEIN Fallback-Mandat: ohne (gueltigen) Parameter "" -> Aufrufer brechen sicher
-  // ab bzw. loesen den Mandanten aus dem aktiven DB-Bestand auf.
-  return tenantContext.slugifyTenantId(url.searchParams.get("politicianId") || url.searchParams.get("profileId"));
 }
 
 function readableNameFromId(id) {
@@ -9647,7 +9676,9 @@ async function handleDebugRequest(request, response, url) {
   // Ohne ?politicianId: einziges aktives Mandat aufloesen (kein bevorzugtes Mandat).
   // Mehrere/keine aktiven Mandate -> Auswahl-/Leerzustand statt generischem 500
   // (der zudem die systemErrors-Metrik verschmutzen wuerde).
-  let politicianId = politicianIdFromUrl(url);
+  const angabe = auth.mandatsangabe(url.searchParams.get("politicianId") || url.searchParams.get("profileId"));
+  if (angabe.genannt && !angabe.gueltig) return sendMandatsangabeUngueltig(response);
+  let politicianId = angabe.id;
   if (!politicianId) politicianId = (await tenantContext.resolveActiveTenant({ deps: { listProfiles: listFullProfiles } })).tenantId;
   if (!politicianId) return sendMandateSelectionRequired(response, await activeMandateList());
 
