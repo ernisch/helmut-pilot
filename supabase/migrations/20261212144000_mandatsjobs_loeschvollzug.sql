@@ -40,6 +40,24 @@ begin
                  where mandat_hash = helmut_loeschschutz.schluessel(mandat));
 end $$;
 
+-- The app stops waiting for an answer, the database does not. Without a limit of its own a deletion could take effect
+-- after the app has already reported a failure. Each limit is therefore shorter than the one of its caller.
+create function helmut_loeschschutz.sperre_nehmen(mandat text,exklusiv boolean)
+returns void language plpgsql set search_path = pg_catalog set lock_timeout = '3s' as $$
+begin
+  if exklusiv then perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat));
+  else perform pg_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat)); end if;
+exception when lock_not_available then
+  raise exception 'mandatsloeschung-frist';
+end $$;
+
+-- Last step of a function: too late means rollback, nothing remains.
+create function helmut_loeschschutz.frist_wahren(beginn timestamptz,frist interval)
+returns void language plpgsql set search_path = pg_catalog as $$
+begin
+  if clock_timestamp() > beginn + frist then raise exception 'mandatsloeschung-frist'; end if;
+end $$;
+
 create function helmut_loeschschutz.mandat(tenant text, payload jsonb)
 returns text language sql immutable set search_path = pg_catalog
 as $$ select coalesce(nullif(tenant, ''), nullif(payload->>'mandatsId', '')) $$;
@@ -196,6 +214,7 @@ grant execute on function public.helmut_claim_job_by_id(uuid,text,bigint) to ser
 create function public.helmut_mandatsarbeit_start(p_job uuid,p_besitzer text,p_ausfuehrung uuid,p_mandat text,p_versuch integer)
 returns text language plpgsql security definer set search_path = pg_catalog as $$
 declare
+  beginn constant timestamptz := clock_timestamp();
   job public.helmut_jobs%rowtype;
   mandat text;
   mandate text[];
@@ -213,7 +232,7 @@ begin
     into mandate;
   if cardinality(mandate) = 0 then return 'geteilt'; end if;
   foreach mandat in array mandate loop
-    perform pg_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat));
+    perform helmut_loeschschutz.sperre_nehmen(mandat,false);
     if helmut_loeschschutz.gesperrt(mandat) then
       return case when p_mandat = mandat then 'gesperrt' else 'analyse-eingang-mandatsgesperrt' end;
     end if;
@@ -224,6 +243,7 @@ begin
   end if;
   insert into helmut_loeschschutz.ausfuehrungen
     select p_ausfuehrung,helmut_loeschschutz.schluessel(id),p_job,p_besitzer from unnest(mandate) id;
+  perform helmut_loeschschutz.frist_wahren(beginn,'4s');
   return 'begonnen';
 end $$;
 
@@ -238,6 +258,7 @@ end $$;
 create function public.helmut_mandatsloeschung_sperren(p_mandat text,p_store text)
 returns text language plpgsql security definer set search_path = pg_catalog as $$
 declare
+  beginn constant timestamptz := clock_timestamp();
   konflikt text;
   roh_ids text[];
 begin
@@ -247,7 +268,7 @@ begin
   if p_store is null or p_store !~ '^[a-zA-Z0-9_-]{1,100}$' or strpos(p_store,'-p-') > 0 then
     raise exception 'mandatsloeschung-store-ungueltig';
   end if;
-  perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(p_mandat));
+  perform helmut_loeschschutz.sperre_nehmen(p_mandat,true);
   roh_ids := helmut_loeschschutz.persoenliche_roh_ids(p_mandat);
   konflikt := helmut_loeschschutz.quellenkonflikt(p_mandat,roh_ids,
     helmut_loeschschutz.persoenliche_fassungen(p_mandat,p_store),p_store);
@@ -260,6 +281,7 @@ begin
     j.tenant_id = p_mandat or (nullif(j.tenant_id,'') is null and j.payload->>'mandatsId' = p_mandat)
     or (j.job_type='document_understanding' and j.payload->'dokumentIds' ?| roh_ids
       and j.payload->'dokumentIds' <@ to_jsonb(roh_ids)));
+  perform helmut_loeschschutz.frist_wahren(beginn,'7s');
   return 'gesperrt';
 end $$;
 
@@ -279,7 +301,7 @@ declare
   ziel uuid[];
 begin
   if nullif(btrim(p_mandat), '') is null then raise exception 'mandatsloeschung-kennung-fehlt'; end if;
-  perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(p_mandat));
+  perform helmut_loeschschutz.sperre_nehmen(p_mandat,true);
   if not helmut_loeschschutz.gesperrt(p_mandat) then return jsonb_build_object('status','nicht-gesperrt'); end if;
   select count(*) into laufend from helmut_loeschschutz.ausfuehrungen
     where mandat_hash = helmut_loeschschutz.schluessel(p_mandat);
@@ -610,7 +632,7 @@ begin
   if p_store is null or p_store !~ '^[a-zA-Z0-9_-]{1,100}$' or strpos(p_store,'-p-') > 0 then
     raise exception 'mandatsloeschung-store-ungueltig';
   end if;
-  perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(p_mandat));
+  perform helmut_loeschschutz.sperre_nehmen(p_mandat,true);
   if not helmut_loeschschutz.gesperrt(p_mandat) then return jsonb_build_object('status','nicht-gesperrt'); end if;
   konflikt := helmut_loeschschutz.quellenkonflikt(p_mandat,helmut_loeschschutz.persoenliche_roh_ids(p_mandat),
     helmut_loeschschutz.persoenliche_fassungen(p_mandat,p_store),p_store);
@@ -690,7 +712,7 @@ begin
   if p_store is null or p_store !~ '^[a-zA-Z0-9_-]{1,100}$' or strpos(p_store,'-p-') > 0 then
     raise exception 'mandatsloeschung-store-ungueltig';
   end if;
-  perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(p_mandat));
+  perform helmut_loeschschutz.sperre_nehmen(p_mandat,true);
   queue := helmut_loeschschutz.warteschlange(p_mandat,false);
   if queue->>'status' <> 'bereit' then return queue; end if;
   if exists (select from public.helmut_store where id = p_store || '-p-' || p_mandat)
