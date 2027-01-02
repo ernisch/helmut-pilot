@@ -8,10 +8,10 @@ neu verarbeitet. Zeiten Berlin.
 
 ## 1 · Parteizugehörigkeit ist korrekt
 
-- `mandate_profiles` `pilotmandat`: `partei = Die Linke`, `fraktion = Die Linke`,
-  `politische_ebene = bundestag`, `bundesland = Niedersachsen`, `aktiv = true`.
+- `mandate_profiles` `pilotmandat`: `partei` und `fraktion`: Partei privat,
+  `politische_ebene = bundestag`, `bundesland`: Land privat, `aktiv = true`.
 - `decisions` (700) für `pilotmandat`: `matched_features` mit `type: partei` enthält
-  ausschließlich `Die Linke` (65 Einträge); 0 SPD/CDU/AfD. Das Matching nutzt die
+  ausschließlich die eigene Partei (65 Einträge); keine fremde Partei. Das Matching nutzt die
   richtige Partei.
 
 ## 2 · Eigene Veröffentlichungen erscheinen im Live-Pfad
@@ -19,13 +19,13 @@ neu verarbeitet. Zeiten Berlin.
 - Die Kundenoberfläche liest `/api/briefing/latest`. Dieser frische Pfad ruft
   `radar-veroeffentlichungen.ergaenze(...)` auf und ergänzt bis zu 3 eigene
   Originalmeldungen je Reiter (Fraktion/Partei) im 7-Tage-Fenster.
-- Production-Beleg: 8 `raw_documents` der Quelle `linksfraktion` (dielinkebt.de),
+- Production-Beleg: 8 `raw_documents` der eigenen Fraktionsquelle (Partei privat),
   `link_type = direct`, publiziert 30.11.–02.12., alle mit bestätigtem
   `document_findings` (direct). 7 sind mit einem Wissensobjekt samt `vorgang_id`
   verknüpft, 1 ohne Link. Damit liefert der Live-Pfad eigenen Fraktionsinhalt.
 - Gezielter Test `scripts/radar-einzelartikel-titelbindung-test.js`: 14/14 PASS,
   darunter „App-Leser ergänzt Originalmeldungen …" mit genau diesem
-  `linksfraktion`/dielinkebt.de-Fall.
+  Fraktionsquellen-Fall.
 
 ## 3 · Warum die Abnahme „0" sah (Korrektur)
 

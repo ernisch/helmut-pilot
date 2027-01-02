@@ -4,7 +4,7 @@
 **Branch:** `claude/helmut-saas-readiness-audit-5btd4a` · **Basis-Commit:** `edcebaed864beebc6c7ee74d4025cab82b40d585`
 **Modus:** Rein lesend. **Belegbasis:** `lib/helmut/sources.js`, `crawler.js`, `sourceSafety.js`, `storage.js`; SELECT-Abfragen gegen Prod-Supabase `ddckuvvpcytqbyfmbvie` (`raw_documents=4594`).
 
-> **Kernbefund:** Helmut crawlt technisch sauber und **tagesfrisch** (jüngstes Dokument 2026-07-12 10:00 UTC; **1.180 Dokumente < 24 h**, 3.601 < 7 Tage). Die Breite ist auf dem Papier groß (~566 konfiguriert → ~130 kuratiert), **aber inhaltlich massiv auf EIN Politikfeld — Arbeit & Soziales — und das Profil des Pilotmandanten (Person und Partei) zugeschnitten.** → Empfehlung **B (gezielte Quellenpakete)**, keine Massenerweiterung.
+> **Kernbefund:** Helmut crawlt technisch sauber und **tagesfrisch** (jüngstes Dokument 2026-07-12 10:00 UTC; **1.180 Dokumente < 24 h**, 3.601 < 7 Tage). Die Breite ist auf dem Papier groß (~566 konfiguriert → ~130 kuratiert), **aber inhaltlich massiv auf EIN Politikfeld (privat) — und das Profil des Pilotmandanten (Person und Partei) zugeschnitten.** → Empfehlung **B (gezielte Quellenpakete)**, keine Massenerweiterung.
 
 ---
 

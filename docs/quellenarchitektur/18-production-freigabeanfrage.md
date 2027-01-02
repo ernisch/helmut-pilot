@@ -34,7 +34,7 @@ Deployment, Limits, Smoke-Tests, Stop-Bedingungen und Rollback.
 ---
 
 ## Pilot-Schutz (durchgehende Invariante über alle Schritte)
-- Der Pilotmandant ist voll versorgt (Bund Basis + Arbeit&Soziales + Die Linke + Regional NDS + persönliches Paket) → **145** aktive Abrufwege, unverändert.
+- Der Pilotmandant ist voll versorgt (Bund Basis + Fach-, Partei- und Regionalpaket (privat) + persönliches Paket) → **145** aktive Abrufwege, unverändert.
 - Kein Schritt entfernt oder ersetzt eine Bundesquelle des Pilotmandanten. `compareSupply` läuft in Schritt 1 als Regressionswächter (verdict muss `keine_verschlechterung` sein) → sonst **Stop**.
 - Bundespolitik bleibt für **alle** Profile sichtbar (5 always_on-Kernwege + bund-basis).
 

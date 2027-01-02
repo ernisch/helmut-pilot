@@ -4,12 +4,10 @@ Stand: read-only reproduziert aus Produktionsdaten. **Keine** Production-Änderu
 kein Deploy, keine Quellenaktivierung. Der Fix liegt ausschließlich im Feature-Branch.
 
 ## Genaue Ursache
-Der Ausschuss-Reiter zeigte für den Pilotmandanten (Ausschuss „Arbeit und Soziales") nur **1** Vorgang, obwohl
+Der Ausschuss-Reiter zeigte für den Pilotmandanten (Ausschuss privat) nur **1** Vorgang, obwohl
 19 echte, strukturell verankerte Ausschuss-Signale vorlagen. Ursache: `radarState.js` verglich
-den Ausschuss mit rohem `slug()` (`"arbeit und soziales"` ≠ `"ausschuss fuer arbeit und
-soziales"`), während das Matching (`matching.js`) für die Erzeugung der `matched_features`
-bereits zentral `normalizeCommittee`/`slugCommittee` nutzt, das Schreibvarianten wie „Ausschuss
-für Arbeit und Soziales", „Bundestagsausschuss für Arbeit und Soziales" und „Sozialausschuss"
+den Ausschuss mit rohem `slug()` (Kurzform ≠ Langform), während das Matching (`matching.js`) für die Erzeugung der `matched_features`
+bereits zentral `normalizeCommittee`/`slugCommittee` nutzt, das Schreibvarianten wie verschiedene Lang- und Kurzformen
 korrekt auf denselben kanonischen Schlüssel abbildet. Radar verwarf dadurch jeden korrekt
 gematchten Ausschuss-Treffer wieder, dessen KO-Schreibweise vom Profilfeld abwich — strukturell
 identisch zum bereits behobenen Partei-Fall (B1).
@@ -34,7 +32,7 @@ entwicklung`, `recht`↔`menschenrechte`, `digitales`↔`digitales und verkehr`,
 ## Wichtige Design-Entscheidung: Ranking-Neutralität
 Ein erster Korrekturversuch (Kollisionsfix direkt in `normalizeCommittee`) wurde **verworfen**,
 weil er nachweislich Ranking-Nebenwirkungen hatte: „Neue Dynamiken" verschob sich für den Piloten von
-**7 auf 8** Signale — obwohl der eigene Ausschuss des Piloten („Arbeit und Soziales") von keiner der 6
+**7 auf 8** Signale — obwohl der eigene Ausschuss des Piloten (privat) von keiner der 6
 Kollisionen betroffen ist. Ursache: `normalizeCommittee`/`slugCommittee` speisen über
 `knowledgeObjectWeightedTokens`/`profileWeightedTokens` den geteilten Feature-Vektor-Raum
 (Kosinus-Ähnlichkeit), der den Top-50-Relevanz-Cut in `decideForUser` bestimmt — eine Änderung
@@ -65,10 +63,8 @@ oder den Ausschuss-Funktionen — strukturell unberührt.
 `vg-destabilisiert`, `vg-0362b11ce5daab502d72b364`, `vg-arbeitsmarkt`, `vg-arbeitsrecht`,
 `vg-behindertenrechtskonvention`, `vg-bürgergeld`, `vg-digitalisierung`, `vg-eigenverantwortung`,
 `vg-fcbc7c45c29ae0de58406c2e`, `vg-gewerkschaft`, `vg-renteneintrittsmodelle`, `vg-teilhabe`,
-`vg-zuzahlungsfalle`, `vg-deutsche`. Alle tragen „Ausschuss für Arbeit und Soziales" bzw.
-„Bundestagsausschuss für Arbeit und Soziales" **strukturell** in `ko.ausschuesse` (nicht nur
-`mentioned_committees`), meist mit BMAS als Akteur, Themen genau im Fokus des Piloten (Bürgergeld,
-Rente, Arbeitsmarkt, Tarifbindung, Arbeitsschutz, Teilhabe/Inklusion).
+`vg-zuzahlungsfalle`, `vg-deutsche`. Alle tragen den Ausschuss (privat) **strukturell** in `ko.ausschuesse` (nicht nur
+`mentioned_committees`), meist mit dem Fachministerium als Akteur, Themen genau im Fokus des Piloten (privat).
 
 **Gruppe 2 — naheliegende Kurzform, thematisch eindeutig Bund (1 von 19):** `vg-gesundheit`
 („Arbeits- und Sozialausschuss" + Koalitionsausschuss-Reformpaket zu Steuern/Gesundheit/Rente/
@@ -122,8 +118,7 @@ Bestandssuiten unverändert grün: `radar-party-normalization` 31/31, `radar-sta
 
 ## Erneute Preview-Prüfung
 Nach Rebuild des Branch-Previews erwartet: Ausschuss-Reiter zeigt **12 Vorgänge** (statt 1),
-alle mit Bezug „Arbeit und Soziales" (BMAS-Themen, Bürgergeld, Rente, Arbeitsmarkt,
-Tarifbindung, Gesundheitsreform-Berührung). Partei bleibt korrekt leer, Wahlkreis bleibt leer,
+alle mit Bezug zum Ausschuss (privat). Partei bleibt korrekt leer, Wahlkreis bleibt leer,
 „Neue Dynamiken" weiterhin 7 Signale (identisch zu vorher), Lage/Helmut/Büro unverändert.
 
 ## Grenzen (verbindlich eingehalten)

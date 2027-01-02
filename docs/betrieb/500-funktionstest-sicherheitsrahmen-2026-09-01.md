@@ -4149,7 +4149,7 @@ ersetzt, blieb sie ohne Wirkung. Betroffen waren **alle fünf** aktiven Profile:
 | Profil | `ausschuesse` vorher (relational, wirksam) | `stellvertretende_ausschuesse` vorher |
 |---|---|---|
 | `annika-klose` | `{Gesundheit, Europäische Union, Kultur und Medien}` | `{}` |
-| `pilotmandat` | `{Arbeit und Soziales}` — **korrekt** | `{}` |
+| `pilotmandat` | Ausschüsse privat — **korrekt** | `{}` |
 | `helmut-kleebank` | `{Finanzen, Haushalt}` | `{}` |
 | `ottilie-paola-klein-2` | `{Gesundheit, Digitales, Bildung, Forschung und Technikfolgenabschätzung}` | `{}` |
 | `ruppert-st-we` | `{Haushalt}` | `{}` |
@@ -4165,7 +4165,7 @@ Bereitschaftsprüfung — auflösbar ist nicht dasselbe wie richtig.
 | Profil | `ausschuesse` nachher | `stellvertretende_ausschuesse` nachher |
 |---|---|---|
 | `annika-klose` | `{Ausschuss für Arbeit und Soziales}` | `{Finanzausschuss}` |
-| `pilotmandat` | **unverändert** `{Arbeit und Soziales}` | `{Ausschuss für Wirtschaft und Energie, Ausschuss für Digitales und Staatsmodernisierung}` |
+| `pilotmandat` | **unverändert** Ausschüsse privat | Ausschüsse privat |
 | `helmut-kleebank` | `{Ausschuss für Wirtschaft und Energie, Ausschuss für Umwelt, Klimaschutz, Naturschutz und nukleare Sicherheit}` | **unverändert** `{}` |
 | `ottilie-paola-klein-2` | `{Ausschuss für Kultur und Medien, Ausschuss für Arbeit und Soziales}` | `{Ausschuss für die Angelegenheiten der Europäischen Union, Finanzausschuss}` |
 | `ruppert-st-we` | `{Petitionsausschuss}` | `{Ausschuss für Forschung, Technologie, Raumfahrt und Technikfolgenabschätzung, Haushaltsausschuss, Ausschuss für Wohnen, Stadtentwicklung, Bauwesen und Kommunen}` |
@@ -4242,7 +4242,7 @@ gegen den vorbereiteten Bericht bestätigt · Sicherung `node scripts/backup-exp
 ebenso `Finanzen` und `Haushalt Themenradar`; neu treten
 `Ausschuss für Wirtschaft und Energie`, `Ausschuss für Arbeit und Soziales`,
 `Ausschuss für Kultur und Medien` und `Petitionsausschuss Themenradar` auf.
-`Arbeit und Soziales Themenradar` (pilotmandat) bleibt unverändert. Liefert ein neues
+Das Themenradar von `pilotmandat` (Ausschuss privat) bleibt unverändert. Liefert ein neues
 Langform-Radar dauerhaft 0 Treffer, ist die exakte Suchphrase zu eng — dann ist der Rückfall
 auf die Kurzform zu erwägen.
 

@@ -238,10 +238,10 @@ ausschließlich 34 · `decisions`-Abgleich 10/10 exakt.
 
 Genau ein Beleg fehlte: **ein vollständig abgeschlossener regulärer Lauf des
 Pilotmandanten nach dem Deployment**, mit Ablösung seiner **2** falschen Alt-Zeilen
-(darunter der **Rang-1**-Fall „Betrifft deinen Ausschuss Arbeit und Soziales und
-deine Partei Die Linke." auf einem Vorgang der Ebene `land`) und 0 neuen falschen
+(darunter der **Rang-1**-Fall „Betrifft deinen Ausschuss (privat) und
+deine Partei (privat)." auf einem Vorgang der Ebene `land`) und 0 neuen falschen
 Belegen. **Am 2026-07-31 um 16:04:28 UTC ist er eingetreten** — die Rang-1-Karte
-trägt jetzt „Betrifft deine Partei Die Linke.". Vollständige Messung: §6d.
+trägt jetzt „Betrifft deine Partei (privat).". Vollständige Messung: §6d.
 
 Stand der 5 falschen Alt-Zeilen (alle `aktuell=true`, alle vor dem Deployment
 gerechnet, **unverändert sichtbar**): 2 beim Pilotmandanten (Ränge 1 und 15,
@@ -337,8 +337,8 @@ kein manueller Lauf, kein Trigger, kein Schreibzugriff.**
 | Rezeptversion der Zeilen | `legacy_relevance_v1` | **`legacy_relevance_v2`** |
 | Eingabefingerabdruck | `160cd166…` | **`56d40016…`** (gewechselt) |
 | Laufzeile | 2026-07-30 07:56:54, `wiederholungen=1` (idempotent — genau B25-2) | 2026-07-31 16:04:28, **`wiederholungen=0`, 20 Zeilen veröffentlicht** |
-| falsche Ausschussbelege | **2** (Rang 1 und 15, Vorgangsebene `land`, „Arbeit und Soziales") | **0** |
-| Rang-1-Begründung | „Betrifft deinen Ausschuss Arbeit und Soziales und deine Partei Die Linke." | **„Betrifft deine Partei Die Linke."** |
+| falsche Ausschussbelege | **2** (Rang 1 und 15, Vorgangsebene `land`, Ausschuss privat) | **0** |
+| Rang-1-Begründung | „Betrifft deinen Ausschuss (privat) und deine Partei (privat)." | **„Betrifft deine Partei (privat)."** |
 
 **23 von 23 Prüfungen grün** — regulärer Cron-Auslöser · vollständig abgeschlossen ·
 aktives Bundestagsmandat · **echte neue Generation** (nicht `wiederholungen+1`) ·

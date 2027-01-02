@@ -81,14 +81,14 @@ Modelltext.
 
 | Stufe | Feeds | Stände | Artikel* |
 | --- | --- | ---: | ---: |
-| Kernmandat (Ausschuss + Stellvertretung) | Arbeit/Soziales 8, Wirtschaft/Energie 14, Digitales 6 | 28 | 19 |
+| Kernmandat (Ausschuss + Stellvertretung) | Ausschüsse privat (8, 14 und 6) | 28 | 19 |
 | Vorbereitete Fachpakete | Finanzen 8, Verkehr 12, Umwelt 11, Wohnen 6 | 37 | 19 |
 | Politisches Umfeld | Auswärtiges 14, Gesundheit 13+1 DIP, Inneres 12, Bildung/Familie 10, Recht/Verbraucherschutz 9+2 DIP, Wirtschaftliche Zusammenarbeit 6, Verteidigung 4, Tourismus 2, Haushalt 1, Kultur/Medien 1, Landwirtschaft 1 | 76 | 43 |
 
 \* Artikelzahlen je Stufe überlappen; global sind es 76 Artikel (74 Vertrag + 2 DIP).
 
-Einordnung: Pilotmandat führt den Ausschuss Arbeit und Soziales; Stellvertretung
-Wirtschaft und Energie sowie Digitales. Finanzen, Verkehr, Umwelt und Wohnen
+Einordnung: Pilotmandat: Ausschüsse privat, ordentlich und stellvertretend.
+Finanzen, Verkehr, Umwelt und Wohnen
 sind als Fachpakete vorbereitet, aber nicht aktiv. Die übrigen Ausschüsse sind
 Teil der 24 amtlichen Pflichtfeeds und damit politisches Umfeld, nicht
 Kernmandat. **Keine Lücke betrifft eine mandatsfremde Quelle.** Neun der 16

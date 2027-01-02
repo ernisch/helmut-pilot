@@ -52,7 +52,7 @@ Alle 13 Eckdaten wurden gegen `quellen-audit.csv`, Code und DB geprüft — **al
 | 2 | 157 Einträge (13 ältere mit Docs) | ✅ CSV: 157 Zeilen, 13× `im_katalog=nein` (9× `<pilot-mandats-id>-news-*`, 4× `test-mdb-news-*`) — dazu `dip` als 14. Sonderfall (gewollt aktiv, nicht als Katalogeintrag geführt) |
 | 3 | 53 neutrale Bundesquellen | ✅ CSV/Bericht: `gate=neutral` = 53 |
 | 4 | 84 fachlich tiefe Quellen (fast nur Arbeit&Soziales) | ✅ `gate=thema:social` = 84 |
-| 5 | wenige regionale Quellen (Region des Pilotmandanten) | ✅ nur 4 (Niedersachsen) überleben Kuratierung |
+| 5 | wenige regionale Quellen (Region des Pilotmandanten) | ✅ nur 4 (Land privat) überleben Kuratierung |
 | 6 | keine Landtags-/Landesregierungsabdeckung | ✅ 0 Landes-Crawlquellen |
 | 7 | viele Quellen über Google News | ✅ 135/144 via `GoogleNews-RSS` |
 | 8 | mehrere hochwertige Direktquellen ohne Dokumente | ✅ 6 Direkt-Feeds mit 0 Docs |

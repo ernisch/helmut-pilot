@@ -479,7 +479,7 @@ Bestandsprofile repariert**, ausschließlich Felder mit Status `belegt` aus dem 
 `scripts/fixtures/profil-reparatur-2026-08-04.js`, angewendet über dessen getestete idempotente Funktion
 `wendeReparaturAn`: `annika-klose` (committees → Arbeit und Soziales; deputyCommittees → Finanzausschuss;
 function/role → Obfrau; reportingTopics → leer, Rollenfloskeln entfernt) · `pilotmandat` (deputyCommittees →
-Wirtschaft und Energie + Digitales/Staatsmodernisierung) · `helmut-kleebank` (committees → Wirtschaft und
+Ausschüsse privat) · `helmut-kleebank` (committees → Wirtschaft und
 Energie + Umwelt/Klimaschutz) · `ottilie-paola-klein-2` (committees → Kultur und Medien + Arbeit und Soziales;
 deputyCommittees → EU + Finanzausschuss; constituency → Berlin-Neukölln) · `ruppert-st-we` (committees →
 Petitionsausschuss; deputyCommittees → Forschung/Technologie/Raumfahrt/TA + Haushaltsausschuss +
@@ -5601,7 +5601,7 @@ Markierung in einer mandantenneutralen Tabelle wirkt für alle künftigen Mandan
   belegten Ausnahmen**, Ausschüsse **24/24**, Fraktionen **5/5**.
 - **Gefundene Lücken (6, davon 3 behoben):**
   1. **V-3 (behoben):** Das neutrale Pflicht-Basispaket enthielt nur **22 der 23** ständigen
-     Bundestagsausschüsse — es fehlte genau der Ausschuss für Arbeit und Soziales, der
+     Bundestagsausschüsse — es fehlte genau ein Ausschuss (privat), der
      ausschließlich im **Themenpaket** lag. Jedes andere Mandat hätte 22 von 23 bekommen, und die
      Lücke wäre der Profilform des Pilotmandats gefolgt, obwohl `bund-basis` „alle Ausschuesse"
      zusagt. Behoben über die Paketableitung: **+1** `package_paths`-Zeile, **0** neue Abrufwege,

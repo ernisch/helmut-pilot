@@ -88,7 +88,7 @@ Briefing-Grundlage.
 
 ## Mandatsbezug Pilotmandat
 
-Kernmandate: Arbeit/Soziales, Wirtschaft/Energie, Digitales.
+Kernmandate: Ausschüsse privat.
 Die 20 referenzierten Fehljobs liegen **ausserhalb** dieser Kerne: Forschung
 (4), Verteidigung (3), Auswaertiges (2), je 1 Tourismus, Umwelt, wirtschaftl.
 Zusammenarbeit, Inneres, Menschenrechte.

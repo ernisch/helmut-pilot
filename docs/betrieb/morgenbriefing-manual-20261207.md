@@ -69,12 +69,12 @@ neuer Tagesanlass — Stand in der Lage". `pruefung.fehler =
   07.12. 09:57Z.
 - Angezeigt im **gespeicherten Nachweis** (`?tag=…`): `stale`, 0 Artikel,
   0 Erwähnungen, 3 Dynamiken, Stand 04.12. 07:54Z.
-- **Partei ist korrekt:** `mandate_profiles` `pilotmandat` = Die Linke/Die Linke;
-  `decisions` matchen `type: partei` ausschließlich „Die Linke“ (0 SPD/CDU/AfD).
+- **Partei ist korrekt:** `mandate_profiles` `pilotmandat`: Partei privat;
+  `decisions` matchen `type: partei` ausschließlich die eigene Partei (keine fremde).
 - **Eigene Veröffentlichungen erscheinen im Live-Pfad:** Die Kunden-UI liest
   `/api/briefing/latest`; dieser Pfad ergänzt über
   `radar-veroeffentlichungen.ergaenze(...)` bis zu 3 eigene Originalmeldungen je
-  Reiter. Production-Beleg: 8 `linksfraktion`/dielinkebt.de-Dokumente
+  Reiter. Production-Beleg: 8 Dokumente der eigenen Fraktionsquelle
   (30.11.–02.12., `direct`) im 7-Tage-Fenster; gezielter Test 14/14 PASS.
 - **Ursache der früheren „0“:** Die Abnahme maß den gespeicherten Nachweis
   (`?tag=…`, bewusst ohne Live-Ergänzung). Im Stand gilt `anzeige.party = 0`,
@@ -116,7 +116,7 @@ neuer Tagesanlass — Stand in der Lage". `pruefung.fehler =
 - Alle vier Kundenausgaben vorhanden, sauber, quellenbelegt.
 - DB stabil, Ressourcen unauffällig, keine bezahlten Aufrufe.
 - **Kein bekannter verkaufsrelevanter Softwarefehler** aus diesem Lauf.
-- **Nachprüfung 07.12.:** Parteizugehörigkeit korrekt (Die Linke), eigene
+- **Nachprüfung 07.12.:** Parteizugehörigkeit korrekt (Partei privat), eigene
   Veröffentlichungen im Live-Pfad sichtbar; kein Codefix. Beleg:
   [Nachprüfung](radar-partei-und-warteschlange-20261207.md).
 
