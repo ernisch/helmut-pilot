@@ -19,7 +19,7 @@
 | **Stand** | 2026-07-16 |
 | **Geprüfter Commit** | `427295c` · `main` = Production |
 | **Grundlage** | `docs/helmut_datenmotor_audit.md` |
-| **Visuelle Fassung** | `docs/visual/helmut_datenmotor_umsetzungsplan.pdf` |
+| **Visuelle Fassung** | `docs/visual/helmut_datenmotor_audit.html` (PDF am 02.01.2027 entfernt) |
 | **Verbindliche Übergabe** | `docs/helmut_datenmotor_thread2_handoff.md` |
 
 ---

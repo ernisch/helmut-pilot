@@ -33,11 +33,10 @@
 | **Geprüfter Commit** | `427295c` · verifiziert = `main` = `origin/main` = Production |
 | **Auditstand** | **bestätigt aktuell** (siehe §0) |
 | **Grundlagen** | `docs/helmut_datenmotor_audit.md`, `docs/helmut_datenmotor_umsetzungsplan.md` |
-| **Visuelle Fassung** | `docs/visual/helmut_datenmotor_audit.pdf` (+ `…_umsetzungsplan.pdf`, `…_audit_und_umsetzungsplan.pdf`, `…audit.html`) |
+| **Visuelle Fassung** | `docs/visual/helmut_datenmotor_audit.html` (drei PDFs am 02.01.2027 entfernt) |
 
 > ### ⚠️ Statuskennzeichnung des PDF (verbindlich)
-> Die abgelegten PDFs (`docs/visual/helmut_datenmotor_audit.pdf`,
-> `…umsetzungsplan.pdf`, `…audit_und_umsetzungsplan.pdf`) sind ein **AUDITBERICHT
+> Die früher abgelegten PDFs (am 02.01.2027 entfernt) sind ein **AUDITBERICHT
 > und Umsetzungsplan** — sie beschreiben den *geprüften Ist-Zustand* und den
 > *Plan*. Sie sind **ausdrücklich NOCH NICHT das endgültige Betriebsdokument.**
 > Das endgültige Betriebsdokument (`docs/helmut_datenmotor_betriebslogik.md` +
