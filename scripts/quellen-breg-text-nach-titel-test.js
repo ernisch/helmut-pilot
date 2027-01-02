@@ -88,7 +88,7 @@ async function lauf(quelle, body, abrufMs = JETZT) {
     .map(item => ({ ...item, retrievedAt: iso(abrufMs) }));
   return P.HANDLER.source_fetch({ id: randomUUID(), tenantId: null, freshnessWindow: iso(JETZT).slice(0, 10) + "T00Z", firstDueAt: iso(JETZT),
     payload: { art: "geteilt", quelle } }, { env: ENV, now: Date.now, request: S.supabaseRequest, enqueue,
-    klassen: { belege: async () => ({ erlaubt: true, slot: "s" }), gebeFrei: async () => {} }, listFullProfiles: async () => [], hardeningConfig: () => ({}),
+    klassen: { belege: async () => ({ erlaubt: true, slot: "s" }), gebeFrei: async () => {} }, listFullProfiles: async () => [], 
     crawlAllSources: async () => ({ rawItems: items, results: [{ sourceId: quelle.id, ok: true, status: "ok", items }] }),
     persistRohdokumente: S.persistiereRohdokumenteWarteschlange, ladeRohdokumentStaende: S.ladeRohdokumentStaende
   }, { auftragsDeadlineMs: Date.now() + 120000 });

@@ -61,6 +61,24 @@ einen aktuellen Ausschussbeleg und passenden Mandatsbezug. Eine nicht eindeutig
 einer Drucksache zugeordnete Frist bei mehreren Drucksachen bleibt beim TOP
 und begründet keine vorgangsbezogene Frist.
 
+Nachtrag 02.01.2027: Jede Briefingkarte zeigt höchstens einen nächsten amtlichen Termin
+(`lib/helmut/briefing-amtlicher-termin.js`). Er entsteht nur aus der wörtlichen Drucksachennummer
+der Tagesordnung, wird bei jedem Lesen gegen den aktuellen Terminstand neu bestimmt und entfällt
+bei Absage, ungeklärter Änderung, Mehrdeutigkeit oder einem Stand älter als 24 Stunden.
+Eine „Änderungs-/Ergänzungsmitteilung“ gilt nur als Ergänzung, wenn ihr ganzer Text aus bekannten
+Mustern besteht (`lib/helmut/quellen-bundestag-mitteilung.js`, abgeleitet aus drei aufgezeichneten
+Mitteilungen zweier Ausschüsse). Bleibt Text unerklärt, hat die Sitzung keinen Termin und keinen
+Tagesauftrag. Ausnahme sind Titel und Namen einer neuen Vorlage: Sie sind frei formuliert und werden nur
+gegen eine Wortliste geprüft. Ein Hinweis ohne diese Wörter fiele dort nicht auf.
+Eine andere Uhrzeit gilt nur mit dem Satz „Der Sitzungsbeginn wird von … Uhr auf … Uhr geändert“, der an
+die vorige Fassung anschließt, auch bei einer Neufassung. Weicht die Uhrzeit im Listeneintrag ab, entfällt
+der Termin, bis eine Mitteilung genau diese Uhrzeit erklärt. In Tagesordnungen selbst erkennt der Leser
+abgesetzte Punkte an einer Wortliste. Aus dem PDF einer Tagesordnung hält er den Termin zurück, wenn vor dem
+ersten TOP eindeutig die Sitzung oder ihr Beginn abgesagt oder geändert wird (bekannte Sätze, „Sitzung
+entfällt/abgesagt“ in eigener Zeile, neuer Beginn oder Termin). Andere Formulierungen erkennt er nicht,
+auch nicht „ENTFÄLLT“ oder „Anhörung entfällt“ ohne das Wort Sitzung. Einen anderen Raum im Kopf einer
+Mitteilung erkennt er nicht.
+
 ## Gebundene Katalogaktivierung
 
 Vorwert in Helmut-Production `ddckuvvpcytqbyfmbvie` am 18.11.2026 rein lesend

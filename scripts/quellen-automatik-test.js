@@ -62,7 +62,7 @@ function welt() {
       offene: async ({ bisTag }) => { w.offeneTags.push(bisTag); return { plaene: w.alt, weitereVorhanden: false }; } },
     request: async (url, options) => {
       assert.equal(options, undefined, "Entscheidung darf ausschliesslich lesen"); w.reads.push(url);
-      if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) return w.konten || (w.verbraucht ? [
+      if (url.startsWith("/rest/v1/helmut_anbieter_fenster?")) return (typeof w.konten === "function" ? w.konten(url) : w.konten) || (w.verbraucht ? [
         { schluessel: "quellenarbeit|fenster", verbraucht: w.verbraucht },
         ...(url.includes("reservierte-sekunden") ? [{ schluessel: "quellenarbeit|reservierte-sekunden",
           verbraucht: w.sekunden ?? w.verbraucht * 300 }] : []),
@@ -78,7 +78,8 @@ function welt() {
         return w.fehlgeschlagen.filter(j => orFilterLiest(j, url)).slice(0, 20);
       }
       assert.match(url, url.includes("job_type=in.") ? /limit=101/ : /limit=1/);
-      return url.includes("job_type=in.") ? w.faellig : w.offen.filter(j => orFilterLiest(j, url)).slice(0, 1);
+      const bis = /due_at\.lte\.([^),]+)/.exec(decodeURIComponent(url))?.[1];
+      return url.includes("job_type=in.") ? w.faellig.filter(j => !j.due_at || Date.parse(j.due_at) <= Date.parse(bis)) : w.offen.filter(j => orFilterLiest(j, url)).slice(0, 1);
     }
   };
   w.pruefe = (env = ENV, ganztags = false, reparatur = null) => pruefe({ env, now: w.now, deps: w.deps, ganztags, reparatur });
@@ -120,7 +121,8 @@ async function main() {
       if (url.pathname === "/rest/v1/helmut_jobs") {
         assert.equal(opts.method, "GET");
         assert.equal(url.searchParams.get("limit"), "1");
-        return w.faellig;
+        const bis = /due_at\.lte\.([^),]+)/.exec(url.searchParams.get("or"))[1];
+        return w.faellig.filter(j => !j.due_at || Date.parse(j.due_at) <= Date.parse(bis));
       }
       assert.equal(url.pathname, "/rest/v1/helmut_store");
       const methode = opts.method || "GET";
@@ -131,14 +133,14 @@ async function main() {
         assert.match(url.searchParams.get("id"), /^eq\./);
         assert.equal(url.searchParams.get("data->>beobachtetAm"), "lt." + body.data.beobachtetAm);
         const ersatz = url.searchParams.get("or");
-        const positiv = body.data.entscheidung === "automatik-erledigt";
+        const ruhe = ["automatik-erledigt", "automatik-wartet"], positiv = ruhe.includes(body.data.entscheidung);
         const nachNeustart = positiv ? ",data->>beobachtetAm.lt." + new Date(prozessStartMs).toISOString() : "";
         assert.equal(url.searchParams.get("select"), "id,data");
         assert.equal(ersatz, "(data->>slot.lt." + body.data.slot
-          + ",and(data->>slot.eq." + body.data.slot + ",data->>entscheidung.eq.automatik-erledigt" + nachNeustart + ")"
+          + ",and(data->>slot.eq." + body.data.slot + ",data->>entscheidung.in.(" + ruhe.join(",") + ")" + nachNeustart + ")"
           + ",data->>beobachtetAm.eq." + body.data.beobachtetAm + ")");
         if (!istwert || istwert.data.beobachtetAm >= body.data.beobachtetAm) return [];
-        const gleicherSlot = istwert.data.slot === body.data.slot && istwert.data.entscheidung === "automatik-erledigt"
+        const gleicherSlot = istwert.data.slot === body.data.slot && ruhe.includes(istwert.data.entscheidung)
           && (!positiv || Date.parse(istwert.data.beobachtetAm) < prozessStartMs);
         if (istwert.data.slot >= body.data.slot && !gleicherSlot) return [];
         istwert = { ...istwert, data: body.data, updated_at: body.data.beobachtetAm };
@@ -168,7 +170,7 @@ async function main() {
     const kritisch = ["auftraege-terminal-offen", "warteschlange-kritisch"];
     const veraltet = ["auftraege-terminal-offen", "quellenlauf-veraltet", "warteschlange-kritisch"];
     const beobachte = async ({ zeit = datum("22:42:00"), release = commit, crawl = alt,
-      lese = request, pruefe = () => w.pruefe(env, true), konfig = env,
+      lese = request, pruefe = ({ now }) => { if (now) w.setze(now()); return w.pruefe(env, true); }, konfig = env,
       leseWorker = () => ({ version: 1, commit: release, instanz, gestartetMs: Date.parse(datum("20:55:00")),
         beobachtetMs: Date.parse(datum("22:40:00")) }) } = {}) => {
       w.setze(zeit);
@@ -205,6 +207,35 @@ async function main() {
       veraltet, "Ein erst nach dem Bedarfsentscheid fälliger Auftrag erhält die Warnung");
     w.offen = w.faellig = [];
     assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Neuer Slot ohne passenden Beleg");
+
+    // 01.01.2027, lokaler Wochenlauf: Tagsüber warten geplante Aufträge auf ihre Uhrzeit. Das ist Ruhe, kein Stillstand.
+    const erledigtBeleg = istwert, wartend = { id: "spaeter", job_type: "source_fetch", status: "wartend", attempts: 0, max_attempts: 3,
+      due_at: datum("23:30:00") };
+    istwert = undefined;
+    w.offen = [wartend];
+    w.setze(datum("22:30:06"));
+    const tickSignal = new AbortController();
+    await betreibe({ signal: tickSignal.signal, jetzt: w.now, pause: async () => tickSignal.abort(),
+      lauf: () => w.gate(() => assert.fail("Kein Abruf vor der geplanten Zeit"), null, true),
+      log: () => {}, retention: async () => assert.fail("Keine Retention"),
+      speichereQuellenstatus: args => leerlauf.schreibe({ ...args, env, request, instanz, prozessStartMs }) });
+    assert.equal(istwert.data.entscheidung, "automatik-wartet");
+    assert.deepEqual(await beobachte(), kritisch, "Geplante Ruhe bis zum nächsten Termin ist kein veralteter Quellenlauf");
+    // Gegenproben: Ein echter Stillstand meldet sich weiter.
+    assert.deepEqual(await beobachte({ leseWorker: () => null }), veraltet, "Der Worker läuft nicht mehr");
+    assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Der Worker hat den nächsten Termin ausgelassen");
+    assert.deepEqual(await beobachte({ crawl: { ...alt, status: "failed" } }), veraltet, "Der letzte Lauf ist gescheitert");
+    assert.deepEqual(await beobachte({ pruefe: async () => ({ erlaubt: false, grund: "automatik-startfehler" }) }), veraltet,
+      "Die Automatik hat nach einem Fehler angehalten");
+    w.offen = w.faellig = [{ ...wartend, due_at: datum("22:35:00") }];
+    assert.deepEqual(await beobachte(), kritisch, "Erst nach dem Slot fällig: Der nächste Slot um 22:45 holt den Auftrag");
+    assert.deepEqual(await beobachte({ zeit: datum("22:57:00") }), veraltet, "Der nächste Slot hat ihn nicht geholt");
+    w.offen = w.faellig = [{ ...wartend, due_at: datum("22:30:00") }];
+    assert.deepEqual(await beobachte(), veraltet, "Ein beim Slot schon fälliger Auftrag bleibt liegen");
+    assert.deepEqual(await beobachte({ pruefe: async () => ({ erlaubt: false, grund: "automatik-wartet" }) }), veraltet,
+      "Ein erst nach dem Bedarfsentscheid fälliger Auftrag erhält die Warnung");
+    w.offen = w.faellig = [];
+    istwert = erledigtBeleg;
 
     const alterProzess = prozessStartMs;
     const neustart = Date.parse(datum("22:30:08"));
@@ -272,7 +303,7 @@ async function main() {
       if (url.pathname === "/rest/v1/helmut_jobs") {
         assert.equal(opts.method, "GET");
         assert.match(url.searchParams.get("or") || "", /status\.eq\.wartend/);
-        assert.ok(url.searchParams.get("or").includes("due_at.lte." + iso(w.now())));
+        assert.ok(url.searchParams.get("or").includes("due_at.lte." + istwert.data.beobachtetAm), "Maßgeblich ist der Zeitpunkt der Workerprüfung");
         return w.faellig;
       }
       assert.equal(url.pathname, "/rest/v1/helmut_store");
@@ -713,7 +744,7 @@ async function main() {
     const quelle = { ...person, rssUrl: archive, rssUrls: [archive] };
     const alt = { jobType: "source_fetch", idempotencyKey: "archiv", tenantId: "fixture", priority: 300, maxAttempts: 3,
       freshnessWindow: altTag + "T00Z", dueAt: altTag + "T03:00:00Z",
-      payload: { art: "person-archiv", quelle: { ...quelle, name: "Mara Beispiel News-Suche" } } };
+      payload: { art: "person-archiv", quelle } };
     const auftrag = { ...alt, dueAt: tag + "T03:15:00Z", payload: { ...alt.payload, quelle } };
     const manifestHash = "c".repeat(64), fehlerCommit = "a".repeat(40), fixCommit = "b".repeat(40);
     w.plan = { tag, manifestHash, zustand: "offen", cursor: 0, auftraege: [auftrag] };
@@ -754,7 +785,7 @@ async function main() {
     w.laufendeJobs = [];
     alt.payload.quelle = { ...alt.payload.quelle, url: "https://example.invalid/andere-quelle" };
     assert.equal((await pruefen()).erlaubt, false);
-    alt.payload.quelle = { ...quelle, name: "Mara Beispiel News-Suche" };
+    alt.payload.quelle = quelle;
     const vorher = structuredClone(w.plan);
     const verbucht = [];
     w.reserviere = ({ schluessel }) => {
@@ -889,6 +920,68 @@ async function main() {
     for (const suffix of ["03:00", "admin|2026-11-11|nonce"]) {
       const w = welt(); w.konten = [{ schluessel: "quellenarbeit|slot|" + suffix, verbraucht: 1 }];
       assert.equal((await w.pruefe()).grund, "automatik-unbekannt");
+    }
+  });
+  // Vorfall 02.01.2027: Der Slot war gebucht, die Fensterbuchung scheiterte am Neustart der Datenbank.
+  const KONTO = "quellenarbeit|", SEKUNDEN = KONTO + "reservierte-sekunden";
+  const kontenAus = zaehler => url => [...zaehler].filter(([k]) => (k === SEKUNDEN) === url.includes("reservierte-sekunden"))
+    .map(([schluessel, verbraucht]) => ({ schluessel, verbraucht }));
+  const stoerfall = ({ slots = ["00:00", "00:15", "00:30"], fenster = 2, sekunden = 600, laeufe, jetzt = "00:45:05" } = {}) => {
+    const w = welt(); w.setze(`2026-11-11T${jetzt}Z`);
+    w.plaene = new Map([["2026-11-11", planOffen()]]);
+    w.laeufe = laeufe || [tagesLauf("cron-crawl-a", Date.parse("2026-11-11T00:00:05Z")), tagesLauf("cron-crawl-b", Date.parse("2026-11-11T00:15:05Z"))];
+    w.konten = kontenAus(new Map([...slots.map(s => [KONTO + "slot|" + s, 1]), [KONTO + "fenster", fenster],
+      ...(sekunden === null ? [] : [[SEKUNDEN, sekunden]])]));
+    return w;
+  };
+  await check("Ein Slot ohne gestartete Arbeit gilt als verloren, der nächste reguläre Slot läuft", async () => {
+    for (const extra of [{}, { fenster: 3 }]) for (const ganztags of [true, false])
+      assert.equal((await stoerfall(extra).pruefe(ENV, ganztags)).grund, "automatik-restarbeit", JSON.stringify(extra));
+    const erster = stoerfall({ slots: ["00:00"], fenster: 0, sekunden: null, laeufe: [], jetzt: "00:15:05" }); erster.plaene = new Map();
+    assert.equal((await erster.pruefe(ENV, true)).grund, "automatik-erster-start");
+    const admin = stoerfall({ slots: ["admin|2026-11-11|nonce", "00:15", "00:30"] });
+    admin.laeufe[0] = tagesLauf("admin-quellen-2026-11-11-nonce", Date.parse("2026-11-11T00:05:00Z"));
+    assert.equal((await admin.pruefe(ENV, true)).grund, "automatik-restarbeit");
+  });
+  await check("Jede andere Unstimmigkeit hält weiter an", async () => {
+    const lauf = (id, zeit, ...rest) => tagesLauf(id, Date.parse(`2026-11-11T${zeit}Z`), ...rest);
+    const a = lauf("cron-crawl-a", "00:00:05"), b = lauf("cron-crawl-b", "00:15:05");
+    for (const [name, extra] of Object.entries({
+      "Fenster größer als Slots": { fenster: 4 }, "Fenster kleiner als Läufe": { fenster: 1 },
+      "Absturz nach voller Buchung ohne Startquittung": { fenster: 3, sekunden: 900 },
+      "Sekunden ohne Fenster": { sekunden: 900 }, "Läufe ohne Sekunden": { sekunden: 300 }, "Sekundenkonto fehlt": { sekunden: null },
+      "Viertelstunde des Slots läuft noch": { jetzt: "00:44:00" }, "offener Betreiberslot": { slots: ["00:00", "00:15", "admin|2026-11-11|nonce"] },
+      "Lauf ohne eigenen Slot": { laeufe: [a, lauf("cron-crawl-c", "00:45:01", "success", { finishedAt: "2026-11-11T00:45:02Z" })] },
+      "zwei Läufe im selben Slot": { laeufe: [a, lauf("cron-crawl-c", "00:01:05")] }, "doppelte Kennung": { laeufe: [a, { ...b, runId: a.runId }] },
+      "laufender Lauf": { laeufe: [a, { ...lauf("cron-crawl-c", "00:30:05"), startedAt: "2026-11-11T00:40:00Z", status: "running", finishedAt: null }], slots: ["00:00", "00:15", "00:30"] }
+    })) assert.equal((await stoerfall(extra).pruefe(ENV, true)).grund, "automatik-unbekannt", name);
+    const fehler = stoerfall({ laeufe: [a, { ...b, status: "failed", fehlerklasse: "unbekannt" }] });
+    assert.equal((await fehler.pruefe(ENV, true)).grund, "automatik-startfehler", "Der letzte Lauf zählt weiter");
+  });
+  await check("Ausfall an jeder Buchung: kein Slot arbeitet doppelt, kein Deckel wird überschritten", async () => {
+    for (let stelle = 0; stelle < 3; stelle++) for (const gebucht of [false, true]) {
+      const w = welt(), zaehler = new Map(), gearbeitet = []; w.setze("2026-11-11T00:00:05Z");
+      w.plaene = new Map(); w.konten = kontenAus(zaehler);
+      let slot = 0, aufruf;
+      w.reserviere = async ({ schluessel, menge, grenzeTag }) => {
+        const gestoert = slot % 3 === 1 && aufruf++ === stelle, neu = (zaehler.get(schluessel) || 0) + menge;
+        if (gestoert && !gebucht) return { verfuegbar: false, erlaubt: false };
+        if (neu > grenzeTag) return { verfuegbar: true, erlaubt: false, grund: "tagesgrenze" };
+        zaehler.set(schluessel, neu);
+        return gestoert ? { verfuegbar: false, erlaubt: false } : { verfuegbar: true, erlaubt: true };
+      };
+      for (; slot < 30; slot++) for (let tick = 0; tick < 2; tick++) {
+        w.setze(Date.parse("2026-11-11T00:00:05Z") + slot * 900000 + tick * 30000); aufruf = 0;
+        await w.gate(async () => { gearbeitet.push(slot); w.plaene.set("2026-11-11", planOffen());
+          w.laeufe.push(tagesLauf("cron-crawl-" + slot, w.now(), "success", { finishedAt: new Date(w.now()).toISOString() })); return { ok: true }; }, null, true);
+      }
+      const name = `Stelle ${stelle}, gebucht ${gebucht}`, erholt = !(stelle === 2 && gebucht);
+      assert.equal(new Set(gearbeitet).size, gearbeitet.length, name);
+      assert.ok(zaehler.get(KONTO + "fenster") <= 96 && zaehler.get(SEKUNDEN) <= 28800, name);
+      assert.ok(zaehler.get(SEKUNDEN) >= gearbeitet.length * 300 && zaehler.get(KONTO + "fenster") >= gearbeitet.length, name);
+      assert.ok([...zaehler].filter(([k]) => k.startsWith(KONTO + "slot|")).every(([, n]) => n === 1), name);
+      // Ist die dritte Buchung ohne Antwort angekommen, fehlt jeder Beleg, dass keine Arbeit begann.
+      assert.ok(erholt ? gearbeitet.length >= 15 : gearbeitet.length === 1, `${name}: ${gearbeitet}`);
     }
   });
   await check("Claimfaehigkeit: ausgeschaltete Abruftypen und erschoepfte Versuche starten keine Arbeit", async () => {

@@ -5,6 +5,8 @@
 // Prueft: die 6 Ansichten, ehrliche Leerzustaende (Tabellen nicht migriert / Metriken leer),
 // keine erfundenen Zahlen, kuratierter (entrauschter) Pruefbedarf.
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
 const pp = require("../lib/helmut/quellenarchitektur/profile-packages");
 const qw = require("../lib/helmut/quellenarchitektur/quality-watchdog");
@@ -49,11 +51,10 @@ const berlinRegion = lp.pakete.find(p => p.key === "regional-berlin");
 // Das Regionalpaket trägt seit dem 31.12.2026 genau einen Weg: die vorbereiteten Pressemitteilungen des Amtes für Statistik.
 // Er ist ausgeschaltet, zählt nicht als gesund und schließt keine der 17 Lücken.
 const berlinRegionWege = M.packagePaths.filter(p => p.package_id === "pkg-regional-berlin").map(p => M.retrievalPaths.find(w => w.id === p.retrieval_path_id));
-check("Berlin meldet alle 17 Lücken einschließlich Regionalbedarf; pausierte Kalender sind keine Versorgung",
+check("Berlin meldet alle 17 Lücken einschließlich Regionalbedarf; gesperrte Kalender stehen nicht mehr im Katalog",
   berlinLand.pflichtklassen.total === 17 && berlinLand.pflichtklassen.present === 0
   && JSON.stringify(berlinLand.pflichtklassen.missing.slice().sort()) === JSON.stringify(berlinOffeneKlassen)
-  && berlinKalender.length === 2 && berlinKalender.every(p => p.status === "paused" && p.activation_mode === "manual"
-    && !activation.activePathIds.includes(p.id))
+  && berlinKalender.length === 0
   && berlinRegion?.supply === "vorbereitet" && berlinRegion.pathCount === 1 && berlinRegion.healthyPathCount === 0
   && berlinRegionWege.length === 1 && berlinRegionWege[0].id === "rp-amt-statistik-bbb-presse"
   && berlinRegionWege[0].status === "paused" && berlinRegionWege[0].activation_mode === "manual"

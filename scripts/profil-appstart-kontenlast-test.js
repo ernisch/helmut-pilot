@@ -56,7 +56,7 @@ async function test(name, fn) { await fn(); ok++; console.log("PASS " + name); }
     for (const scheitert of [false, true]) {
       const ablauf = [];
       const start = vm.runInNewContext(`(() => {${server.slice(von, bis)}})`, {
-        url: new URL("http://localhost/api/app/start"), accountAuth: true, authUser: { id: "konto" }, politicianId: "synthetisch", previewMode: false,
+        url: new URL("http://localhost/api/app/start"), accountAuth: true, authUser: { id: "konto" }, politicianId: "synthetisch", previewMode: false, mandatVorausgewaehlt: false,
         releaseWartung: { verfolge: p => p }, accounts: { recordUserActivity: async id => { ablauf.push("notiz " + id); } },
         response: { setHeader() {} }, handleAsync: (_r, fn) => fn(), activeProfile: async id => ({ id }),
         dbZaehler: { neu: () => ({}), mitZaehler: (_z, fn) => fn(), serverTiming: () => [] },

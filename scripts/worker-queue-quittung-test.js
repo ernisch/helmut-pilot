@@ -134,7 +134,9 @@ test("Neuer Quellenplan löst keine pauschale altersbasierte Wiedervorlage aus",
   assert.equal(ergebnis.wiedervorlage.wiedervorgelegt, 3);
 });
 
-test("END-ACK nach HTTP 521 braucht die vollständige exakte Originalzeile und schreibt nie erneut", async t => {
+// 521 und PGRST002 heißen in aller Regel, dass die Anfrage nicht ausgeführt wurde: Der Speicherzugang wiederholt sie selbst (supabase-sperrkonflikt-test.js).
+// Ob geschrieben wurde, ist nur bei Antworten wie 522 offen. Dort gilt weiter: nachlesen, nie erneut schreiben.
+test("END-ACK nach HTTP 522 braucht die vollständige exakte Originalzeile und schreibt nie erneut", async t => {
   const fakeUrl = "https://quittung.test.invalid";
   const namen = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "HELMUT_V3_STORE", "HELMUT_STORAGE_BACKEND"];
   const env = Object.fromEntries(namen.map(k => [k, process.env[k]]));
@@ -149,9 +151,9 @@ test("END-ACK nach HTTP 521 braucht die vollständige exakte Originalzeile und s
     fehlerklasse: "auftraege-endgueltig-fehlgeschlagen", reason: "blob-spiegel-fehlgeschlagen",
     artikelText: "Dieser synthetische Inhalt darf niemals in der Quittung stehen.", secret: "kein-echter-schluessel" };
   const faelle = [
-    ["521-kein-Commit", false, r => ({ ...r, status: "running", finished_at: null })],
-    ["521-Commit-exakt", true, r => r],
-    ["521-Commit-PostgREST-Zeitformat", true, r => ({ ...r,
+    ["522-kein-Commit", false, r => ({ ...r, status: "running", finished_at: null })],
+    ["522-Commit-exakt", true, r => r],
+    ["522-Commit-PostgREST-Zeitformat", true, r => ({ ...r,
       started_at: r.started_at.replace("Z", "000+00:00"), finished_at: r.finished_at.replace("Z", "000+00:00"),
       created_at: r.created_at.replace("Z", "000+00:00") })],
     ["Codeabweichung", false, r => ({ ...r, commit_ref: "b".repeat(40) })],
@@ -173,11 +175,11 @@ test("END-ACK nach HTTP 521 braucht die vollständige exakte Originalzeile und s
     ["GET-Ausfall", false, r => r], ["GET-Timeout", false, r => r], ["GET-Deadline", false, r => r],
     ["DB-400", false, r => r, 400], ["Auth-403", false, r => r, 403],
     ["Schema-404", false, r => r, 404], ["Konflikt-409", false, r => r, 409],
-    ["DB-500", false, r => r, 500], ["Schemagate-503", false, r => r, 503],
+    ["DB-500", false, r => r, 500], ["Schemagate-503", false, r => r, 503], ["521-danach-angenommen", true, r => r, 521],
     ["Running-Intent", false, r => r], ["Code-fehlt", false, r => r],
     ["Failed-Endintent", false, () => null]
   ];
-  for (const [fall, erwartet, aendere, status = 521] of faelle) {
+  for (const [fall, erwartet, aendere, status = 522] of faelle) {
     await t.test(fall, async st => {
       let gesendet;
       const methoden = [], alleSchreibziele = [];
@@ -190,7 +192,10 @@ test("END-ACK nach HTTP 521 braucht die vollständige exakte Originalzeile und s
         methoden.push(methode);
         if (methode === "POST") {
           assert.equal(url.searchParams.get("on_conflict"), "run_id,process");
-          gesendet = JSON.parse(options.body);
+          const inhalt = JSON.parse(options.body);
+          if (gesendet) assert.deepEqual(inhalt, gesendet, "eine Wiederholung sendet denselben Schreibintent");
+          gesendet = inhalt;
+          if (fall === "521-danach-angenommen" && methoden.length === 2) return new Response(null, { status: 201 });
           return new Response(fall === "Schemagate-503" ? '{"code":"PGRST002","message":"schema cache unavailable"}'
             : "synthetischer-erster-schreibfehler", { status });
         }
@@ -201,7 +206,7 @@ test("END-ACK nach HTTP 521 braucht die vollständige exakte Originalzeile und s
         assert.equal(url.searchParams.get("process"), "eq." + gesendet.process);
         assert.equal(url.searchParams.get("select"), Object.keys(gesendet).join(","));
         assert.equal(url.searchParams.get("limit"), "2");
-        if (fall === "GET-Ausfall") return new Response("synthetischer-get-ausfall", { status: 521 });
+        if (fall === "GET-Ausfall") return new Response("synthetischer-get-ausfall", { status: 522 });
         if (fall === "GET-Timeout") { const error = Error("synthetischer-get-timeout"); error.name = "AbortError"; throw error; }
         if (fall === "GET-Deadline") return new Promise(() => {}); // Der echte Adapter muss selbst abbrechen.
         const stand = aendere(structuredClone(gesendet));
@@ -215,14 +220,19 @@ test("END-ACK nach HTTP 521 braucht die vollständige exakte Originalzeile und s
       const r = await storage.schreibeWarteschlangenLaufquittung(intent);
       assert.equal(r.ok, erwartet);
       assert.deepEqual(r.zeile, gesendet, "der einmalige Schreibintent muss unverändert erhalten bleiben");
+      if (fall === "521-danach-angenommen") {
+        assert.deepEqual(methoden, ["POST", "POST"]);
+        return;
+      }
       assert.ok(r.grund.includes(`(${status})`), "erster Schreibfehler bleibt auch bei ACK erhalten");
       assert.equal(r.schreibfehler.meldung, r.grund);
       assert.equal(r.abgleich.bestaetigt, erwartet);
       assert.equal(JSON.stringify(r.zeile).includes(entry.artikelText), false);
       assert.equal(JSON.stringify(r.zeile).includes(entry.secret), false);
-      const keinGet = status !== 521 || ["Running-Intent", "Code-fehlt"].includes(fall);
-      assert.deepEqual(methoden, keinGet ? ["POST"] : ["POST", "GET"]);
-      assert.deepEqual(alleSchreibziele, ["/rest/v1/process_runs"]);
+      const keinGet = status !== 522 || ["Running-Intent", "Code-fehlt"].includes(fall);
+      // Fünf Versuche: der erste und vier begrenzte Wiederholungen, weil PGRST002 nichts ausgeführt hat.
+      assert.deepEqual(methoden, fall === "Schemagate-503" ? Array(5).fill("POST") : keinGet ? ["POST"] : ["POST", "GET"]);
+      assert.deepEqual([...new Set(alleSchreibziele)], ["/rest/v1/process_runs"]);
       if (fall === "GET-Deadline") {
         assert.ok(performance.now() - start < 4500, "kein unbeschränktes Warten auf den GET");
         assert.match(r.abgleich.fehler.meldung, /timed out after 3000ms/);
@@ -289,7 +299,7 @@ test("Nativer Ausgang erhält die fehlgeschlagene END-Zeile und meldet bei fehle
   }
 });
 
-test("HTTP 521 am echten Speicheradapter wird nur bei belegtem Jobstand aufgefangen", async t => {
+test("HTTP 522 am echten Speicheradapter wird nur bei belegtem Jobstand aufgefangen", async t => {
   const fakeUrl = "https://vertagung.test.invalid";
   const env = { SUPABASE_URL: process.env.SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY };
   process.env.SUPABASE_URL = fakeUrl;
@@ -311,10 +321,12 @@ test("HTTP 521 am echten Speicheradapter wird nur bei belegtem Jobstand aufgefan
     ["anderer-grund", ["POST", "GET"], false],
     ["falsche-faelligkeit", ["POST", "GET"], false],
     ["anderer-versuch", ["POST", "GET"], false],
-    ["lesefehler", ["POST", "GET", "GET"], false],
+    // Der Lesezugriff antwortet durchgehend 521: drei Versuche passen in die gemeinsame Frist von 3 Sekunden, mehr nicht.
+    ["lesefehler", ["POST", "GET", "GET", "GET"], false],
     ["leserecht-fehlt", ["POST", "GET"], false],
-    ["lesefrist-abgelaufen", ["POST", "GET"], false],
-    ["abgelehnt", ["POST"], false]
+    ["lesefrist-abgelaufen", ["POST", "GET", "GET", "GET"], false],
+    ["abgelehnt", ["POST"], false],
+    ["nie-ausgefuehrt", ["POST", "POST"], true]
   ]) {
     const mandat = fall === "noch-eigene-lease" ? "synthetisches-mandat" : null;
     const methoden = [];
@@ -359,10 +371,10 @@ test("HTTP 521 am echten Speicheradapter wird nur bei belegtem Jobstand aufgefan
         if (fall === "fremde-lease" || fall === "kurzer-leseausfall-fremde-lease") row.lease_owner = "anderer-worker";
         if (fall === "abgelaufene-lease") row.lease_expires_at = new Date(Date.now() - 1000).toISOString();
         if (fall === "fremdes-mandat") row.tenant_id = "fremdes-mandat";
-        return new Response("", { status: 521 });
+        return new Response("", { status: fall === "nie-ausgefuehrt" ? 521 : 522 });
       }
       vertage(body);
-      if (fall === "erneute-antwort-verloren") return new Response("", { status: 521 });
+      if (fall === "erneute-antwort-verloren") return new Response("", { status: 522 });
       return Response.json([{ uebernommen: true, neue_faelligkeit: row.due_at }]);
     });
     try {
@@ -404,72 +416,22 @@ test("Jeder neue Claim bindet Vertagungen an einen neuen Lease-Besitzer", async 
   assert.equal(r.zurueckgestellt, 2);
 });
 
-test("Der Quellenworker nutzt eine bestätigte Minutenwiedervorlage innerhalb der laufenden Abrufphase", async () => {
-  for (const fall of [{ bestaetigt: true, budgetMs: 90000, erwartet: true },
-    { bestaetigt: false, budgetMs: 90000, erwartet: false }, { bestaetigt: true, budgetMs: 59000, erwartet: false }]) {
-    let jetzt = 20000, faellig = jetzt, abgeholt = false, aufrufe = 0;
-    const pausen = [];
-    const r = await pipeline.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" },
-      budgetMs: fall.budgetMs, types: ["source_fetch"], warteAufGoogleNews: true,
-      deps: { budget: null, klassen: {}, now: () => jetzt,
-        schlafe: async ms => { pausen.push(ms); jetzt += ms; },
-        claim: async () => {
-          const faelligJetzt = !abgeholt && faellig <= jetzt;
-          if (faelligJetzt) abgeholt = true;
-          return { verfuegbar: true, auftraege: faelligJetzt ? [auftrag] : [] };
-        },
-        handler: { source_fetch: async () => {
-          if (++aufrufe === 2) return { ok: true };
-          throw Object.assign(Error("Minutengrenze"), { anbieterVertagung: {
-            bereich: { anbieter: "google", modell: "news", klasse: "quellenabruf" },
-            grund: "anbietergrenze-minutengrenze", vorAbruf: true, wartenMs: 55000 } });
-        } },
-        zurueckstellen: async ({ delayMs }) => {
-          assert.equal(delayMs, 55000);
-          if (fall.bestaetigt) { faellig = jetzt + delayMs; abgeholt = false; }
-          return { verfuegbar: fall.bestaetigt, uebernommen: fall.bestaetigt };
-        },
-        finish: async args => { assert.equal(args.ok, true); return { verfuegbar: true, uebernommen: true, neuerStatus: "erledigt" }; }
-      } });
-    assert.deepEqual(pausen, fall.erwartet ? [55000] : []);
-    assert.equal(aufrufe, fall.erwartet ? 2 : 1);
-    assert.equal(r.erledigt, Number(fall.erwartet));
-  }
-});
-
-test("Bereits nachgeholte Google-Abrufe bestimmen die nächste Fälligkeit nicht mehr", async () => {
-  let jetzt = 1000;
-  const pausen = [], fertig = [];
-  const jobs = [0, 1, 2].map(n => ({ ...auftrag, id: id.slice(0, -1) + n, faellig: jetzt, aufrufe: 0 }));
-  const job = id => jobs.find(j => j.id === id);
-  const r = await pipeline.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" },
-    budgetMs: 90000, stapel: 1, types: ["source_fetch"], warteAufGoogleNews: true,
+test("Die Minutengrenze eines Quellenhosts vertagt den Abruf, die Abrufphase wartet nicht darauf", async () => {
+  let jetzt = 20000, abgeholt = false;
+  const pausen = [], vertagt = [];
+  const r = await pipeline.arbeite({ env: { HELMUT_SCALABLE_PIPELINE: "on" }, budgetMs: 90000, types: ["source_fetch"],
     deps: { budget: null, klassen: {}, now: () => jetzt,
       schlafe: async ms => { pausen.push(ms); jetzt += ms; },
-      claim: async () => {
-        const faellig = jobs.find(j => j.faellig <= jetzt);
-        if (faellig) faellig.faellig = Infinity;
-        return { verfuegbar: true, auftraege: faellig ? [faellig] : [] };
-      },
-      handler: { source_fetch: async ({ id }) => {
-        if (id === jobs[2].id) { jetzt = 60010; return { ok: true }; }
-        if (++job(id).aufrufe === 2) return { ok: true };
-        throw Object.assign(Error("Minutengrenze"), { anbieterVertagung: {
-          bereich: { anbieter: "google", modell: "news", klasse: "quellenabruf" },
-          grund: "anbietergrenze-minutengrenze", vorAbruf: true, wartenMs: id === jobs[0].id ? 59000 : 59920 } });
-      } },
-      zurueckstellen: async ({ id, delayMs }) => {
-        job(id).faellig = jetzt + delayMs;
-        return { verfuegbar: true, uebernommen: true, neueFaelligkeit: new Date(job(id).faellig).toISOString() };
-      },
-      finish: async ({ id }) => {
-        fertig.push(id);
-        return { verfuegbar: true, uebernommen: true, neuerStatus: "erledigt" };
-      }
+      claim: async () => { const auftraege = abgeholt ? [] : [auftrag]; abgeholt = true; return { verfuegbar: true, auftraege }; },
+      handler: { source_fetch: async () => { throw Object.assign(Error("Minutengrenze"), { anbieterVertagung: {
+        bereich: { anbieter: "quelle", modell: "quelle.invalid", klasse: "quellenabruf" },
+        grund: "anbietergrenze-minutengrenze", vorAbruf: true, wartenMs: 55000 } }); } },
+      zurueckstellen: async ({ delayMs }) => { vertagt.push(delayMs); return { verfuegbar: true, uebernommen: true }; },
+      finish: async () => assert.fail("Vertagung darf kein Finish schreiben")
     } });
-  assert.deepEqual(pausen, [910]);
-  assert.deepEqual(fertig, [jobs[2].id, jobs[0].id, jobs[1].id]);
-  assert.equal(r.erledigt, 3);
+  assert.deepEqual(vertagt, [pipeline.VORBEDINGUNG_WARTE_MS]);
+  assert.deepEqual(pausen, []);
+  assert.equal(r.zurueckgestellt, 1); assert.equal(r.erledigt, 0);
 });
 
 test("CAS-Absage übernimmt eine frühere Validierung nur vom identischen Fencing-Stand", async t => {

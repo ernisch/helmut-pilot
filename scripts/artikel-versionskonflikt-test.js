@@ -43,7 +43,7 @@ function welt({ konflikte = 1, gute = 1, zeitlich = 0 } = {}) {
   w.native = (ids, hashes) => S.ladeRohdokumentStaende(ids, hashes, w.readerDeps);
   w.source = { id: "synthetischer-quellenauftrag", freshnessWindow: heute,
     payload: { art: "geteilt", quelle: { id: "synthetische-quelle" } } };
-  w.deps = { env, now: () => now, hardeningConfig: () => ({ enabled: false }),
+  w.deps = { env, now: () => now, 
     crawlAllSources: async () => ({ rawItems: structuredClone(w.items), results: [{ ok: true, items: structuredClone(w.items) }] }),
     persistRohdokumente: async inputs => {
       const rows = inputs.map(D.toRawDocumentRow), ids = [...new Set(rows.map(r => r.id))];
@@ -70,6 +70,7 @@ let count = 0;
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 // Die Uhr dieser Suite steht vor der Rechtesperre vom 30.12.2026. Geprüft wird hier nur, wie der Lauf
 // vorhandene Belege verarbeitet. Die Sperre selbst prüft quellenrechte-test.js.
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 for (const q of require("../lib/helmut/sources").v1Sources) if (q.rechtePause) q.rechtePause = false;
 require("../lib/helmut/quellenrechte").quelleGesperrt = () => null;
 
@@ -1666,113 +1667,49 @@ async function test(name, fn) { if (only && !name.includes(only)) return; await 
     }
     A.deepEqual(w.forbidden, []);
   });
-  await test("Textlose Suchvariante derselben Direktadresse behält den belegten Nur-Titel-Auftrag", async () => {
-    for (const mitKatalogpfad of [true, false]) {
-      const w = welt({ konflikte: 0, gute: 0 });
-      const quelle = { id: mitKatalogpfad ? "process-gesetzentwurf-arbeit-soziales" : "synthetisch-news-themen-medien",
-        ...(mitKatalogpfad ? { retrievalPathId: "rp-process-gesetzentwurf-arbeit-soziales" } : {}),
-        type: mitKatalogpfad ? "ministry" : "media", crawlMethod: "rss", url: "https://news.google.com/rss/search?q=synthetisch" };
-      w.source.payload.quelle = quelle;
-      const ersterFund = { ...item(0), title: "Versorgung: Reform bleibt offen (Meinung) - Beispielverlag",
-        content: undefined, url: "https://www.beispielverlag.de/politik/reform-38668642.html",
-        originalUrl: "https://news.google.com/rss/articles/alter_Indexfund?oc=5", linkType: "direct",
-        sourceId: quelle.id, retrievalPathId: quelle.retrievalPathId, sourceType: quelle.type, sourceName: "Beispielverlag" };
-      const neuerFund = { ...ersterFund, title: "Bei der Reform der Versorgung ist wieder alles offen - Beispielverlag",
-        originalUrl: mitKatalogpfad ? "https://news.google.com/rss/articles/neuer_Indexfund?oc=5" : ersterFund.originalUrl };
-      const bestand = D.toRawDocumentRow(ersterFund), fund = D.toRawDocumentRow(neuerFund);
-      A.equal(bestand.id, fund.id);
-      A.notEqual(R.standHash(bestand), R.standHash(fund));
-      w.items = [neuerFund];
-      w.kanonisch.set(bestand.id, bestand);
-      w.archiv.set(key(bestand), bestand);
-      w.readerDeps.ladeAktuell = async ids => ids.map(id => {
-        const { raw, ...zeile } = w.kanonisch.get(id);
-        return { ...zeile, quellenabrufpfad: raw?.retrievalPathId };
-      });
-      const persistiere = w.deps.persistRohdokumente;
-      w.deps.persistRohdokumente = async inputs => {
-        const p = await persistiere(inputs);
-        return { ...p, quellenversionen: p.quellenversionen.filter(v => v.stand === p.quellenstaende[v.id]) };
-      };
-      const job = P.einzelArtikelAuftrag({ id: bestand.id, stand: R.standHash(bestand) });
-      const geparkt = { id: "22222222-2222-4222-8222-222222222222", job_type: "document_understanding",
-        tenant_id: null, status: "wartend", idempotency_key: job.idempotencyKey, payload: job.payload,
-        last_error: "zurueckgestellt: titel-only: artikeltext-fehlt" };
-      const antwort = async endpoint => {
-        const query = new URL(endpoint, "https://local.invalid").searchParams;
-        if (query.get("idempotency_key") !== "eq." + job.idempotencyKey) return [];
-        const status = query.get("status");
-        if (status === "in.(wartend,laeuft)") return [geparkt];
-        if (status !== "in.(wartend,fehlgeschlagen)") return [];
-        return mitKatalogpfad ? [{ ...geparkt, status: "fehlgeschlagen", last_error: "titel-only: artikeltext-fehlt" }] : [geparkt];
-      };
-      w.deps.request = antwort;
-      const Q = require("../lib/helmut/quellen-faelligkeit");
-      const abruf = { ...w.source, id: "33333333-3333-4333-8333-333333333333", tenantId: null,
-        firstDueAt: new Date(now - 60000).toISOString() };
-      let quittung;
-      const speicher = Q.speicher({ storeId: "fixture", now: () => now, request: async (_endpoint, options) => {
-        A.equal(options?.method, "POST");
-        A.equal(quittung, undefined);
-        const zeile = JSON.parse(options.body);
-        quittung = zeile.data;
-        return [zeile];
-      } });
-      const r = await P.HANDLER.source_fetch(abruf, { ...w.deps, quellenbelegSpeicher: () => speicher },
-        { auftragsDeadlineMs: now + 120000 });
-      A.equal(r.abrufErgebnis.art, "rohfassungen", mitKatalogpfad ? "Registrierter Suchweg" : "Dynamische Themensuche");
-      A(Q.belegGueltig(quittung, abruf));
-      const { faelligkeiten } = require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich").abgleichen({
-        catalog: { retrievalPaths: [], packages: [], packagePaths: [] }, profiles: [], manifest: null,
-        jobs: [{ id: abruf.id, idempotency_key: "synthetischer-abruf", tenant_id: null, status: "erledigt",
-          priority: 90, first_due_at: abruf.firstDueAt, finished_at: new Date(now).toISOString(), payload: abruf.payload }],
-        belege: new Map([[abruf.id, quittung]]), analyseJobs: [], ausgaben: new Map(), jetztMs: now, env });
-      A.equal(faelligkeiten[0].abruf, "rohfassungen");
-      A.equal(faelligkeiten[0].produkt, "ausstehend");
-      A.equal(faelligkeiten[0].grund, "zuordnung_nicht_belegt");
-      A.equal(r.kanonischHaengend, 1);
-      A.deepEqual(r.abrufErgebnis.analyse, [], "Kein Analysebeleg für den abweichenden Suchtitel");
-      A.deepEqual(w.calls, [], "Kein Diagnose- oder weiterer Analyseauftrag");
-      A.deepEqual(w.kanonisch.get(bestand.id), bestand);
-      A.deepEqual(w.archiv.get(key(fund)), fund, "Die Titelvariante bleibt unverändert im Archiv");
-      await A.rejects(w.native([fund.id], { [fund.id]: R.standHash(fund) }), error => {
-        const konflikt = S.leseRohdokumentKonfliktBeleg(error);
-        return error.message === "quellenstand-metadatenabweichung" && konflikt?.inhaltlichAbweichend === true
-          && konflikt.aussDublette === false && konflikt.kanonischerSuchstand === R.standHash(bestand);
-      }, "Die Archivvariante bleibt für das Lesen einer Artikelfassung gesperrt");
-
-      for (const diff of [{ published_at: "2026-11-13T10:01:00Z" }, { source_name: "Fremder Verlag" },
-        { url: "https://www.beispielverlag.de/politik/andere-meldung.html" }, { link_type: "google_proxy" },
-        { summary: "Ein eigenständiger Originalauszug darf weder verworfen noch einem älteren Titel zugeordnet werden." },
-        { raw: { ...bestand.raw, originalUrl: "https://news.google.com.evil.invalid/rss/articles/alter_Indexfund" } },
-        { raw: { ...bestand.raw, retrievalPathId: "rp-fremd" } },
-        ...(!mitKatalogpfad ? [{ raw: { ...bestand.raw, originalUrl: "https://news.google.com/rss/articles/anderer_Indexfund?oc=5" } }] : [])]) {
-        w.kanonisch.set(bestand.id, { ...bestand, ...diff });
-        await A.rejects(w.native([fund.id], { [fund.id]: R.standHash(fund) }), error =>
-          error.message === "quellenstand-metadatenabweichung"
-            && S.leseRohdokumentKonfliktBeleg(error)?.kanonischerSuchstand === null);
-      }
-      w.kanonisch.set(bestand.id, bestand);
-      for (const status of [null, { ...geparkt, status: "laeuft" },
-        { ...geparkt, last_error: "zurueckgestellt: titel-only: inhalt-video" },
-        { ...geparkt, status: "fehlgeschlagen", last_error: "titel-only: inhalt-video" },
-        { ...geparkt, status: "fehlgeschlagen", last_error: "artikel-abseits: herausgeber-nicht-freigegeben" },
-        { ...geparkt, payload: { ...geparkt.payload, quellenstaende: { [bestand.id]: R.standHash(fund) } } }]) {
-        w.deps.request = async endpoint => (await antwort(endpoint)).length && status ? [status] : [];
-        w.calls.length = 0;
-        // Ohne passenden Nur-Titel-Auftrag bekommt die andere Überschrift einen eigenen Auftrag.
-        const eigen = await w.run();
-        A.equal(eigen.abrufErgebnis.art, "rohfassungen");
-        A.deepEqual(eigen.abrufErgebnis.analyse.map(a => a.stand), [R.standHash(fund)]);
-        A.deepEqual(w.calls.map(c => [c.payload.quellenstaende[fund.id], c.payload.artikelFehler]), [[R.standHash(fund), undefined]]);
-      }
-      w.deps.request = antwort;
-      w.source.payload.quelle = { ...quelle, url: "https://www.beispielverlag.de/rss" };
-      const fremderWeg = await w.run();
-      A.equal(fremderWeg.kanonischHaengend, undefined, "Ein fremder Abrufweg darf keinen Titelauftrag übernehmen");
-      A.deepEqual(fremderWeg.abrufErgebnis.analyse.map(a => a.stand), [R.standHash(fund)]);
-      A.deepEqual(w.forbidden, []);
-    }
+  await test("Andere Überschrift ohne Text an derselben Adresse bekommt einen eigenen Auftrag, auch neben altem Google-Bestand", async () => {
+    // Bis Abbauplan Schritt D übernahm eine textlose Google-Suchvariante den geparkten Auftrag der älteren Überschrift.
+    // Der Altbestand bleibt gespeichert, ein neuer Fund aus einem erlaubten Weg steht für sich.
+    const w = welt({ konflikte: 0, gute: 0 });
+    const quelle = { id: "synthetischer-feed", type: "media", crawlMethod: "rss", url: "https://www.beispielverlag.de/rss" };
+    w.source.payload.quelle = quelle;
+    const altfund = { ...item(0), title: "Versorgung: Reform bleibt offen (Meinung) - Beispielverlag",
+      content: undefined, url: "https://www.beispielverlag.de/politik/reform-38668642.html",
+      originalUrl: "https://news.google.com/rss/articles/alter_Indexfund?oc=5", linkType: "direct",
+      sourceId: quelle.id, sourceType: quelle.type, sourceName: "Beispielverlag" };
+    const neuerFund = { ...altfund, title: "Bei der Reform der Versorgung ist wieder alles offen - Beispielverlag", originalUrl: altfund.url };
+    const bestand = D.toRawDocumentRow(altfund), fund = D.toRawDocumentRow(neuerFund);
+    A.equal(bestand.id, fund.id);
+    A.notEqual(R.standHash(bestand), R.standHash(fund));
+    w.items = [neuerFund];
+    w.kanonisch.set(bestand.id, bestand);
+    w.archiv.set(key(bestand), bestand);
+    w.readerDeps.ladeAktuell = async ids => ids.map(id => {
+      const { raw, ...zeile } = w.kanonisch.get(id);
+      return { ...zeile, quellenabrufpfad: raw?.retrievalPathId };
+    });
+    const persistiere = w.deps.persistRohdokumente;
+    w.deps.persistRohdokumente = async inputs => {
+      const p = await persistiere(inputs);
+      return { ...p, quellenversionen: p.quellenversionen.filter(v => v.stand === p.quellenstaende[v.id]) };
+    };
+    const job = P.einzelArtikelAuftrag({ id: bestand.id, stand: R.standHash(bestand) });
+    // Der geparkte Auftrag der alten Überschrift darf den neuen Fund nicht verschlucken.
+    w.deps.request = async endpoint => new URL(endpoint, "https://local.invalid").searchParams.get("idempotency_key") === "eq." + job.idempotencyKey
+      ? [{ id: "22222222-2222-4222-8222-222222222222", job_type: "document_understanding", tenant_id: null, status: "wartend",
+        idempotency_key: job.idempotencyKey, payload: job.payload, last_error: "zurueckgestellt: titel-only: artikeltext-fehlt" }] : [];
+    const eigen = await w.run();
+    A.equal(eigen.abrufErgebnis.art, "rohfassungen");
+    A.equal(eigen.kanonischHaengend, undefined);
+    A.deepEqual(eigen.abrufErgebnis.analyse.map(a => a.stand), [R.standHash(fund)]);
+    A.deepEqual(w.calls.map(c => [c.payload.quellenstaende[fund.id], c.payload.artikelFehler]), [[R.standHash(fund), undefined]]);
+    A.deepEqual(w.kanonisch.get(bestand.id), bestand, "Der alte Bestand bleibt unverändert");
+    A.deepEqual(w.archiv.get(key(fund)), fund, "Die neue Überschrift liegt im Archiv");
+    await A.rejects(w.native([fund.id], { [fund.id]: R.standHash(fund) }), error => {
+      const konflikt = S.leseRohdokumentKonfliktBeleg(error);
+      return error.message === "quellenstand-metadatenabweichung" && konflikt?.inhaltlichAbweichend === true && konflikt.aussDublette === false;
+    }, "Die Archivvariante bleibt für das Lesen einer Artikelfassung gesperrt");
+    A.deepEqual(w.forbidden, []);
   });
   if (!only) A.equal(count, 40);
   console.log(`${count}/${count} neue Artikel-Versionskonfliktgruppen bestanden; keine Modelle Datenbank oder alten Tests.`);

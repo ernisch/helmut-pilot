@@ -3,6 +3,7 @@
 // Abbauplan Schritt A: Aufträge und Dokumente bleiben gespeichert, wenn ihre Quelle aus dem Katalog entfernt wird. Ein Auftrag
 // einer gesperrten Quelle endet dann gewollt, ein Auftrag einer erlaubten Quelle bleibt sichtbar. Ohne Netz, Modell, Production.
 const A = require("node:assert/strict");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const P = require("../lib/helmut/scalable-pipeline"), Auf = require("../lib/helmut/relevanz-aufraeumen");
 const Katalog = require("../lib/helmut/sources"), Rechte = require("../lib/helmut/quellenrechte");
 const Frist = require("../lib/helmut/quellen-medienfrist"), R = require("../lib/helmut/artikel-tagesrelevanz");
@@ -39,7 +40,7 @@ async function fuehreAus(q, { gestern = true, abruf = null } = {}) {
     dueAt: new Date(zeit).toISOString(), freshnessWindow: "2026-12-31T00Z", maxAttempts: 1, payload: { art: "geteilt", quelle: q } });
   zeit = JETZT;
   const deps = { env: ENV, now: () => zeit, handler: P.HANDLER, klassen: {}, leseHeutigenQuellenplan: async () => leererPlan(),
-    hardeningConfig: () => ({ enabled: false }), crawlAllSources: abruf || verboten("Quellenabruf"),
+    crawlAllSources: abruf || verboten("Quellenabruf"),
     quellenbelegSpeicher: () => ({ lesen: async () => null, sichern: verboten("Quittung") }),
     persistRohdokumente: verboten("Dokument"), runUnderstandingShadow: verboten("Modellaufruf"), enqueue: verboten("Auftrag"),
     budget: new Proxy({}, { get: () => A.fail("Budgetzugriff") }), extendLease: queue.extendLease, zurueckstellen: queue.zurueckstellen,

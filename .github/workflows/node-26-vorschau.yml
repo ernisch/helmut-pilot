@@ -1,0 +1,202 @@
+name: Node 26 Vorschau (kein Pflichtcheck)
+
+# Prüft denselben Stand zusätzlich mit Node 26, solange der Betrieb mit Node 22 läuft.
+# Kein Pflichtcheck, keine Secrets, keine Veröffentlichung, kein Zugriff auf Server oder
+# Datenbank des Betriebs. Ein roter Lauf hält weder Merge noch Release auf; er zeigt, was vor
+# der Umstellung zu beheben ist. Nach der Umstellung samt Rückwegfrist löschen:
+# docs/betrieb/node-26-umstellung.md
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/node-26-vorschau.yml
+      - scripts/ci-node-vergleich.js
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/node-26-vorschau.yml
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - server.js
+      - worker.js
+      - api/**
+      - lib/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-26-vorschau-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PRUEFKOPF: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  suiten:
+    name: Offline-Suiten mit Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '26']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRUEFKOPF }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Release- und Rückwegprüfungen des Hosts
+        run: |
+          set -euo pipefail
+          node --version
+          for pruefung in worker-deploy-test release-deploy-test release-wartung-test; do
+            node scripts/lokal.js -- python3 -I -B "infra/hetzner/$pruefung.py"
+          done
+      - name: Startzeit der App messen
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wartung/arbeit/$(id -u)"
+          printf '1\n' > "$RUNNER_TEMP/wartung/protokoll"
+          beginn=$(date +%s%N)
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" PORT=18099 NODE_ENV=production HELMUT_AUTH_MODE=accounts \
+            HELMUT_CRAWL_EXECUTOR=hetzner HELMUT_PUBLIC_URL=https://app.example.test \
+            HELMUT_CANONICAL_HOST=app.example.test HELMUT_RELEASE_WARTUNG="$RUNNER_TEMP/wartung" \
+            node scripts/lokal.js scripts/hetzner-app-direkt.js --release-probe &
+          for versuch in {1..200}; do
+            if curl -fsS -o /dev/null -H 'Host: app.example.test' http://127.0.0.1:18099/ 2>/dev/null; then
+              echo "App mit Node ${{ matrix.node }} antwortet nach $(( ($(date +%s%N) - beginn) / 1000000 )) ms" | tee -a "$GITHUB_STEP_SUMMARY"
+              pkill -TERM -f 'hetzner-app-direkt.js --release-probe'
+              exit 0
+            fi
+            sleep 0.1
+          done
+          exit 1
+      - name: Alle Offline-Suiten
+        # Der Ausgang steht im Protokoll. Rot entscheidet erst der Vergleich mit der anderen Version.
+        run: |
+          node scripts/lokal.js -- node scripts/run-offline-tests.js --extended > "$RUNNER_TEMP/suiten.txt" 2>&1 || true
+          tail -n 3 "$RUNNER_TEMP/suiten.txt"
+          node scripts/ci-node-vergleich.js aufnehmen "$RUNNER_TEMP/suiten.txt" "$RUNNER_TEMP/node-${{ matrix.node }}.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-vorschau-${{ matrix.node }}
+          overwrite: true # Wiederholung ersetzt das alte Ergebnis
+          path: |
+            ${{ runner.temp }}/suiten.txt
+            ${{ runner.temp }}/node-${{ matrix.node }}.json
+          retention-days: 30
+
+  unterschiede:
+    name: Unterschiede Node 22 gegen Node 26
+    needs: suiten
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRUEFKOPF }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/vorschau
+      - run: |
+          set -euo pipefail
+          node scripts/ci-node-vergleich.js vergleichen "$RUNNER_TEMP/vorschau/node-vorschau-22/node-22.json" \
+            "$RUNNER_TEMP/vorschau/node-vorschau-26/node-26.json" | tee "$RUNNER_TEMP/vergleich.txt"
+      - if: always()
+        run: |
+          { echo '```'; cat "$RUNNER_TEMP/vergleich.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  worker-image:
+    name: Worker-Image mit Node 26 bauen und starten
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRUEFKOPF }}
+          persist-credentials: false
+      - name: Image bauen (bleibt auf diesem Rechner)
+        run: |
+          set -euo pipefail
+          test "$(grep -cE '^FROM node:(22|26)-bookworm-slim$' Dockerfile)" = 1
+          test "$(grep -c '^FROM ' Dockerfile)" = 1
+          sed -E 's/^FROM node:[0-9]+-/FROM node:26-/' Dockerfile |
+            docker build --build-arg HELMUT_COMMIT_SHA="$PRUEFKOPF" -t helmut-node26 -f - .
+          docker image inspect --format '{{index .RepoTags 0}} {{.Size}} Bytes' helmut-node26
+      - name: Vorhandene Selbsttests im Image
+        run: |
+          set -euo pipefail
+          # Dieselben Einschränkungen wie in compose.yaml, zusätzlich ohne Netz.
+          grenzen=(--init --network none --cap-drop ALL --security-opt no-new-privileges:true)
+          [[ "$(docker run --rm "${grenzen[@]}" helmut-node26 node --version)" == v26.* ]]
+          for suite in hetzner-quellenworker-test.js quellen-bundestag-termine-pdf-test.js; do
+            docker run --rm "${grenzen[@]}" -v "$PWD/scripts:/app/scripts:ro" helmut-node26 node "scripts/$suite"
+          done
+          # Ohne Betriebskonfiguration muss die Startprüfung des Updaters verweigern.
+          if docker run --rm "${grenzen[@]}" helmut-node26 node worker.js --check > "$RUNNER_TEMP/check.txt" 2>&1; then exit 1; fi
+          grep -F 'supabase-url-fehlt-oder-ungueltig' "$RUNNER_TEMP/check.txt"
+      - name: Start und geordnetes Ende des Containers
+        run: |
+          set -euo pipefail
+          docker run -d --name helmut-node26 --init --network none --cap-drop ALL \
+            --security-opt no-new-privileges:true helmut-node26
+          for versuch in {1..50}; do
+            if docker logs helmut-node26 2>&1 | grep -F '"ereignis":"standby"'; then break; fi
+            sleep 0.2
+          done
+          docker logs helmut-node26 2>&1 | grep -qF '"ereignis":"standby"'
+          docker stop --time 60 helmut-node26
+          test "$(docker inspect --format '{{.State.ExitCode}}' helmut-node26)" = 0
+
+  morgen:
+    name: Produktionsnaher Morgen mit Node 26
+    uses: ./.github/workflows/manuelle-quellenpruefung.yml
+    with:
+      quelle: produktionsnah
+      mandat: ohne
+      pruefvariante: pilot-paketerholung
+      node_version: 26.15.1
+
+  browser:
+    name: Browser-Smoke mit Node 26
+    # Playwright vor 1.60.0 bleibt ab Node 26.1 beim Entpacken von Chromium hängen
+    # (microsoft/playwright#41133).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRUEFKOPF }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Gepinnten Chromium bereitstellen
+        timeout-minutes: 5
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1.60.0
+          npx --no-install playwright install chromium
+      - name: Browser-Smoke
+        env:
+          HELMUT_REQUIRE_BROWSER: "1"
+          HELMUT_SOURCE_MODE: "off"
+        run: |
+          node scripts/lokal.js -- node scripts/browser-smoke-test.js --tagespaket-jsonb
+          node scripts/lokal.js -- node scripts/browser-smoke-test.js
+          node scripts/lokal.js -- node scripts/prosa-vorschau-test.js

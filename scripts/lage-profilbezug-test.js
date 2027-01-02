@@ -197,6 +197,34 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       A(a.passt && b.passt); A(a.gewicht > b.gewicht);
       A.notDeepEqual(a.belege, b.belege, "Stellvertretung ist keine ordentliche Mitgliedschaft");
     });
+    await test("Der Landesname oder „Mitte“ allein belegt keinen Wahlkreis", () => {
+      const arten = (headline, constituency, state = "Berlin") => P.bewerte({ headline }, { constituency, state }).belege.map(b => b.art);
+      for (const [text, wahlkreis, land] of [
+        ["Kontrollen auf Baustellen in Berlin", "Berlin-Reinickendorf"],
+        ["Zahlen für Berlin und Brandenburg", "Berlin-Charlottenburg-Wilmersdorf"],
+        ["Neue Zahlen aus Hamburg", "Hamburg-Altona", "Hamburg"]
+      ]) A.deepEqual(arten(text, wahlkreis, land), ["region"], text);
+      A.equal(P.bewerte({ headline: "Kontrollen auf Baustellen in Berlin" }, { constituency: "Berlin-Reinickendorf", state: "Berlin" })
+        .erklaerung.satz, "Der Vorgang betrifft Ihr Bundesland „Berlin“.");
+      for (const wahlkreis of ["Berlin-Mitte", "Mitte 1", "Mitte 7"]) {
+        for (const text of ["Die Förderung endet Mitte Januar", "Die Förderung endet Mitte 7. Januar", "Die Stadt baut in ihrer Mitte"]) A.deepEqual(arten(text, wahlkreis), [], `${wahlkreis}: ${text}`);
+        for (const text of ["Die Messe beginnt in Berlin Mitte Januar", "Frist für Berlin Mitte des Jahres", "Treffen in Berlin Mitte 2027"]) A.deepEqual(arten(text, wahlkreis), ["region"], `${wahlkreis}: ${text}`);
+        for (const text of ["Neue Wohnungen in Berlin-Mitte", "Neue Wohnungen in Berlin Mitte", "Der Bezirk Mitte baut Schulen", "Das Bezirksamt Mitte schließt zwei Ämter",
+          "Streit im Bezirk Berlin-Mitte", "Die Pläne des Bezirksamts Mitte"]) A.equal(arten(text, wahlkreis)[0], "wahlkreis", `${wahlkreis}: ${text}`);
+      }
+      for (const text of ["Neue Wohnungen in Berlin-Mitte", "Der Bezirk Mitte baut Schulen"]) {
+        A(!arten(text, "Berlin-Reinickendorf").includes("wahlkreis"), text);
+        A(!arten(text, "Hamburg-Mitte", "Hamburg").includes("wahlkreis"), text);
+      }
+      A.equal(arten("Anfrage aus dem Wahlkreis Mitte 7.", "Mitte 7")[0], "wahlkreis");
+      for (const [text, wahlkreis, land] of [
+        ["Wartezeiten in Reinickendorf", "Berlin-Reinickendorf"],
+        ["Wartezeiten in Berlin-Mitte und Neukölln", "Berlin-Mitte"],
+        ["Wohnungen in Wilmersdorf", "Berlin-Charlottenburg-Wilmersdorf"],
+        ["Brücke in Brandenburg an der Havel gesperrt", "Brandenburg an der Havel – Potsdam-Mittelmark I", "Brandenburg"],
+        ["Werk in Lüneburg", "Lüchow-Dannenberg – Lüneburg", "Niedersachsen"]
+      ]) A.equal(arten(text, wahlkreis, land)[0], "wahlkreis", text);
+    });
     await test("Konkrete Aufgabe ist staerker als allgemeines Fachthema, enger Wahlkreis staerker als Bundesland", () => {
       const topic = F.positive.find(k => k.id === "ko-aufgabe");
       A(P.bewerte(topic, { reportingTopics: ["Betriebsratswahlen"] }).gewicht
@@ -204,6 +232,97 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       const regional = F.ko("regional", "Eine Bahnverbindung in Niedersachsen entfällt");
       A(P.bewerte(F.positive.find(k => k.id === "ko-region"), { constituency: "Testkreis Nord" }).gewicht
         > P.bewerte(regional, { state: "Niedersachsen" }).gewicht);
+    });
+    await test("Vorlagen aus dem Kern des eigenen Ausschusses haben einen Fachbezug, fremde nicht", () => {
+      const faelle = {
+        "Arbeit und Soziales": ["Wartezeiten in den Jobcentern", "Mehr Personal für Jobcenter", "Gesetz zur Stärkung der Betriebsrenten", "Erwerbsminderung und Zurechnungszeit",
+          "Alterssicherung der Selbstständigen", "Modernisierung der gesetzlichen Unfallversicherung", "Änderung des Betriebsverfassungsgesetzes",
+          "Ausgleichsabgabe für schwerbehinderte Menschen", "Änderung des Behindertengleichstellungsgesetzes"],
+        "Digitales und Staatsmodernisierung": ["Bericht zum Stand der Registermodernisierung", "Rechenzentren in kommunaler Hand", "Mobilfunkausbau auf dem Land",
+          "Änderung des Telekommunikationsgesetzes", "Änderung des Onlinezugangsgesetzes", "Viertes Bürokratieentlastungsgesetz", "Bürokratieabbau im Handwerk", "Bürokratieabbau in der Verwaltung",
+          "Einsatz von Künstlicher Intelligenz in Behörden", "Marktüberwachung von Systemen der Künstlichen Intelligenz"],
+        "Finanzausschuss": ["Entwurf eines Jahressteuergesetzes 2027", "Anhebung des Grundfreibetrags", "Bekämpfung der Geldwäsche", "Personal der Zollverwaltung"]
+      };
+      for (const [ausschuss, titel] of Object.entries(faelle)) for (const headline of titel) {
+        A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).belege[0]?.art, "haupt", headline);
+        for (const fremd of Object.keys(faelle)) if (fremd !== ausschuss)
+          A.equal(P.bewerte({ headline }, { committees: [fremd] }).passt, false, `${fremd}: ${headline}`);
+      }
+      for (const [ausschuss, headline] of [["Arbeit und Soziales", "Behinderung der Justiz bei Ermittlungen"],
+        ["Finanzausschuss", "Neue Zölle auf Stahl aus Drittstaaten"], ["Digitales und Staatsmodernisierung", "Handelsregister in Kiel geschlossen"],
+        // Polizei-, Gerichts- und Firmenmeldungen nennen dieselben Wörter ohne politischen Gegenstand.
+        ["Finanzausschuss", "Zollfahndung findet Kokain im Hafen"], ["Finanzausschuss", "Geldwäsche-Prozess gegen Juwelier"],
+        ["Arbeit und Soziales", "Schwerbehinderter Mann in Köln vermisst"], ["Digitales und Staatsmodernisierung", "Deutsche Telekommunikation AG legt Quartalszahlen vor"],
+        ["Digitales und Staatsmodernisierung", "Brand in Rechenzentrum in Frankfurt"], ["Digitales und Staatsmodernisierung", "Mobilfunkvertrag am Telefon untergeschoben"],
+        ["Arbeit und Soziales", "Brand im Jobcenter"], ["Arbeit und Soziales", "Unfallversicherung für Hunde"], ["Finanzausschuss", "Zolldienststelle findet Kokain"],
+        ["Digitales und Staatsmodernisierung", "Telekommunikationsmarkt: Aktie steigt"], ["Digitales und Staatsmodernisierung", "Bürokratieabbau in Argentinien"]])
+        A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).passt, false, headline);
+    });
+    await test("Fünf weitere Ausschüsse erkennen ihre Kernvorlagen, jedes neue Wort hat ein Gegenbeispiel", () => {
+      const faelle = {
+        "Gesundheit": [["Apothekenreform beschlossen", "Einbruch in Apotheke"], ["Entwurf eines Arzneimittelgesetzes", "Arzneimittel im Park gefunden"],
+          ["Lieferengpässe und Arzneimittelversorgung", "Arzneimittelpreise steigen: Aktie gewinnt"], ["Modernes Arzneimittelrecht", "Arzneimittelrechtliche Zulassung entzogen"]],
+        "Familie, Senioren, Frauen und Jugend": [["Reform des Elterngelds", "Elterngeldbetrug: Haftstrafe für Paar"], ["Mehr Partnermonate bei der Elternzeit", "Elternabend fällt aus"],
+          ["Ausbau des Unterhaltsvorschusses", "Unterhaltung am Abend"], ["Anpassung des Mutterschutzes", "Mutter schützt Kind vor Hund"],
+          ["Bericht zur Gleichstellungspolitik", "Uhren richtig stellen"], ["Anspruch auf Ganztagsbetreuung", "Freibad ganztags geöffnet"]],
+        "Inneres": [["Novelle des Bundespolizeigesetzes", "Bundespolizei nimmt Taschendieb fest"], ["Änderung des Aufenthaltsgesetzes", "Verstoß gegen das Aufenthaltsgesetz: Fahrer festgenommen"],
+          ["Reform des Staatsangehörigkeitsrechts", "Staatsangehörigkeit des Täters unklar"], ["Verschärfung des Waffenrechts", "Mann verstößt gegen Waffengesetz"],
+          ["Mittel für den Bevölkerungsschutz", "Bevölkerung wächst"]],
+        "Wohnen, Stadtentwicklung, Bauwesen und Kommunen": [["Novelle des Baugesetzbuchs", "Gesetzbuch als Geschenk"], ["Vereinfachtes Baurecht", "Baurechtliche Nutzungsuntersagung für Imbiss"],
+          ["Beschleunigung der Bauleitplanung", "Baustelle auf der Autobahn"], ["Neue Musterbestimmungen zur Bauordnung", "Baum stürzt auf Auto"],
+          ["Erhöhung des Wohngelds", "Wohngeldbetrug vor Gericht"], ["Bericht zur Stadtentwicklung", "Stadtfest am Wochenende"]],
+        "Wirtschaft und Energie": [["Reform des Vergaberechts", "Vergabe der Startplätze beim Marathon"], ["Änderung des Außenwirtschaftsgesetzes", "Gastwirtschaft schließt"],
+          ["Novelle des Kartellrechts", "Drogenkartell zerschlagen"], ["Änderungen im Wettbewerbsrecht", "Wettbewerb um den schönsten Garten"],
+          ["Änderung der Handwerksordnung", "Handwerker stürzt vom Dach"]]
+      };
+      for (const [ausschuss, paare] of Object.entries(faelle)) for (const [treffer, gegen] of paare) {
+        A.equal(P.bewerte({ headline: treffer }, { committees: [ausschuss] }).belege[0]?.art, "haupt", treffer);
+        A.equal(P.bewerte({ headline: gegen }, { committees: [ausschuss] }).passt, false, gegen);
+        for (const fremd of Object.keys(faelle)) if (fremd !== ausschuss)
+          A.equal(P.bewerte({ headline: treffer }, { committees: [fremd] }).passt, false, `${fremd}: ${treffer}`);
+      }
+    });
+    await test("Zusätzliche Fachwörter zählen nicht bei Ausland, Haustieren, Fußball und Influencern, bei deutscher Politik und Bundestagsdokumenten schon", () => {
+      const B = "https://dserver.bundestag.de/btd/21/081/2108123.pdf", passt = (ausschuss, headline, mehr = {}) => P.bewerte({ headline, ...mehr }, { committees: [ausschuss] }).passt;
+      for (const [ausschuss, titel] of [
+        ["Gesundheit", "Arzneimittelversorgung für Haustiere stockt"], ["Familie, Senioren, Frauen und Jugend", "Mutterschutz für Kühe auf dem Bauernhof"],
+        ["Familie, Senioren, Frauen und Jugend", "Elternzeit: Torwart fehlt dem Verein drei Wochen"], ["Inneres", "Waffenrecht in den USA verschärft"],
+        ["Inneres", "Bevölkerungsschutz in der Schweiz"], ["Bauen und Wohnen", "Stadtentwicklung in Wien"], ["Wirtschaft und Energie", "Wettbewerbsrecht: Influencer abgemahnt"]]) {
+        A.equal(passt(ausschuss, titel), false, titel);
+        A.equal(passt(ausschuss, titel, { best_source_url: B }), true, "Bundestagsdokument: " + titel);
+        A.equal(passt(ausschuss, titel, { was_ist_passiert: "Die Bundesregierung antwortet darauf." }), true, "Mit deutscher Politik: " + titel);
+        const [doc] = P.mitQuellenbezug([{ vorgang_id: "v", headline: titel, best_source_url: B }], { committees: [ausschuss] }, { v: [{ title: titel, url: B }] });
+        A(doc, "Quelle im Bundestag: " + titel);
+      }
+      A.equal(passt("Bauen und Wohnen", "Bauordnungsamt sperrt Diskothek"), false);
+      for (const [ausschuss, titel] of [["Finanzausschuss", "Steuerabkommen mit der Schweiz: Steuerrecht wird angepasst"], ["Landwirtschaft", "Tierhaltung: Mehr Platz für Kühe"],
+        ["Digitales und Staatsmodernisierung", "Bundesaußenministerin wirbt in New York für Regeln zur Künstlichen Intelligenz"], ["Inneres", "Polizeikosten bei Fußballspielen"], ["Gesundheit", "Pflegekräfte aus Indien anwerben"], ["Arbeit und Soziales", "Hunderttausende warten auf die Rente"]])
+        A.equal(passt(ausschuss, titel), true, titel);
+    });
+    await test("Die Sperre trifft nur zusätzliche Fachwörter: Was schon vorher ein Treffer war, bleibt einer", () => {
+      for (const [ausschuss, headline, policy_field] of [
+        ["Gesundheit", "Krankenhäuser von Hackern angegriffen"], ["Digitales", "Landratsamt von Hackern lahmgelegt", "Digitales"],
+        ["Inneres", "Asylzentren in Italien vor Gericht"], ["Inneres", "Migrationspolitik: Dobrindt in Polen"],
+        ["Umwelt", "Klimagipfel in Brasilien: Schneider wirbt für Klimaschutz"], ["Wirtschaft und Energie", "Industriestrompreis: Reiche wirbt in Paris"],
+        ["Verbraucherschutz", "Strengere Regeln für Influencer geplant", "Verbraucherschutz"], ["Jugend", "Influencer werben für Nikotinbeutel", "Jugend"],
+        ["Arbeit und Soziales", "Mindestlohn: Ausnahme für Fußballvereine"], ["Arbeit und Soziales", "Betriebsrente für Fußballprofis"],
+        ["Digitales", "Rechenzentren von Hackern angegriffen"], ["Finanzausschuss", "Bekämpfung der Geldwäsche im Fußball"]])
+        A.equal(P.bewerte({ headline, policy_field }, { committees: [ausschuss] }).passt, true, headline);
+      // Gegenprobe über alle Testtitel: Als Bundestagsdokument gilt die Sperre nicht. Nur ein zusätzliches Fachwort darf den Unterschied machen.
+      const zusaetzlich = /^(?:apotheken|arzneimittel|elterngeld|elternzeit|unterhaltsvorschuss|mutterschutz|gleichstellungs|ganztags|bundespolizei|aufenthalts|waffen|staatsangehoerigkeits|bevoelkerungsschutz|baugesetzbuch|baurecht|bauleitplan|bauordnung|wohngeld|stadtentwicklung|vergabe|aussenwirtschafts|kartellrecht|wettbewerbsrecht|handwerksordnung)/;
+      const fs = require("fs"), titel = new Set();
+      for (const datei of fs.readdirSync(__dirname).filter(d => /-test\.js$/.test(d)))
+        for (const [, t] of fs.readFileSync(require("path").join(__dirname, datei), "utf8").matchAll(/"([^"\n]{20,200})"/g)) titel.add(t);
+      A(titel.size > 1000, "Testtitel gefunden");
+      let gesperrt = 0;
+      for (const headline of titel) for (const ausschuss of ["Gesundheit", "Familie, Senioren, Frauen und Jugend", "Inneres", "Bauen und Wohnen", "Wirtschaft und Energie",
+        "Arbeit und Soziales", "Digitales", "Finanzausschuss", "Haushaltsausschuss", "Verkehr", "Landwirtschaft", "Umwelt", "Recht und Verbraucherschutz", "Sport"]) {
+        const ohneSperre = P.bewerte({ headline, best_source_url: "https://dserver.bundestag.de/btd/21/081/2108123.pdf" }, { committees: [ausschuss] });
+        if (!ohneSperre.passt || P.bewerte({ headline }, { committees: [ausschuss] }).passt) continue;
+        gesperrt++;
+        A(ohneSperre.belege.every(b => zusaetzlich.test(b.anknuepfung)), `${ausschuss}: ${headline}`);
+      }
+      A(gesperrt >= 7, "Die Sperre wirkt");
     });
     await test("Industrieenergie wird als indirekter Bezug erhalten, private Heizkosten bleiben ohne Fachbezug", () => {
       const p = { focusTopics: ["Industriearbeitsplätze"] };
@@ -404,6 +523,14 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       A(bezug?.belege.some(beleg => beleg.art === "stellvertretung"));
       A.match(bezug.satz, /berührt das Fachgebiet des Ausschusses für Inneres und Kommunales/u);
       A.doesNotMatch(bezug.satz, /Aufgabenbereich|Stellvertretung|Mitgliedschaft/u);
+    });
+    await test("Jeder bisher ausgelassene wählbare Ausschuss findet seine Vorlagen", () => {
+      for (const [ausschuss, headline] of [["Petitionen", "Sammelübersicht zu Petitionen"], ["Landwirtschaft", "Änderung des Agrarrechts und der Tierhaltung"],
+        ["Forschung", "Bericht zur Raumfahrt"], ["Kultur", "Kulturförderung des Bundes"], ["Entwicklungszusammenarbeit", "Haushaltsmittel der Entwicklungszusammenarbeit"],
+        ["Bauen und Wohnen", "Beschleunigung des Wohnungsbaus"], ["Kommunales", "Entlastung der Kommunen bei Altschulden"],
+        ["Wissenschaft", "Bau und Sanierung von Hochschulen"], ["Digitales und Staatsmodernisierung", "Digitale Verwaltung umsetzen"]])
+        A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).belege[0]?.art, "haupt", ausschuss);
+      A.equal(P.bewerte({ headline: "Wissenschaftliche Begleitung einer Umfrage" }, { committees: ["Wissenschaft"] }).passt, false);
     });
     await test("Gleiche Vorgangsmenge verwendet Cache nur beim selben fachlichen Profilstand", async () => {
       const pool = [F.positive[0]], docs = setup(F.profile, pool);

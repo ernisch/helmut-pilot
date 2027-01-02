@@ -1,6 +1,7 @@
 "use strict";
 
 // Reale Tabellenform + zentraler Sollvertrag, rein offline ohne Speicher-I/O.
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const assert = require("node:assert/strict");
 const { buildBetriebsabdeckung: audit, summarizeBetriebsabdeckung } = require("../lib/helmut/quellenarchitektur/betriebsabdeckung");
 const { PACKAGE_DEFINITIONS } = require("../lib/helmut/quellenarchitektur/seeds/packages");
@@ -162,8 +163,13 @@ test("Pausiertes Parlament bleibt trotz gesunder Regierung und Medien unbestäti
 });
 test("Service übernimmt bestätigte Brandenburg-Ausnahmen aus dem zentralen Prüfer", () => {
   const p = PACKAGE_DEFINITIONS.find((p) => p.key === "die-linke-brandenburg");
-  const r = audit({ catalog: { publishers: [], retrievalPaths: [], packagePaths: [], packages: [clone(p)] }, profiles: [], now: NOW });
+  const leer = { publishers: [], retrievalPaths: [], packagePaths: [], packages: [clone(p)] };
+  const erlaubt = { ...leer, retrievalPaths: [{ id: "rp-pilot", url: "https://partei.example/feed", method: "rss", status: "paused", coverage_classes: ["partei_pilot"] }],
+    packagePaths: [{ package_id: p.id, retrieval_path_id: "rp-pilot" }] };
+  const r = audit({ catalog: erlaubt, profiles: [], now: NOW });
   assert.deepEqual(pkg(r, p.key).requiredClasses, ["partei_pilot"]);
+  // Ohne erlaubte Quelle verlangt das Paket nichts.
+  assert.deepEqual(pkg(audit({ catalog: leer, profiles: [], now: NOW }), p.key).requiredClasses, []);
   const exceptions = r.belegteAusnahmen.find((p) => p.packageKey === "die-linke-brandenburg").exceptions;
   assert.deepEqual(exceptions.map((a) => a.klasse).sort(), ["fraktion_pilot", "person_pilot"]);
   assert(exceptions.every((a) => a.bestaetigt === true && a.beleg));
@@ -256,14 +262,21 @@ test("WP8-Landesmodul nutzt dieselbe DB-Methodenabbildung und bleibt bei echter 
     return audit({ catalog, profiles: [profile], telemetrie: [], documents: [],
       now: Date.parse("2026-12-30T12:00:00Z") });
   };
+  // Annahme für diesen Test: Die Parlamentsdokumentation Brandenburg erteilt eine Erlaubnis. Heute ist sie gesperrt.
+  const Rechte = require("../lib/helmut/quellenrechte"), { darfLiefern } = Rechte;
+  assert.equal(lese().packages.find((p) => p.key === "brandenburg-basis").requiredClasses.includes("drucksachen"), false);
+  Rechte.darfLiefern = (q) => darfLiefern(q) || /parlamentsdokumentation\.brandenburg\.de/.test(q?.rssUrl || q?.url || "");
+  try {
   const ok = lese();
   assert.equal(ok.configurationDrift.includes("rp-bb-plenum"), false);
   const bbOk = ok.packages.find((p) => p.key === "brandenburg-basis");
   assert.equal(bbOk.missingClasses.includes("drucksachen"), false);
   assert.equal(bbOk.missingClasses.includes("schriftliche_anfragen"), false);
-  // Ohne die entfernten Google-Suchen fehlen genau diese Klassen, und der Bericht sagt es.
-  assert.deepEqual([...bbOk.missingClasses].sort(), ["landesfraktionen", "landesregierung", "ministerien",
-    "regionale_leitmedien", "staatskanzlei"]);
+  // Für diese Klassen gibt es keine erlaubte Quelle. Sie fehlen nicht still, sondern stehen in der eigenen Liste.
+  assert.deepEqual(bbOk.missingClasses, []);
+  for (const bereich of ["Meldungen der Landtagsfraktionen", "Mitteilungen der Landesregierung", "Mitteilungen der Landesministerien",
+    "Regionale Leitmedien", "Mitteilungen der Staatskanzlei"])
+    assert(ok.nichtAbgedeckt.some((b) => b.bereich === `${bereich} (Brandenburg Basis)` && b.mandate === 1), bereich);
   for (const [field, wert] of [
     ["url", "https://www.parlamentsdokumentation.brandenburg.de/opendata/exportWP9.xml"],
     ["parser", "rss-regex"],
@@ -277,6 +290,48 @@ test("WP8-Landesmodul nutzt dieselbe DB-Methodenabbildung und bleibt bei echter 
     assert(bb.missingClasses.length > bbOk.missingClasses.length);
     assert(bad.findings.some((f) => f.code === "pflichtklasse_fehlt"
       && f.packageKey === "brandenburg-basis" && f.level === "fehler"));
+  }
+  } finally { Rechte.darfLiefern = darfLiefern; }
+});
+test("Nicht abgedeckte Bereiche stehen getrennt von Störungen, ein Ausfall bleibt eine Störung", () => {
+  const input = fixture();
+  for (const k of [input.catalog, input.expectedCatalog]) k.retrievalPaths.find((p) => p.id === "rp-medium").url = "https://www.tagesschau.de/feed";
+  const ohne = audit(input);
+  assert.deepEqual(pkg(ohne).requiredClasses, ["parlament_bund", "regierung_bund"]);
+  assert(!ohne.findings.some((f) => /leitmedien_bund|Journalismus/.test(f.message)));
+  assert(ohne.nichtAbgedeckt.some((b) => b.bereich.startsWith("Bundespolitische Berichterstattung") && b.mandate === 1));
+  assert(!JSON.stringify(ohne.nichtAbgedeckt).includes(PROFILE.id) && !JSON.stringify(ohne.nichtAbgedeckt).includes(PROFILE.name));
+  // Gegenprobe: Der erlaubte Regierungsweg fällt aus. Er bleibt Pflicht, der Befund bleibt.
+  input.catalog.retrievalPaths.find((p) => p.id === "rp-regierung").status = "paused";
+  const aus = audit(input);
+  assert.equal(aus.status, "eingeschraenkt");
+  assert.deepEqual(pkg(aus).unprovenClasses, ["regierung_bund"]);
+  assert.deepEqual(aus.nichtAbgedeckt, ohne.nichtAbgedeckt);
+});
+test("Fällt ein nötiger Teil eines Bereichs aus, nennt ihn die Verwaltung; reine Überschriften stehen als Grenze da", () => {
+  const input = fixture(), IDS = ["rp-bundesregierung", "rp-bundesregierung-presse-govdata-rss"];
+  const echte = require("../lib/helmut/quellenarchitektur").buildFullModel().retrievalPaths.filter((p) => IDS.includes(p.id));
+  const tausche = (k) => {
+    const vorlage = k.retrievalPaths.find((p) => p.id === "rp-regierung");
+    k.retrievalPaths = k.retrievalPaths.filter((p) => p !== vorlage).concat(echte.map(({ id, legacy_source_id, url, method, parser }) =>
+      ({ ...clone(vorlage), id, legacy_source_id, url, method, parser, name: id })));
+    k.packagePaths = k.packagePaths.filter((l) => l.retrieval_path_id !== "rp-regierung").concat(IDS.map((id) => ({ package_id: "pkg-bund", retrieval_path_id: id })));
+  };
+  tausche(input.catalog); tausche(input.expectedCatalog);
+  const ids = echte.map((p) => p.legacy_source_id);
+  input.telemetrie = input.telemetrie.flatMap((t) => t.source_id === "regierung" ? ids.map((id) => ({ ...t, source_id: id })) : [t]);
+  input.documents = input.documents.flatMap((d) => d.source_id === "regierung" ? ids.map((id) => ({ ...d, source_id: id })) : [d]);
+  const gesund = audit(input);
+  assert.deepEqual(pkg(gesund).unprovenParts, []);
+  assert.deepEqual(gesund.nurUeberschriften.map((b) => [b.bereich, b.mandate]), [["Mitteilungen der Bundesregierung (Bund Basis): übrige Meldungen, nur Überschriften", 1]]);
+  assert.match(gesund.nurUeberschriften[0].hinweis, /Kabinettsthemen/);
+  for (const [id, teil] of [[IDS[0], "übrige Meldungen"], [IDS[1], "Texte der Pressemitteilungen"]]) {
+    const weg = input.catalog.retrievalPaths.find((p) => p.id === id);
+    weg.status = "paused";
+    const aus = audit(input);
+    weg.status = "healthy";
+    assert.deepEqual([pkg(aus).unprovenParts, pkg(aus).unprovenClasses, aus.status], [[teil], [], "eingeschraenkt"]);
+    assert(aus.findings.some((f) => f.code === "pflichtklasse_unbestaetigt" && f.message.includes(`„${teil}“`)), teil);
   }
 });
 console.log(`\n${passed}/${passed} Betriebsabdeckungs-Integrationsprüfungen bestanden.`);

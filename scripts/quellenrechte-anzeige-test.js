@@ -2,6 +2,7 @@
 // Die Rechteliste gilt auch beim ANZEIGEN gespeicherter Inhalte. Echte Kundenwege mit erfundenen Daten im Arbeitsspeicher,
 // kein Netz, kein Modell, keine Datenbank. Mit dem Code vor dieser Regel zeigen die Wege den gesperrten Vorgang.
 const A = require("node:assert/strict");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const S = require("../lib/helmut/storage"), P = require("../lib/helmut/publication-eligibility"), D = require("../lib/helmut/decisions");
 const Q = require("../lib/helmut/quellenrechte"), B = require("../lib/helmut/briefing-speicher"), L = require("../lib/helmut/briefing-lauf");
 const T = require("../lib/helmut/tagespaket-auslieferung"), LB = require("../lib/helmut/quellen-lektuerebeleg");
@@ -93,6 +94,12 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
   await test("Briefing, Helmut und Entwurfsgrundlage zeigen nur Vorgänge aus erlaubten Quellen", async () => {
     pruefeAnsicht(await server.__buildV3Briefing(profile, profile.id, { now }));
   });
+  await test("Auch die interne Entwurfsgrundlage nimmt keinen Text einer Quelle ohne Textfreigabe auf", async () => {
+    for (const opts of [{ quellenGebundelt: true }, {}]) {
+      const { briefing, eingabe } = await server.__buildV3Briefing(profile, profile.id, { now, aussagenEingabe: true, ...opts });
+      pruefeAnsicht(briefing); A(!enthaelt(eingabe, "TEXT-offen")); A(enthaelt(briefing, "TEXT-uf"));
+    }
+  });
   await test("Der gemeinsame Paketbau und das Tagesradar folgen derselben Regel ohne Lesung je Vorgang", async () => {
     lesungen.length = 0;
     const eingang = server.__paketKandidateneingang(profile.id);
@@ -183,7 +190,7 @@ const mitVerknuepfung = ({ ko, docs }) => ({ ...ko, [Rechte.VERKNUEPFUNG || "que
       const anfragen = []; let antwort;
       class StorageReadError extends Error {}
       const lese = new Function("require", "v3StoreReady", "supabaseRequest", "V3_KO_READ_SELECT", "KO_REIHENFOLGEN", "KO_ID_STAPEL", "StorageReadError", "console",
-        quelltext.slice(start, ende) + "\nreturn " + name + ";")(m => require(m.replace("./", "../lib/helmut/")), () => true,
+        "const { protokollFehler } = require(\"./redact\");\n" + quelltext.slice(start, ende) + "\nreturn " + name + ";")(m => require(m.replace("./", "../lib/helmut/")), () => true,
         async url => { anfragen.push(url); return antwort; }, "id,vorgang_id", { neueste: "updated_at.desc,id.asc" }, 100, StorageReadError, { error() {} });
       const rufe = o => name === "listKnowledgeObjects" ? lese({ ...o, _signalError: true }) : lese(["ko-a"], o);
       antwort = [mitVerknuepfung(daten[0])];

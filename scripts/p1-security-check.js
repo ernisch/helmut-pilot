@@ -158,8 +158,8 @@ async function saasMandateHardeningChecks() {
   // Unit: Isolation
   check("SaaS: Abgeordneter an eigenes Mandat gebunden (fremdes ?politicianId ignoriert)",
     auth.pickPoliticianId({ role: "abgeordneter", politicianId: "mdb-a" }, "mdb-b", ["mdb-a"]) === "mdb-a");
-  check("SaaS: Referent — nicht zugewiesenes Mandat wird blockiert (-> erstes erlaubtes)",
-    auth.pickPoliticianId({ role: "referent" }, "mdb-fremd", ["mdb-a"]) === "mdb-a");
+  check("SaaS: Referent — nicht zugewiesenes Mandat wird blockiert (kein Ersatzmandat)",
+    auth.pickPoliticianId({ role: "referent" }, "mdb-fremd", ["mdb-a"]) === null);
   check("SaaS: Referent ohne Zuweisung -> kein Mandat (null)",
     auth.pickPoliticianId({ role: "referent" }, "mdb-a", []) === null);
   check("SaaS: Abgeordneter ohne Mandat -> null (kein Fallback)",

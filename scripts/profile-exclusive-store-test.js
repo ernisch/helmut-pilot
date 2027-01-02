@@ -23,6 +23,7 @@ process.env.HELMUT_V3_STORE = "1";
 process.env.HELMUT_PROFILE_DB_MODE = "1";
 delete process.env.HELMUT_PROFILE_DB_EXCLUSIVE;
 
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const storage = require("../lib/helmut/storage");
 const { runReverseBackfill } = require("./profile-relational-backfill");
 const { testPoliticianOne, testPoliticianTwo } = require("./fixtures/test-profiles");

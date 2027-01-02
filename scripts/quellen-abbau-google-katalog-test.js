@@ -37,9 +37,9 @@ const aktiveIds = db => plan(db).aktiv.map(x => x.id).sort();
 const abdeckung = db => buildBetriebsabdeckung({ catalog: db, profiles: PROFILE, telemetrie: [], documents: [], now: JETZT });
 
 test("Kein Google-News-Weg in Quellenliste, Katalog, Landesmodul und erzeugten Seeds", () => {
-  A(v1Sources.length > 80 && !v1Sources.some(q => GOOGLE.test(JSON.stringify(q))));
+  A(v1Sources.length >= 30 && !v1Sources.some(q => GOOGLE.test(JSON.stringify(q))));
   const db = datenbank();
-  A(db.retrievalPaths.length > 90);
+  A(db.retrievalPaths.length >= 38);
   for (const teil of ["retrievalPaths", "publishers"]) A(!db[teil].some(z => GOOGLE.test(JSON.stringify(z))), teil);
   for (const datei of ["20260713_source_architecture_seed.sql", "20260717_landesmodul_be_bb_seed.sql", "20260717_landesmodul_be_bb_seed_rollback.sql"])
     A(!GOOGLE.test(fs.readFileSync(path.join(ROOT, "supabase/seeds", datei), "utf8")), datei);

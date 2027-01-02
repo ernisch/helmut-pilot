@@ -1,6 +1,7 @@
 "use strict";
 // Paket C (08.12.2026): AGH-Meldungsfeed /rss/meldungen laeuft ueber den generischen RSS-Leser.
 // Synthetisches Fixture in der belegten Struktur (CDATA, HTML-Entitaeten, pubDate mit Offset).
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const { parseRssItems } = require("../lib/helmut/crawler");
 const { BERLIN_KANDIDATEN } = require("../lib/helmut/quellenarchitektur/seeds/landesmodule-kandidaten");
 let fail = 0;

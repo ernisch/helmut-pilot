@@ -86,18 +86,14 @@ check("ko-enrichment-backfill: execute/bypassBudget nur bei POST wirksam",
     serverSource.indexOf("if (dryRun)") < serverSource.indexOf("sendCallMeBotMessage(buildAlarmText(aggregate))") &&
     /dryRun: true[\s\S]{0,120}kanaele/.test(serverSource));
 
-  // ── 4) Cron-Vollständigkeit + Google-News-Quote im Health-Report ──────────
+  // ── 4) Cron-Vollständigkeit im Health-Report ──────────
   check("Health-Report prüft Infrastruktur-Cron-Überfälligkeit (Crawl/Lage)",
     /overdueCrons = cronChecks\.filter/.test(serverSource) && serverSource.includes("Cron überfällig"));
   check("Understanding-Output wird NICHT hart gegatet (kein Fehlalarm an ruhigen Tagen)",
     !/name: "Understanding", h: completeKoH, maxH/.test(serverSource) &&
     /Understanding-OUTPUT-Frische[\s\S]{0,200}BEWUSST NICHT hart/.test(serverSource));
-  check("Health-Report zeigt Google-News-Auflösungsquote + Warnung <50%",
-    serverSource.includes("Google-News-Links") && /gnrRate < 0\.5/.test(serverSource));
-  check("Health-Report ok=false bei überfälligem Cron oder GN-Degradation",
-    /ok: ok && overdueCrons\.length === 0 && !gnrDegraded/.test(serverSource));
-  check("Crawl-Lauf persistiert googleUrlResolution (nicht nur Console-Log)",
-    /googleUrlResolution: crawl\.googleUrlResolution/.test(schedulerSource));
+  check("Health-Report ok=false bei überfälligem Cron",
+    /ok: ok && overdueCrons\.length === 0 && axes\.ok/.test(serverSource));
 
   // ── 5) Radar-Mention-Quellen-Nachladen (Struktur + Deckel) ────────────────
   // Deckel haengt an radarState.MENTION_CAP (Audit-Folgebranch): ein eigener,

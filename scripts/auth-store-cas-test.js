@@ -16,6 +16,7 @@ let conflictSequence;
 let loseReply;
 let malformedRead;
 let beforeInsert;
+let falsch521; // So oft antwortet die Ablage nach dem Speichern mit 521. Eine Funktion läuft dazwischen als fremder Schreiber.
 let passed = 0;
 let failed = 0;
 
@@ -26,6 +27,8 @@ function response(status, payload) {
 globalThis.fetch = async (url, options = {}) => {
   const u = new URL(url);
   assert.equal(u.hostname, "example.invalid");
+  // Ohne Reste einer Löschung: Die Kennung ist frei.
+  if (["/rest/v1/helmut_jobs", "/rest/v1/raw_documents"].includes(u.pathname)) return response(200, []);
   assert.equal(u.pathname, "/rest/v1/helmut_store");
   const method = options.method || "GET";
   calls.push({ method, url: u, options });
@@ -55,6 +58,7 @@ globalThis.fetch = async (url, options = {}) => {
   }
   blob = value.data;
   if (loseReply) { loseReply = false; throw new Error("simulierter Antwortverlust nach Schreiben"); }
+  if (falsch521) { const dazwischen = falsch521; falsch521 = null; if (typeof dazwischen === "function") dazwischen(); return response(521, "error code: 521"); }
   return prefer.includes("return=representation") ? response(200, [{ id: "main-auth" }]) : response(204);
 };
 
@@ -66,7 +70,7 @@ async function check(name, run) {
   const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
   if (only && !name.includes(only)) return;
   blob = { users: [], adminSettings: { existing: "preserve" } };
-  calls = []; conflictOnce = false; conflictSequence = 0; loseReply = false; malformedRead = false; beforeInsert = null;
+  calls = []; conflictOnce = false; conflictSequence = 0; loseReply = false; malformedRead = false; beforeInsert = null; falsch521 = null;
   try { await run(); passed += 1; console.log(`PASS  ${name}`); }
   catch (error) { failed += 1; console.error(`FAIL  ${name}: ${error.message}`); }
 }
@@ -91,10 +95,10 @@ async function check(name, run) {
         assert.equal(calls.filter(c => c.method !== "GET").length, 1);
       } finally { globalThis.fetch = transport; }
     });
-    await check("Lesestoerung: dauerhafter 521 bleibt unbekannt und schreibt keine Ersatzdaten", async () => {
+    await check("Lesestoerung: dauerhafter 522 bleibt unbekannt und schreibt keine Ersatzdaten", async () => {
       const transport = globalThis.fetch;
       let reads = 0;
-      globalThis.fetch = async () => { reads++; return response(521, { message: "unavailable" }); };
+      globalThis.fetch = async () => { reads++; return response(522, { message: "unavailable" }); };
       try {
         const receipt = await storage.recordLlmUsage({ model: "gpt-5-mini", callType: "understanding",
           runId: "offline-nutzung", success: true }, { relationalAktiv: false });
@@ -120,10 +124,10 @@ async function check(name, run) {
       globalThis.fetch = async () => {
         reads++;
         Date.now = () => clock() + 60000;
-        return response(521, { message: "unavailable" });
+        return response(522, { message: "unavailable" });
       };
       try {
-        await assert.rejects(storage.readAuthStore(), /521/);
+        await assert.rejects(storage.readAuthStore(), /522/);
         assert.equal(reads, 1);
         assert.equal(calls.length, 0);
       } finally { globalThis.fetch = transport; Date.now = clock; }
@@ -153,6 +157,19 @@ async function check(name, run) {
       assert.equal(blob.users.length, 1);
       assert.deepEqual(blob.systemErrors, [{ id: "peer" }]);
       assert.equal(calls.filter((c) => c.method === "PATCH").length, 2);
+    });
+    await check("Zugang entziehen, Konto loeschen und Tagestermine ueberstehen eine parallele Aenderung", async () => {
+      const buero = await accounts.createUser(user(1, { role: "referent", politicianId: undefined }));
+      await accounts.addAssignment(buero.id, "local-2");
+      for (const schritt of [() => accounts.addDailyInput({ politicianId: "local-2", title: "Termin" }),
+        () => accounts.removeDailyInput(blob.dailyInputs[0].id, "local-2"),
+        () => accounts.removeAssignment(buero.id, "local-2"), () => accounts.deleteUser(buero.id, "andere-verwaltung")]) {
+        conflictOnce = true;
+        await schritt();
+        assert.equal(conflictOnce, false);
+        assert.deepEqual(blob.systemErrors, [{ id: "peer" }]);
+      }
+      assert.deepEqual([blob.users, blob.assignments, blob.dailyInputs].map(x => x.length), [0, 0, 0]);
     });
     await check("Laufprotokoll bewahrt bei CAS Konflikt den fremden Stand und seinen eigenen Beleg", async () => {
       conflictOnce = true;
@@ -193,7 +210,7 @@ async function check(name, run) {
       const clock = Date.now;
       globalThis.fetch = async (...args) => {
         const result = await transport(...args);
-        Date.now = () => clock() + 31000;
+        if (/helmut_store/.test(args[0])) Date.now = () => clock() + 31000;
         return result;
       };
       try {
@@ -264,7 +281,7 @@ async function check(name, run) {
       assert.deepEqual(calls.map(call => call.method), ["GET", "POST", "GET", "PATCH"]);
     });
     await check("Erstanlage: anderer Konflikt oder unvollständiger DB-Beleg bleibt ohne Wiederholung", async () => {
-      for (const [status, payload] of [[409, { code: "23503" }], [409, {}], [521, { message: "409" }]]) {
+      for (const [status, payload] of [[409, { code: "23503" }], [409, {}], [522, { message: "409" }]]) {
         blob = null;
         calls = [];
         beforeInsert = () => response(status, payload);
@@ -281,6 +298,33 @@ async function check(name, run) {
       assert.equal(blob.users.length, 1);
       await accounts.createUser(user(2));
       assert.equal(blob.users.length, 2, "ein Fehler blockiert die naechste Kontoanlage nicht");
+    });
+    const fremd = () => { blob = { ...blob, _authStoreRevision: require("node:crypto").randomUUID(), monitoringWebhookDelivery: { fremd: true } }; };
+    for (const [lage, stoerung] of [["danach", true], ["danach, mit fremdem Schreiber dazwischen", fremd]]) {
+      await check(`521 trotz Speicherung (${lage}): jeder Eintrag steht genau einmal da`, async () => {
+        const eintraege = [
+          ["llmUsage", () => storage.recordLlmUsage({ model: "test", callType: "understanding", runId: "r", success: true,
+            usage: { input_tokens: 100, output_tokens: 20, total_tokens: 120 } }, { relationalAktiv: false })],
+          ["auditEvents", () => accounts.recordAudit({ action: "test" })],
+          ["systemErrors", () => accounts.recordSystemError({ scope: "api" })],
+          ["dailyInputs", () => accounts.addDailyInput({ politicianId: "testmandat", title: "Termin" })]];
+        for (const [feld, schreibe] of eintraege) {
+          falsch521 = stoerung; await schreibe();
+          assert.equal(blob[feld].length, 1, feld);
+        }
+        assert.equal(blob.llmUsage[0].totalTokens, 120);
+        blob.systemErrors = []; falsch521 = stoerung;
+        await storage.recordPipelineError({ process: "test", error: new Error("x") });
+        assert.deepEqual(blob.systemErrors.map(e => e.count), [1]);
+      });
+    }
+    await check("521 trotz Speicherung: Anlage und Anmeldung melden keinen falschen Konflikt", async () => {
+      falsch521 = true;
+      const konto = await accounts.createUser(user(1, { active: true, password: "Testpasswort-123" }));
+      falsch521 = true;
+      const sitzung = await accounts.createSession(konto.id);
+      assert.equal(blob.users.length, 1); assert.equal(blob.sessions.length, 1);
+      assert.equal((await accounts.resolveSession(sitzung.token)).user.id, konto.id, "das ausgegebene Token gilt");
     });
     await check("CI-Fehlerdiagnose zeigt nur geschlossene Fehlerklasse und Codeposition", async () => {
       const { failureDiagnostic } = require("./auth-store-cas-datenbank-test");

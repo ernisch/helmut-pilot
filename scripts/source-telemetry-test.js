@@ -196,11 +196,6 @@ check("Kein 'items'-Feld in den Zeilen", !("items" in r0) && !("items" in r1));
       check(`Crawler: ${first} vor Minute bleibt echter Fehler`, mixed.hits >= 1
         && mixed.row.status === "error" && mixed.row.error_code === code && !mixed.result.quellenAbrufBeleg);
     }
-    const retry = await crawl("/503/news.google.test", 1, { googleGate: {
-      schedule: f => f(), report() {}, isOpen: () => false, consumeRetry: () => true, state: () => ({ open: false })
-    }, hardeningConfig: { retryMax: 1, retryBaseMs: 1, retryCapMs: 1 }, sleep: async () => {} });
-    check("Google-Retry: 503 vor Minutenvertagung wird nicht zu Nichtabruf",
-      retry.hits === 1 && retry.result.retryCount === 1 && retry.row.status === "error" && !retry.result.quellenAbrufBeleg);
     const fake = await crawl("/leer", 0, { fetchUrl: async (...args) => C.fetchUrl(...args) });
     check("Injizierter Fetchadapter erzeugt keinen Produktions-Nullabrufbeleg",
       fake.hits === 0 && !fake.result.quellenAbrufBeleg && fake.row.status === "error");

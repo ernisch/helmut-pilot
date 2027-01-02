@@ -11,6 +11,8 @@ const R = require("../lib/helmut/artikel-tagesrelevanz");
 const D = require("../lib/helmut/source-demand");
 
 const [rki, bibb] = F.QUELLEN;
+// BIBB steht seit Abbauplan Schritt E nicht mehr im Katalog. Der Leser gespeicherter Beiträge bleibt geprüft.
+require("../lib/helmut/sources").v1Sources.push({ ...bibb });
 const text = "Die Auswertung beschreibt Ergebnisse einer Untersuchung und grenzt die zugrunde liegende Methode ein. ".repeat(16).trim();
 const beispiele = [
   [rki, `<GetRecord><record><header><identifier>oai:edoc.rki.de:176904/14172</identifier>

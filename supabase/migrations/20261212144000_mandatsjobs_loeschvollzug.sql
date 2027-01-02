@@ -27,6 +27,9 @@ create function helmut_loeschschutz.sperrschluessel(mandat text)
 returns bigint language sql immutable strict set search_path = pg_catalog
 as $$ select hashtextextended(mandat, 16351212) $$;
 
+-- Ordinary work of a mandate (writes, enqueue, claim, start, usage rows) takes this key SHARED and never excludes other
+-- work. Only the deletion functions take it EXCLUSIVE, as their first lock, so no transaction upgrades shared to exclusive.
+-- PostgreSQL queues: once a deletion waits, new try-locks fail (55P03) instead of overtaking it. Writers cannot starve it.
 create function helmut_loeschschutz.gesperrt(mandat text)
 returns boolean language plpgsql set search_path = pg_catalog as $$
 begin
@@ -35,6 +38,24 @@ begin
   end if;
   return exists (select from helmut_loeschschutz.sperren
                  where mandat_hash = helmut_loeschschutz.schluessel(mandat));
+end $$;
+
+-- The app stops waiting for an answer, the database does not. Without a limit of its own a deletion could take effect
+-- after the app has already reported a failure. Each limit is therefore shorter than the one of its caller.
+create function helmut_loeschschutz.sperre_nehmen(mandat text,exklusiv boolean)
+returns void language plpgsql set search_path = pg_catalog set lock_timeout = '3s' as $$
+begin
+  if exklusiv then perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat));
+  else perform pg_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat)); end if;
+exception when lock_not_available then
+  raise exception 'mandatsloeschung-frist';
+end $$;
+
+-- Last step of a function: too late means rollback, nothing remains.
+create function helmut_loeschschutz.frist_wahren(beginn timestamptz,frist interval)
+returns void language plpgsql set search_path = pg_catalog as $$
+begin
+  if clock_timestamp() > beginn + frist then raise exception 'mandatsloeschung-frist'; end if;
 end $$;
 
 create function helmut_loeschschutz.mandat(tenant text, payload jsonb)
@@ -79,20 +100,37 @@ create index helmut_mandatsloeschung_rohstand_schluessel
   on public.helmut_store ((right(id,139)))
   where id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$';
 
+-- Runs inside every write, enqueue and claim of an analysis job. Each document ID is looked up on its own through the two
+-- indexes. OFFSET 0 keeps the planner from joining the whole of helmut_store instead: it expects 100 IDs per job, and with
+-- fresh statistics one full scan looked cheaper than 100 lookups (1.2 s per job in Production on 2027-01-02).
+-- The plan does not depend on the IDs, so it is made once per connection.
 create function helmut_loeschschutz.rohmandate(typ text, payload jsonb)
-returns setof text language sql set search_path = pg_catalog as $$
-  with ids as (
-    select id from jsonb_array_elements_text(case when typ = 'document_understanding'
-      and jsonb_typeof(payload->'dokumentIds') = 'array' then payload->'dokumentIds' else '[]'::jsonb end) r(id)
-  ), quellen as (
-    select d.source_id from ids r join public.raw_documents d on d.id=r.id where d.source_type='person'
-    union
-    select s.data->'dokument'->>'source_id' from ids r
-    join public.helmut_store s on right(s.id,139) =
-      '-rohstand-' || substring(r.id from 4) || '-' || (payload->'quellenstaende'->>r.id)
-    where s.id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$' and s.data->'dokument'->>'source_type'='person' and s.data->'dokument'->>'id'=r.id
-  )
-  select distinct m from quellen cross join lateral helmut_loeschschutz.personenreferenz_aktuell(source_id) m
+returns setof text language plpgsql set search_path = pg_catalog set plan_cache_mode = force_generic_plan as $$
+begin
+  if typ is distinct from 'document_understanding' or jsonb_typeof(payload->'dokumentIds') is distinct from 'array' then
+    return;
+  end if;
+  return query
+    select distinct m from jsonb_array_elements_text(payload->'dokumentIds') r(id)
+    cross join lateral (
+      select d.source_id from public.raw_documents d where d.id=r.id and d.source_type='person'
+      union all
+      select s.data->'dokument'->>'source_id' from public.helmut_store s
+      where right(s.id,139) = '-rohstand-' || substring(r.id from 4) || '-' || (payload->'quellenstaende'->>r.id)
+        and s.id ~ '-rohstand-[a-f0-9]{64}-[a-f0-9]{64}$'
+        and s.data->'dokument'->>'source_type'='person' and s.data->'dokument'->>'id'=r.id
+      offset 0
+    ) quellen
+    cross join lateral helmut_loeschschutz.personenreferenz_aktuell(quellen.source_id) m;
+end $$;
+
+-- Same strings as the jsonb operator "?" accepts, so that removed documents are looked up by key, not read in full.
+create function helmut_loeschschutz.dokumentkennungen(wert jsonb)
+returns setof text language sql immutable set search_path = pg_catalog as $$
+  select e#>>'{}' from jsonb_array_elements(case jsonb_typeof(wert) when 'array' then wert
+    when 'object' then (select jsonb_agg(k) from jsonb_object_keys(wert) k)
+    when 'string' then jsonb_build_array(wert) end) e
+  where jsonb_typeof(e)='string'
 $$;
 
 -- Job row triggers cover both enqueue variants, both normal claims and the
@@ -118,7 +156,7 @@ begin
       select id from (select direkt id union select helmut_loeschschutz.rohmandate(new.job_type,new.payload)) refs
       where id is not null order by id
     loop
-      if not pg_try_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat)) then
+      if not pg_try_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat)) then
         if claim then return null; end if;
         raise exception using errcode = '55P03', message = 'mandatsloeschung-sperrkonflikt';
       end if;
@@ -131,9 +169,9 @@ begin
       end if;
     end loop;
     if new.job_type = 'document_understanding' and exists (
-        select from helmut_loeschschutz.entfernte_rohdokumente r
-        where new.payload->'dokumentIds' ? r.id and not exists (
-          select from public.raw_documents d where d.id = r.id and d.source_type is distinct from 'person')) then
+        select from helmut_loeschschutz.dokumentkennungen(new.payload->'dokumentIds') k
+        where exists (select from helmut_loeschschutz.entfernte_rohdokumente r where r.id = k offset 0) and not exists (
+          select from public.raw_documents d where d.id = k and d.source_type is distinct from 'person' offset 0)) then
       if claim then return null; end if;
       raise exception 'analyse-eingang-mandatsgesperrt';
     end if;
@@ -193,6 +231,7 @@ grant execute on function public.helmut_claim_job_by_id(uuid,text,bigint) to ser
 create function public.helmut_mandatsarbeit_start(p_job uuid,p_besitzer text,p_ausfuehrung uuid,p_mandat text,p_versuch integer)
 returns text language plpgsql security definer set search_path = pg_catalog as $$
 declare
+  beginn constant timestamptz := clock_timestamp();
   job public.helmut_jobs%rowtype;
   mandat text;
   mandate text[];
@@ -210,7 +249,7 @@ begin
     into mandate;
   if cardinality(mandate) = 0 then return 'geteilt'; end if;
   foreach mandat in array mandate loop
-    perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat));
+    perform helmut_loeschschutz.sperre_nehmen(mandat,false);
     if helmut_loeschschutz.gesperrt(mandat) then
       return case when p_mandat = mandat then 'gesperrt' else 'analyse-eingang-mandatsgesperrt' end;
     end if;
@@ -221,6 +260,7 @@ begin
   end if;
   insert into helmut_loeschschutz.ausfuehrungen
     select p_ausfuehrung,helmut_loeschschutz.schluessel(id),p_job,p_besitzer from unnest(mandate) id;
+  perform helmut_loeschschutz.frist_wahren(beginn,'4s');
   return 'begonnen';
 end $$;
 
@@ -235,6 +275,7 @@ end $$;
 create function public.helmut_mandatsloeschung_sperren(p_mandat text,p_store text)
 returns text language plpgsql security definer set search_path = pg_catalog as $$
 declare
+  beginn constant timestamptz := clock_timestamp();
   konflikt text;
   roh_ids text[];
 begin
@@ -244,7 +285,7 @@ begin
   if p_store is null or p_store !~ '^[a-zA-Z0-9_-]{1,100}$' or strpos(p_store,'-p-') > 0 then
     raise exception 'mandatsloeschung-store-ungueltig';
   end if;
-  perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(p_mandat));
+  perform helmut_loeschschutz.sperre_nehmen(p_mandat,true);
   roh_ids := helmut_loeschschutz.persoenliche_roh_ids(p_mandat);
   konflikt := helmut_loeschschutz.quellenkonflikt(p_mandat,roh_ids,
     helmut_loeschschutz.persoenliche_fassungen(p_mandat,p_store),p_store);
@@ -257,6 +298,7 @@ begin
     j.tenant_id = p_mandat or (nullif(j.tenant_id,'') is null and j.payload->>'mandatsId' = p_mandat)
     or (j.job_type='document_understanding' and j.payload->'dokumentIds' ?| roh_ids
       and j.payload->'dokumentIds' <@ to_jsonb(roh_ids)));
+  perform helmut_loeschschutz.frist_wahren(beginn,'7s');
   return 'gesperrt';
 end $$;
 
@@ -276,7 +318,7 @@ declare
   ziel uuid[];
 begin
   if nullif(btrim(p_mandat), '') is null then raise exception 'mandatsloeschung-kennung-fehlt'; end if;
-  perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(p_mandat));
+  perform helmut_loeschschutz.sperre_nehmen(p_mandat,true);
   if not helmut_loeschschutz.gesperrt(p_mandat) then return jsonb_build_object('status','nicht-gesperrt'); end if;
   select count(*) into laufend from helmut_loeschschutz.ausfuehrungen
     where mandat_hash = helmut_loeschschutz.schluessel(p_mandat);
@@ -311,7 +353,7 @@ create function helmut_loeschschutz.bestehe_schreibfreigabe(mandat text)
 returns void language plpgsql set search_path = pg_catalog as $$
 begin
   if nullif(mandat,'') is null then return; end if;
-  if not pg_try_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat)) then
+  if not pg_try_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat)) then
     raise exception using errcode = '55P03', message = 'mandatsloeschung-sperrkonflikt';
   end if;
   if helmut_loeschschutz.gesperrt(mandat) then
@@ -400,7 +442,7 @@ declare
 begin
   for mandat in select distinct daten->>k from unnest(felder) k where daten->>k is not null order by 1
   loop
-    perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(mandat));
+    perform pg_advisory_xact_lock_shared(helmut_loeschschutz.sperrschluessel(mandat));
     if helmut_loeschschutz.gesperrt(mandat) then
       foreach feld in array felder loop
         if daten->>feld = mandat then new := jsonb_populate_record(new,jsonb_build_object(feld,null)); end if;
@@ -456,6 +498,12 @@ returns text language sql immutable set search_path = pg_catalog as $$
   select case when item->>'sourceType'='person' or item->>'sourceType' is null then item->>'sourceId' end
 $$;
 
+-- An unchanged entry is found by hash. Only the others need the containment test, which reads the whole old array each time.
+create function helmut_loeschschutz.eintraege(liste jsonb)
+returns setof jsonb language sql immutable set search_path = pg_catalog as $$
+  select jsonb_array_elements(case when jsonb_typeof(liste)='array' then liste end)
+$$;
+
 create function helmut_loeschschutz.storeschuetzen()
 returns trigger language plpgsql security definer set search_path = pg_catalog as $$
 declare
@@ -499,7 +547,8 @@ begin
     foreach mandat in array array['users','assignments','dailyInputs','auditEvents','systemErrors'] loop
       if new.data->mandat is distinct from daten_vorher->mandat then
         for eintrag in select item from jsonb_array_elements(new.data->mandat) item
-          where not coalesce(daten_vorher->mandat @> jsonb_build_array(item),false)
+          where case when item in (select helmut_loeschschutz.eintraege(daten_vorher->mandat)) then false
+            else not coalesce(daten_vorher->mandat @> jsonb_build_array(item),false) end
         loop
           if eintrag->>'politicianId' is not null then
             perform helmut_loeschschutz.bestehe_schreibfreigabe(eintrag->>'politicianId');
@@ -526,7 +575,8 @@ begin
     for eintrag in select item from jsonb_array_elements(neu) item
       where (item ?| array['politicianId','profileId','user_id']
         or item->>'sourceType' = 'person' or item->>'sourceId' like '%-news%')
-        and not coalesce(alt @> jsonb_build_array(item),false)
+        and case when item in (select helmut_loeschschutz.eintraege(alt)) then false
+          else not coalesce(alt @> jsonb_build_array(item),false) end
     loop
       for mandat in select id from (
         select helmut_loeschschutz.blob_eigentuemer(eintrag) id
@@ -607,7 +657,7 @@ begin
   if p_store is null or p_store !~ '^[a-zA-Z0-9_-]{1,100}$' or strpos(p_store,'-p-') > 0 then
     raise exception 'mandatsloeschung-store-ungueltig';
   end if;
-  perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(p_mandat));
+  perform helmut_loeschschutz.sperre_nehmen(p_mandat,true);
   if not helmut_loeschschutz.gesperrt(p_mandat) then return jsonb_build_object('status','nicht-gesperrt'); end if;
   konflikt := helmut_loeschschutz.quellenkonflikt(p_mandat,helmut_loeschschutz.persoenliche_roh_ids(p_mandat),
     helmut_loeschschutz.persoenliche_fassungen(p_mandat,p_store),p_store);
@@ -687,7 +737,7 @@ begin
   if p_store is null or p_store !~ '^[a-zA-Z0-9_-]{1,100}$' or strpos(p_store,'-p-') > 0 then
     raise exception 'mandatsloeschung-store-ungueltig';
   end if;
-  perform pg_advisory_xact_lock(helmut_loeschschutz.sperrschluessel(p_mandat));
+  perform helmut_loeschschutz.sperre_nehmen(p_mandat,true);
   queue := helmut_loeschschutz.warteschlange(p_mandat,false);
   if queue->>'status' <> 'bereit' then return queue; end if;
   if exists (select from public.helmut_store where id = p_store || '-p-' || p_mandat)

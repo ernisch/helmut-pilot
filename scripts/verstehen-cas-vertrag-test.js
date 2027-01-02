@@ -460,6 +460,21 @@ async function pruefeZweitenVersuch() {
   check("21.8 Unklarer Ausgang des zweiten Aufrufs wird als solcher gesperrt",
     zweitUnklar.ergebnis.status === "skipped-error" && zweitUnklar.prompts.length === 2
       && zweitUnklar.zeile.zustand === "unbekannt" && /^modellfehler:/.test(zweitUnklar.zeile.grund));
+  // 29.01.2027 im lokalen Wochenlauf: abgeschnittenes JSON sperrte den Artikel nach einem einzigen Aufruf für immer.
+  const ausEngstelle = text => { try { return require("../lib/helmut/ai").parseModelJsonText(text); } catch (fehler) { return fehler; } };
+  const unlesbar = ausEngstelle('{"absaetze": [{"text": "abgeschnitten');
+  check("21.17 Unlesbares Modell-JSON ist eine empfangene Antwort und wird einmal nachgefragt", unlesbar instanceof Error
+    && await lauf([unlesbar, ANALYSE]).then(r => r.ergebnis.status === "saved" && r.prompts.length === 2 && r.zeile.zustand === "fertig"));
+  const immerUnlesbar = await lauf([unlesbar, unlesbar, ANALYSE]);
+  check("21.18 Zweimal unlesbar: kein dritter Aufruf, der Vorgang steht als verworfen da, nicht als ungeklärt",
+    immerUnlesbar.prompts.length === 2 && immerUnlesbar.ergebnis.status === "skipped-invalid" && immerUnlesbar.zeile.zustand === "unbekannt"
+      && require("../lib/helmut/quellen-abschluss").VERWORFENE_ANTWORT.includes(immerUnlesbar.zeile.grund), JSON.stringify(immerUnlesbar.zeile));
+  check("21.19 Danach bezahlt kein Folgelauf mehr", (await lauf([ANALYSE], {}, {}, immerUnlesbar.speicher)).prompts.length === 0);
+  const ohneBudget = await lauf([unlesbar, ANALYSE], {}, { canSpend: (n => async () => ({ allowed: ++n < 2 }))(0) });
+  check("21.20 Ohne KI-Budget kein zweiter Aufruf", ohneBudget.prompts.length === 1 && ohneBudget.ergebnis.status === "skipped-invalid");
+  const umschlag = await lauf([Object.assign(Error("KI-Antwort war kein gueltiges JSON"), { code: "AI_RESPONSE_INVALID_JSON" }), ANALYSE]);
+  check("21.21 Ein kaputter Anbieterumschlag bleibt ein unklarer Ausgang ohne Wiederholung",
+    umschlag.prompts.length === 1 && umschlag.ergebnis.status === "skipped-error");
   const nichtGesendet = await lauf([leer, budgetFehler()]);
   check("21.9 Nicht gesendeter zweiter Aufruf: erster Befund bleibt, Vorgang wird nicht faelschlich frei",
     nichtGesendet.ergebnis.status === "skipped-invalid" && nichtGesendet.ergebnis.errors.includes("schema-leer:was_ist_passiert")

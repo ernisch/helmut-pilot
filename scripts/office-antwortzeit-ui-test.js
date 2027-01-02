@@ -23,7 +23,7 @@ const functions = ["loadBriefing", "fetchAuthState", "resolveAllowedActiveId", "
   "officeDraftKey", "officeDraftProfileContext", "officeDraftBinding", "officeDraftEntryBinding", "officeDraftEntry", "loadOfficeDraftCache",
   "uiOfficeSelection", "draftProvenanceLabel", "officeCardStatus", "officeDraftFailure", "renderOfficeDraftDetail",
   "officeCreationReady", "confirmOfficeDraftForegroundAccess", "recheckOfficeDraftOnForeground",
-  "generateSelectedOfficeDraft", "shareOfficeDraft"];
+  "generateSelectedOfficeDraft", "shareOfficeDraft", "kiMerkmal", "mitKiHinweis"];
 const currentCode = functions.map(clientFunction).join("\n");
 const officeTimeout = /},\s*options\.office\s*===\s*true\s*\?\s*60000\s*:\s*12000\s*\);/;
 assert(officeTimeout.test(clientFunction("generateStatementWithBackend")), "Buero erwartet ausdruecklich 60s, andere Kommunikation weiterhin 12s");
@@ -404,7 +404,7 @@ async function test(name, body) { await body(); ++passed; console.log(`PASS ${na
     assert.equal(f.s.officeDraftEntry(f.decision, f.format).text, TEXT); assert.equal(f.saved.length, 1);
     assert.equal(f.s.officeCardStatus(f.decision, f.format), "Entwurf bereit");
     assert(f.views.at(-1).includes("data-office-share"));
-    await f.s.shareOfficeDraft(); assert.equal(f.shared.length, 1); assert.equal(f.shared[0].text, TEXT);
+    await f.s.shareOfficeDraft(); assert.equal(f.shared.length, 1); assert.equal(f.shared[0].text, `${TEXT}\n\nMit KI erstellt (Helmut), bitte prüfen.`);
     await f.s.generateSelectedOfficeDraft({ userInitiated: true });
     assert.equal(f.postCount(), 1, "Vorhandenen Entwurf erneut oeffnen kostet keinen weiteren Auftrag");
   });

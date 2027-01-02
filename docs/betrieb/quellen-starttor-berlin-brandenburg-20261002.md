@@ -72,6 +72,9 @@ Stop, keine automatische Wiederholung und keinen angenommenen Erfolg.
 
 ## Konkreter Quellen-Cutover
 
+**02.01.2027:** Operator und Route sind entfernt ([Abbauplan, Schritt E2](quellenabbau-plan-20261231.md)). Der folgende Text
+ist nur noch Beleg.
+
 Der vorhandene Operator `/api/ops/quellen-cutover-be-bb` hat genau drei
 Vorwärtsschritte:
 

@@ -14,15 +14,18 @@ test("Plenum und Sitzungskalender sind vor den Ausschussoriginalen fällig", () 
 const now = () => Date.parse("2026-11-17T12:00:00Z");
 const link = (revision = 0, patch = {}) => ({ url: url(revision), listedDay: revision ? "2026-11-10" : "2026-11-05",
   listedMeeting: "59", revision, visibility: "nichtoeffentlich", ...patch });
-const body = (revision = 0, time = "10:30", top = 1) => `${revision ? revision + ". Ergänzungsmitteilung" : "Mitteilung"}
-Berlin, den ${revision ? "10" : "5"}. November 2026
-Die Tagesordnung der 59. Sitzung des Ausschusses
+const body = (revision = 0, time = "10:30", top = 1) => `21. Wahlperiode
+${revision ? revision + ". Ergänzungsmitteilung" : "Mitteilung"}
+\tBerlin, den ${revision ? "10" : "5"}. November 2026
+Die Tagesordnung der 59. Sitzung des Ausschusses für Wirtschaft und Energie am
 Mittwoch, dem 11. November 2026, ${time} Uhr
-${revision ? "wird um folgenden Tagesordnungspunkt ergänzt:" : ""}
+${revision ? "wird um folgenden Tagesordnungspunkt ergänzt und wie folgt geändert:" : ""}
+${revision && time !== "10:30" ? `Achtung: Der Sitzungsbeginn wird von 10:30 Uhr auf ${time} Uhr geändert` : ""}
 Tagesordnungspunkt ${top}
-Beratung zum synthetischen Testgegenstand
+Unterrichtung durch die Bundesregierung
+Bericht zum synthetischen Testgegenstand
 BT-Drucksache 21/8119
-Voten angefordert für den: 11.11.2026`;
+\tVoten angefordert für den: 11.11.2026`;
 const doc = (revision = 0, time = "10:30", patch = {}) => B.tagesordnung(q, link(revision, patch),
   Buffer.from("%PDF-" + body(revision, time)), [body(revision, time)]);
 const catalog = (quelle = q) => ({ retrievalPaths: [{ id: quelle.retrievalPathId, legacy_source_id: quelle.id,
@@ -207,6 +210,115 @@ test("Tatsaechliche Wirtschaft-Zeitaenderung, Zusatz-TOP und Frist; historische 
   A.equal(merged.startsAt, "2026-11-11T08:00:00.000Z"); A.equal(merged.tops.length, 2);
   A.equal(merged.visibility, "nichtoeffentlich"); A.equal(merged.state, "geplant");
 });
+test("Vermerk als Hauptwort, Verlegung oder späterer Beginn nimmt dem TOP die Drucksache, ein Vorlagentitel nicht", () => {
+  const verweise = zusatz => { const text = body().replace("BT-Drucksache 21/8119", `BT-Drucksache 21/8119\n${zusatz}`);
+    return B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]).tops[0].references; };
+  for (const vermerk of ["Absetzung", "- Vertagung -", "Verlegung", "Verschiebung", "Verta-\ngung", "Absetzung von TOP 1", "Absetzung von 21/8119",
+    "verlegt auf 20. Januar", "Beginn und Ende verschieben sich", "Aufruf am Folgetag", "Der Ausschuss tagt später", "Kein Aufruf", "erst ab 11 Uhr"])
+    A.deepEqual(verweise(vermerk), [], vermerk);
+  for (const titel of ["Steuerliche Absetzung von Handwerkerleistungen", "Absetzung für Abnutzung anpassen", "Verlegung von Erdkabeln beschleunigen",
+    "Verschiebung der Frist im Beispielrecht", "Vertagungsverbot für Beispielgremien", "Folgetagsregelung im Beispielrecht"])
+    A.deepEqual(verweise(titel), ["21/8119"], titel);
+});
+test("Im Titelplatz einer Mitteilung gilt auch 15h00 und „Ausschuss tagt“ nicht als Titel", () => {
+  const M = require("../lib/helmut/quellen-bundestag-mitteilung");
+  const lies = zusatz => M.lies(`21. Wahlperiode 1. Ergänzungsmitteilung Die Tagesordnung der 59. Sitzung des Ausschusses für Wirtschaft und Energie am
+Mittwoch, dem 11. November 2026, 10:30 Uhr wird um folgenden Tagesordnungspunkt ergänzt:
+Tagesordnungspunkt 2
+Unterrichtung durch die Bundesregierung
+Bericht zum synthetischen Testgegenstand ${zusatz}
+BT-Drucksache 21/8119`);
+  A.equal(lies("")?.nummer, 1);
+  for (const zusatz of ["15h00", "Ausschuss tagt später", "Absetzung", "Verlegung auf den Nachmittag"]) A.equal(lies(zusatz), null, zusatz);
+  A.equal(lies("und die Absetzung von Beispielkosten")?.nummer, 1);
+});
+test("Eine Zeitspanne in der Liste zählt mit ihrem Beginn", () => {
+  const zeiten = angabe => B.dokumentLinks(q, row(0).replace("09:00 Uhr", angabe))[0].listedTimes;
+  for (const angabe of ["9.30 - 11.00 Uhr", "9.30 – 11 Uhr", "9.30 Uhr bis 11.00 Uhr", "9.30-11.00 Uhr"]) A.deepEqual(zeiten(angabe), ["9:30"], angabe);
+  A.deepEqual(zeiten("9 bis 11 Uhr"), ["9:00"]);
+  A.deepEqual(zeiten("9.30 Uhr und 11.00 Uhr"), ["9:30", "11:00"], "Zwei Zeiten bleiben ein Widerspruch");
+});
+test("Ein Vermerk vor dem ersten TOP zur ganzen Sitzung nimmt ihr den Termin, übliche Kopfzeilen nicht", () => {
+  const lies = zeile => { const text = body().replace("Tagesordnungspunkt 1", `${zeile}\nTagesordnungspunkt 1`);
+    return B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text]); };
+  for (const zeile of ["Die Sitzung entfällt", "Die Sitzung fällt aus.", "Die 59. Sitzung am Mittwoch, dem 11. November 2026 fällt leider aus",
+    "Die Sitzung findet nicht statt.", "– ABGESAGT –", "a b g e s a g t", "Die Sitzung wird verschoben", "Die Sitzung wird auf den 20. November verlegt",
+    "Der Ausschuss tagt erst am 12. November", "Der Ausschuss tagt nicht.", "Die Sit-\nzung ent-\nfällt"]) {
+    const d = lies(zeile);
+    A(d.conflicts.includes("sitzung-nicht-eindeutig-gelesen"), zeile);
+    A.equal(B.fasseZusammen([d])[0].startsAt, null, zeile);
+  }
+  for (const zeile of ["Mitteilung", "Sitzungssaal: PLH E.600\tTelefon: +49 30 227-30480", "ACHTUNG! ABWEICHENDER SITZUNGSORT!", "Abweichende Sitzungszeit!",
+    "Die Sitzung ist öffentlich. Eine Anmeldung entfällt.", "Für die Sitzung entfällt die Anmeldung.", "Handys bitte ausschalten.",
+    "Die Sitzung wird in den Saal E.300 verlegt.", "Die Sitzung wurde in das Paul-Löbe-Haus verlegt.", "Die Sitzung wird auf Saal 4.900 verlegt.",
+    "Der Ausschuss tagt öffentlich.", "Der Ausschuss tagt nicht öffentlich.", "Verteiler: Mitglieder"])
+    A.deepEqual(lies(zeile).conflicts, [], zeile);
+  A.equal(require("../lib/helmut/quellen-bundestag-mitteilung").sitzungFaellt("Die 58. Sitzung entfällt.", "59"), false, "Eine andere Sitzung zählt nicht");
+});
+const kopfMit = zeile => { const text = body().replace("Tagesordnungspunkt 1", () => `${zeile}\nTagesordnungspunkt 1`);
+  return B.fasseZusammen([B.tagesordnung(q, link(), Buffer.from("%PDF-" + text), [text])])[0].startsAt; };
+test("Änderung oder Absage der Sitzung hält den Termin zurück, Titel, Punkte, Fristen und neue Säle nicht", () => {
+  for (const zeile of ["Die Sitzung wird verschoben", "Die Sitzung wurde vorverlegt", "Die Sitzung wird um eine Stunde verschoben.",
+    "Die Sitzung wird auf 12 Uhr in den Saal E.300 verlegt.", "Die Sitzung wird auf den 12. November in den Saal E.300 verlegt.",
+    "Die Sitzung wird auf Saal E.300 und 12 Uhr verlegt.", "Die Sit-\nzung wird ver-\nschoben.", "Der Beginn wird um eine Stunde verschoben",
+    "Beginn jetzt: 12 Uhr", "BEGINN JETZT 12 UHR", "Neuer Beginn: 12 Uhr", "Neuer Sitzungstermin: 18.11.2026", "Ersatztermin: 18. November 2026",
+    "Geänderte Uhrzeit: 12 Uhr", "SITZUNG ENTFÄLLT", "Sitzungssaal: PLH E.600\nSitzung abgesagt", "– SITZUNG ABGESAGT –", "S I T Z U N G ENTFÄLLT",
+    "Sitzung fällt aus", "Sitzung verschoben"]) A.equal(kopfMit(zeile), null, JSON.stringify(zeile));
+  for (const zeile of ["Mitteilung", "Abweichende Sitzungszeit!", "Die Sitzung wird in den Saal E.300 verlegt.", "Die Sitzung wurde in das Paul-Löbe-Haus verlegt.",
+    "Die Sitzung wird in den Raum 1.302 im Jakob-Kaiser-Haus verlegt.", "Die Sitzung wird nicht verschoben.", "TOP 3 wird auf die nächste Sitzung verschoben.",
+    "Tagesordnungspunkt 4 wird vorgezogen.", "Die Votenfrist wird verschoben.", "Livestream: ENTFÄLLT", "Livestream:\nENTFÄLLT", "Nächster Termin: 18. November 2026",
+    "Erdkabel, die im Boden verlegt werden", "Kohleausstieg wird vorgezogen", "Neuer Beginn für die Energiepolitik", "Die gemeinsame\nSitzung entfällt.",
+    "58. Sitzung, Mittwoch, 4. November 2026\nSitzung entfällt"]) A(kopfMit(zeile), JSON.stringify(zeile));
+});
+const KURZVERMERKE = ["wurde verschoben", "musste verschoben werden", "Die Sitzung musste verschoben werden", "Neue Uhrzeit", "Neue Uhrzeit: 12 Uhr",
+  "– verlegt auf 12 Uhr", "- verlegt auf 12 Uhr", "- Sitzung entfällt", "auf den Folgetag verschoben", "Sitzung am Folgetag", "Folgetag"];
+test("Kurzvermerke zur Verlegung halten den Termin zurück, Fristen, Punkte und neue Säle nicht", () => {
+  const liste = angabe => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`))[0].abgesagt === true;
+  for (const zeile of KURZVERMERKE) {
+    A.equal(kopfMit(zeile), null, JSON.stringify(zeile));
+    for (const angabe of [` ${zeile}`, ` – ${zeile}`, `, ${zeile}`]) A(liste(angabe), JSON.stringify(angabe));
+  }
+  for (const zeile of ["Beratung über verschobene Fristen im SGB II", "Die Votenfrist wird verschoben.", "- verlegt auf Saal E.300", "– wurde verlegt in den Saal E.300"]) {
+    A(kopfMit(zeile), JSON.stringify(zeile));
+    A(!liste(` – ${zeile}`), JSON.stringify(zeile));
+  }
+});
+test("Mehrfache und geschützte Leerzeichen sperren, Folgetag im Sachtitel nicht", () => {
+  const liste = angabe => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`))[0].abgesagt === true;
+  for (const zeile of ["-   verlegt   auf   12   Uhr", "wurde   verschoben", "wurde\u00a0\u00a0verschoben", "Sitzung   abgesagt", "Sitzung\u00a0\u00a0entfällt",
+    "\u2011 verlegt auf 12 Uhr", "\u2011 Sitzung abgesagt", "S I T Z U N G   E N T F Ä L L T"]) A.equal(kopfMit(zeile), null, JSON.stringify(zeile));
+  for (const angabe of [" \u2011 Sitzung entfällt", " – wurde   verschoben", " – Sitzung findet am Folgetag statt", " – auf den Folgetag verschoben",
+    " – verlegt auf den Folgetag", " – Folgetag", " Sitzung am Folgetag"]) A(liste(angabe), JSON.stringify(angabe));
+  for (const angabe of [" – Gesetz zur Lohnfortzahlung am Folgetag der Erkrankung", " – Anhörung zum Urlaub am Folgetag"]) A(!liste(angabe), angabe);
+});
+test("Eigenschaft: Wo der eingefrorene Stand keinen Termin zeigt, zeigt der Leser auch keinen", () => {
+  const neu = require("../lib/helmut/quellen-bundestag-mitteilung"), alt = require("./fixtures/bundestag-mitteilung-stand-20270102");
+  const anfang = ["", "Die Sitzung ", "Die 59. Sitzung ", "Die 58. Sitzung ", "Sitzung ", "Der Ausschuss ", "Der Beginn ", "TOP 3 ", "Mitteilung\n", "Die gemeinsame\n"];
+  const hilfe = ["", "wird ", "wurde ", "ist ", "tagt ", "wird nicht ", "wird\n"];
+  const mitte = ["", "auf 10:30 Uhr ", "auf 12 Uhr ", "in den Saal E.300 ", "um eine Stunde ", "nicht ", "auf den 12. November ", "nicht-\nöffentlich "];
+  const ende = ["entfällt", "abgesagt", "ABGESAGT", "verschoben", "verlegt", "fällt aus", "findet nicht statt", "erst", "nicht", "öffentlich"];
+  const rest = ["", ".", ".\nDie Sitzung entfällt.", " in den Saal E.300.", "\nnicht öffentlich", "\n– ABGESAGT –"];
+  let anzahl = 0, vorher = 0; const verstoesse = [];
+  for (const a of anfang) for (const h of hilfe) for (const m of mitte) for (const e of ende) for (const r of rest) {
+    const text = a + h + m + e + r; anzahl++;
+    if (!alt.sitzungFaellt(text, "59")) continue;
+    vorher++;
+    if (!neu.sitzungFaellt(text, "59")) verstoesse.push(text);
+  }
+  A.deepEqual(verstoesse.slice(0, 5), []);
+  A(anzahl === 33600 && vorher > 1000, `${anzahl}/${vorher}`);
+});
+test("Terminliste: „verschoben auf“ und „Sitzung entfällt“ zählen zusätzlich, nichts anderes fällt weg", () => {
+  const abgesagt = (angabe, zelle = "") => B.dokumentLinks(q, row(0).replace("öffentlich</a>", () => `öffentlich${angabe}</a>`)
+    .replace("</tr>", `<td>${zelle}</td></tr>`))[0].abgesagt === true;
+  // Was die Liste schon vorher zurückhielt, hält sie weiter zurück.
+  for (const angabe of [" – abgesagt", " (entfällt)", " - aufgehoben", ", abgesagt."]) A(abgesagt(angabe), angabe);
+  for (const zelle of ["Entfällt", "abgesagt", "aufgehoben."]) A(abgesagt("", zelle), zelle);
+  for (const angabe of [" – verschoben auf Mittwoch, den 18. November 2026", " – verschoben auf 12 Uhr", " – Sitzung entfällt"]) A(abgesagt(angabe), angabe);
+  for (const zelle of ["Sitzung entfällt", "SITZUNG ABGESAGT", "verschoben auf 12 Uhr"]) A(abgesagt("", zelle), zelle);
+  for (const angabe of [" – verlegt in den Saal E.300", " – TOP 2 verschoben auf morgen", " – gemeinsame Sitzung entfällt", " – Anhörung „Erdkabel richtig verlegt“",
+    " – Ersatz für die verschobene 58. Sitzung"]) A(!abgesagt(angabe), angabe);
+});
 test("Fehlende Zwischenfassungen/gleicher Rang/Datumskonflikt werden nicht still aufgeloest", () => {
   A(B.fasseZusammen([doc(), doc(4, "09:00")])[0].conflicts.includes("fassungskette-unvollstaendig"));
   const sameRank = B.fasseZusammen([doc(), doc(1), doc(1, "09:00", { url: url(99) })])[0];
@@ -220,19 +332,20 @@ test("Ausdrueckliche Neufassung ersetzt TOPs; blosse Aenderungsmitteilung bleibt
   const state = B.fasseZusammen([base,full])[0]; A.equal(state.state,"geplant");
   A.deepEqual(state.tops.map(t=>t.number),["7"]); A.equal(state.topVersions.length,2);
   A.equal(state.topVersions[0].superseded,true);
-  const delta = B.tagesordnung(q,link(1),Buffer.from("%PDF-aenderung"),[text.replace("wird um folgenden Tagesordnungspunkt ergänzt:","Tagesordnungspunkt 1 entfällt.")]);
+  const delta = B.tagesordnung(q,link(1),Buffer.from("%PDF-aenderung"),[text.replace("wird um folgenden Tagesordnungspunkt ergänzt und wie folgt geändert:","Tagesordnungspunkt 1 entfällt.")]);
   const unresolved = B.fasseZusammen([base,delta])[0]; A.equal(unresolved.state,"aenderung-pruefen"); A.equal(unresolved.tops.length,0);
 });
 test("Listenbeleg der Fassung gilt, wenn der PDF-Header die Nummer nicht traegt", () => {
   // Amtliche Liste nennt ausdruecklich "1. Ergaenzungsmitteilung"; der PDF-Header
-  // traegt die Fassungsnummer nicht maschinenlesbar. Das ist kein Datenwiderspruch.
+  // traegt die Fassungsnummer nicht maschinenlesbar. Das ist kein Datenwiderspruch,
+  // der Text belegt aber keine reine Ergaenzung: Die Aenderung bleibt ungeklaert.
   const ohneHeader = B.tagesordnung(q, { ...link(1), revisionHint: "ergaenzung" },
     Buffer.from("%PDF-listenbeleg"), [body(0, "09:00", 2)]);
   A.equal(ohneHeader.revision, 1);
-  A.equal(ohneHeader.changeKind, "ergaenzung");
+  A.equal(ohneHeader.changeKind, "aenderung");
   A(!ohneHeader.conflicts.includes("fassungsnummer-widerspruch"));
   const merged = B.fasseZusammen([doc(0), ohneHeader])[0];
-  A.equal(merged.state, "geplant"); A.equal(merged.tops.length, 2);
+  A.equal(merged.state, "aenderung-pruefen"); A.equal(merged.tops.length, 0);
   A(!merged.conflicts.includes("mehrere-fassungen-gleichen-ranges"));
   A(!merged.conflicts.includes("fassungskette-unvollstaendig"));
   // Zwei ausdrueckliche, abweichende Nummern bleiben ein echter Widerspruch.

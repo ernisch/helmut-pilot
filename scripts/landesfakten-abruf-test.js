@@ -1,5 +1,6 @@
 "use strict";
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 require("./fixtures/quellenrechte-offen")(); // Der Ablauf wird geprüft, nicht die Rechte einzelner Anbieter.
 const assert = require("node:assert/strict");
 const { crawlSource } = require("../lib/helmut/crawler");

@@ -100,6 +100,7 @@ Der [fachliche Produktvertrag v1.1](produktvertrag-20261115.md) legt die 27 vom 
    aktuelle Umsetzungsstand steht in `CURRENT_STATE.md`.
 3. **Ehrlichkeit über Zustände.** Leere Zustände, Störungen und Rückstände werden
    benannt, nicht kaschiert. Kein falsches Grün.
+   Pflicht ist ein Bereich nur mit erlaubter Quelle; was ohne Erlaubnis fehlt, nennt die Verwaltung.
 4. **Mandantenneutralität.** Kein Mandant ist im Code bevorzugt, hartkodiert oder
    Fallback. Personenbezogene Quellen entstehen zur Laufzeit aus dem Profil
    (`scheduler.personNewsSource`, id `<mandats-id>-news`).

@@ -1,11 +1,12 @@
 "use strict";
 
 const A = require("node:assert/strict");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const Q = require("../lib/helmut/quellen-faelligkeit");
 const P = require("../lib/helmut/scalable-pipeline");
 const B = require("../lib/helmut/quellen-bundestag-termine");
 const C = require("../lib/helmut/quellenarchitektur/faelligkeitsabgleich");
-const { resolveArticleUrl, crawlAllSources, crawlSource } = require("../lib/helmut/crawler");
+const { crawlAllSources, crawlSource } = require("../lib/helmut/crawler");
 const { erzeugeSpeicherWarteschlange } = require("./fixtures/jobqueue-speicher-treiber");
 const jetzt = Date.parse("2026-11-19T03:30:00Z");
 const env = { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on",
@@ -36,7 +37,7 @@ async function historischerQueueFall(plan, start = jetzt) {
   const abschluesse = [], nebenwirkungen = [];
   const verboten = name => async () => { nebenwirkungen.push(name); A.fail(name); };
   const deps = { env, now: () => zeit, handler: P.HANDLER, klassen: {},
-    leseHeutigenQuellenplan: async () => plan, hardeningConfig: () => ({ enabled: false }),
+    leseHeutigenQuellenplan: async () => plan, 
     quellenbelegSpeicher: () => ({ lesen: async () => null, sichern: verboten("Quellenbeleg schreiben") }),
     crawlAllSources: verboten("Quellenabruf"), persistRohdokumente: verboten("Dokument schreiben"),
     runUnderstandingShadow: verboten("Modellaufruf"), enqueue: verboten("Auftrag anlegen"),
@@ -145,7 +146,7 @@ async function main() {
       first_due_at: due, max_attempts: 5, attempts: 1 };
     let fetches = 0, finishes = 0;
     const deps = { env, now: () => jetzt, klassen: {}, quellenbelegSpeicher: () => S,
-      handler: P.HANDLER, hardeningConfig: () => ({ enabled: false }),
+      handler: P.HANDLER, 
       crawlAllSources: async () => { fetches++; return { results: [{ ok: true, status: "empty", items: [] }] }; },
       finish: async () => (++finishes === 1 ? { verfuegbar: false } : { verfuegbar: true, uebernommen: true }) };
     A.equal((await P.fuehreAuftragAus({ auftrag: job, deps })).ausgang, "nicht-uebernommen");
@@ -180,38 +181,34 @@ async function main() {
       A.equal(ausgang.bundestagAbrufpauseMs, 86400000);
     }
   });
-  await test("Bestätigter alter Google-Feed läuft ohne überholten HTML-Ersatz weiter", async () => {
-    const feed = "https://news.google.com/rss/search?q=fixture";
-    const alt = { id: "fixture-google", retrievalPathId: "rp-fixture-google", type: "media", crawlMethod: "rss",
-      url: "https://news.google.com/search?q=fixture", rssUrl: feed, active: true };
-    const job = { id: "fixture-alt", tenantId: null, firstDueAt: "2026-11-18T03:00:00Z",
-      payload: { art: "geteilt", quelle: alt } };
-    const neu = { ...alt, url: feed };
+  await test("Alter Google-Auftrag endet ohne Abruf, ein erlaubter Feed bleibt an den Tagesplan gebunden", async () => {
     const abrufe = [];
-    const deps = { env, now: () => jetzt, hardeningConfig: () => ({ enabled: false }),
-      leseHeutigenQuellenplan: async () => ({ auftraege: [{ jobType: "source_fetch", tenantId: null,
+    const fall = (feed, url = feed) => {
+      const quelle = { id: "fixture-feed", retrievalPathId: "rp-fixture-feed", type: "media", crawlMethod: "rss", url, rssUrl: feed, active: true };
+      const neu = { ...quelle, url: feed };
+      const job = { id: "fixture-alt", tenantId: null, firstDueAt: "2026-11-18T03:00:00Z", payload: { art: "geteilt", quelle } };
+      const deps = { env, now: () => jetzt, leseHeutigenQuellenplan: async () => ({ auftraege: [{ jobType: "source_fetch", tenantId: null,
         payload: { art: "geteilt", quelle: neu } }] }),
-      crawlAllSources: (sources, opts) => crawlAllSources(sources, { ...opts, fetchUrl: async url => {
-        abrufe.push(url); return { body: "<rss><channel></channel></rss>" };
+      crawlAllSources: (sources, opts) => crawlAllSources(sources, { ...opts, fetchUrl: async adresse => {
+        abrufe.push(adresse); return { body: "<rss><channel></channel></rss>" };
       } }) };
-    const lauf = () => P.HANDLER.source_fetch(job, deps, { auftragsDeadlineMs: jetzt + 120000 });
-    // Mit den echten Rechten endet der alte Suchauftrag ohne Abruf. Der Ablauf darunter prüft nur die Planbindung.
-    A.equal((await lauf()).grund, "quellenrechte-pausiert");
+      return { neu, lauf: () => P.HANDLER.source_fetch(job, deps, { auftragsDeadlineMs: jetzt + 120000 }) };
+    };
+    // Auch wenn der Tagesplan denselben Google-Weg noch nennt: kein Abruf, endgültiges Ende.
+    for (const url of ["https://news.google.com/rss/search?q=fixture", "https://news.google.com/search?q=fixture"]) {
+      const r = await fall("https://news.google.com/rss/search?q=fixture", url).lauf();
+      A.equal(r.ok, true); A.equal(r.grund, "quellenrechte-pausiert"); A(!r.zurueckgestellt);
+    }
     A.deepEqual(abrufe, []);
     const zurueck = require("./fixtures/quellenrechte-offen")();
-    A.equal((await lauf()).abrufErgebnis.art, "keine-funde");
-    A.deepEqual(abrufe, [feed]);
-    A.equal(job.payload.quelle.url, alt.url);
-    neu.url = neu.rssUrl = `${feed}-anders`;
-    A.equal((await lauf()).grund, "quellenbedarf-nicht-mehr-bestaetigt");
-    zurueck();
-    A.deepEqual(abrufe, [feed]);
-    const fehlerAbrufe = [];
-    const fehler = await crawlAllSources([{ ...alt, url: feed }], { fetchUrl: async url => {
-      fehlerAbrufe.push(url); throw Error("Fixture-Abruffehler");
-    } });
-    A.equal(fehler.results[0].ok, false);
-    A.deepEqual(fehlerAbrufe, [feed]);
+    try {
+      const feed = "https://verlag.fixture.invalid/rss", w = fall(feed);
+      A.equal((await w.lauf()).abrufErgebnis.art, "keine-funde");
+      A.deepEqual(abrufe, [feed]);
+      w.neu.url = w.neu.rssUrl = `${feed}-anders`;
+      A.equal((await w.lauf()).grund, "quellenbedarf-nicht-mehr-bestaetigt");
+      A.deepEqual(abrufe, [feed]);
+    } finally { zurueck(); }
   });
   await test("Bestätigt entfallener Altbedarf endet nativ nach fünf Fehlversuchen ohne Abruf oder Nebenmutation", async () => {
     const f = await historischerQueueFall(vollerPlan([]));
@@ -284,22 +281,17 @@ async function main() {
       A.deepEqual(f.abschluesse, []); A.deepEqual(f.nebenwirkungen, []);
     }
   });
-  await test("Vollständiger heutiger Plan erhält den bestätigten alten Google-Feed ohne HTML-Ersatz", async () => {
+  await test("Alter Google-Auftrag endet in der Warteschlange endgültig, auch wenn der heutige Plan ihn noch nennt", async () => {
     const f = await historischerQueueFall(null);
     const feed = "https://news.google.com/rss/search?q=fixture-alt";
     const alt = f.queue._zeilen.get(f.id).payload.quelle;
     alt.url = "https://news.google.com/search?q=fixture-alt"; alt.rssUrl = feed;
-    const neu = { ...alt, url: feed };
     f.deps.leseHeutigenQuellenplan = async () => vollerPlan([{ jobType: "source_fetch", idempotencyKey: "fixture-heute",
-      tenantId: null, payload: { art: "geteilt", quelle: neu } }]);
-    const abrufe = [];
-    f.deps.crawlAllSources = async sources => { abrufe.push(...sources); return { results: [{ ok: true, status: "empty", items: [] }] }; };
-    const zurueck = require("./fixtures/quellenrechte-offen")(); // Hier zählt nur die Planbindung, nicht die Rechte.
+      tenantId: null, payload: { art: "geteilt", quelle: { ...alt, url: feed } } }]);
+    f.deps.crawlAllSources = async () => A.fail("Google abgerufen");
     const r = await f.ausfuehren(60000);
-    zurueck();
     A.equal(r.ausgang, "erledigt"); A.equal(f.abschluesse.length, 1); A.equal(f.abschluesse[0].ok, true);
-    A.equal(abrufe.length, 1); A.equal(abrufe[0].url, feed); A.equal(abrufe[0].rssUrl, feed);
-    A.equal(f.queue._zeilen.get(f.id).payload.quelle.url, "https://news.google.com/search?q=fixture-alt");
+    A.equal(f.queue._zeilen.get(f.id).status, "erledigt");
     A.deepEqual(f.nebenwirkungen, []);
   });
   await test("Vollständiger Plan überträgt weder fremde Mandats- noch Quellen-, Weg- oder Nutzungsrechte", async () => {
@@ -355,12 +347,12 @@ async function main() {
       { titel: "Andere Person zur Infrastruktur", url: url + "-2", host: "fixture.example", zeit: jetzt - 3600000 }];
     const abrufe = [], gespeichert = [];
     let bestandGelesen = 0;
-    const deps = { env, now: () => jetzt, klassen: {}, handler: P.HANDLER, googleOriginale: new Map(),
+    const deps = { env, now: () => jetzt, klassen: {}, handler: P.HANDLER,
       leseQuellenprofil: async mandatsId => {
         A.equal(mandatsId, eigen.id); return { ...eigen, fullName: "Privater Vermerk" };
       },
       lesePersonenkatalog: async () => catalog,
-      hardeningConfig: () => ({ enabled: false }), quellenbelegSpeicher: () => ({
+      quellenbelegSpeicher: () => ({
         sichern: async (_auftrag, beleg) => { A.equal(beleg.art, "rohfassungen"); } }),
       crawlAllSources: (sources, opts) => crawlAllSources(sources, { ...opts,
         fetchUrl: async adresse => { abrufe.push(adresse); return { body: "" }; },
@@ -391,199 +383,14 @@ async function main() {
     A.equal(bestandGelesen, 1);
     A.deepEqual(abrufe, [], "kein Netzabruf, weder Google noch Artikelseite");
   });
-  await test("Bestätigte Google-Auflösung teilt exakt eine Anfrage; ungeklärte Originale werden nicht zwischengespeichert", async () => {
-    const googleOriginale = new Map();
-    const google = "https://news.google.com/rss/articles/CBMi_beschreibungsfixture";
-    let eingaenge = 0;
-    const fetchUrl = async () => { eingaenge++; return { finalUrl: "https://example.org/politik/beleg", body: "" }; };
-    A.deepEqual(await Promise.all([1, 2].map(() => resolveArticleUrl(google, "Beleg", { googleOriginale, fetchUrl }))),
-      Array(2).fill("https://example.org/politik/beleg"));
-    A.equal(eingaenge, 1);
-    const unbekannt = async () => { eingaenge++; throw Error("fixture nicht verfügbar"); };
-    for (let i = 0; i < 2; i++) A.equal(await resolveArticleUrl(google, "Abweichender Beleg", { googleOriginale, fetchUrl: unbekannt }), google);
-    A.equal(eingaenge, 3); A.equal(googleOriginale.size, 1);
-  });
-  await test("Temporäre Bundestags-Zugangsseite bleibt ein nicht aufgelöster Google-Fund", async () => {
-    const proxy = "https://news.google.com/rss/articles/CBMi_beschreibungsfixture";
+  await test("Temporäre Bundestags-Zugangsseite wird nicht als Meldung gelesen", async () => {
     const zugang = "https://www.bundestag.de/presse/hib?enodia=synthetisch";
     const original = "https://www.bundestag.de/presse/hib/kurzmeldungen-1234567";
-    const googleOriginale = new Map();
-    const lese = async finalUrl => resolveArticleUrl(proxy, "Amtliche Meldung", {
-      googleOriginale, fetchUrl: async () => ({ finalUrl, body: `<a href="${original}">Link auf der Zugangsseite</a>` })
-    });
-    A.equal(await lese(zugang), proxy);
-    A.equal(googleOriginale.size, 0);
-    A.equal(await lese(original), original);
-    A.equal(googleOriginale.size, 1);
-    const quelle = { id: "fixture-amtlich", name: "Fixture", crawlMethod: "html", url: original };
-    const direkt = finalUrl => crawlSource(quelle, {
+    const direkt = finalUrl => crawlSource({ id: "fixture-amtlich", name: "Fixture", crawlMethod: "html", url: original }, {
       fetchUrl: async () => ({ finalUrl, body: "<title>Amtliche Meldung</title><p>Lokaler Prüftext</p>" })
     });
     await A.rejects(direkt(zugang), /hinter Zugangsprüfung/);
     A.equal((await direkt(original))[0].url, original);
-  });
-  await test("Erneute öffentliche Google-Beobachtung verwendet nur die bestätigte Originaladresse", async () => {
-    const feed = "https://news.google.com/rss/search?q=fixture", publisher = "https://fixture.example/";
-    const proxy = "https://news.google.com/rss/articles/CBMi_fiktiver_link", original = `${publisher}politik/geprueft`;
-    const title = "Fixture zum Haushalt", published = "Wed, 18 Nov 2026 10:00:00 GMT";
-    const body = `<rss><channel><item><title>${title}</title><description>Fixture Erläuterung</description>`
-      + `<pubDate>${published}</pubDate><link>${proxy}</link><source url="${publisher}">Fixture Zeitung</source></item></channel></rss>`;
-    const source = { id: "fixture", retrievalPathId: "rp-fixture", name: "Fixture", type: "media", active: true,
-      url: feed, rssUrl: feed, crawlMethod: "rss" };
-    const beleg = { source_id: source.id, retrieval_path_id: source.retrievalPathId, original_url: proxy, found_at: "2026-11-18T17:00:00Z",
-      raw_documents: { title, url: original, published_at: new Date(published).toISOString(), link_type: "direct" } };
-    async function run(fundstellen, quelle = source, ziel = original) {
-      const abrufe = [];
-      let lesungen = 0;
-      const r = await crawlAllSources([quelle], { now: () => jetzt, deadlineMs: jetzt + 1500,
-        googleOriginale: new Map(),
-        fetchUrl: async url => { abrufe.push(url); return url === feed ? { body } : { finalUrl: ziel, body: "" }; },
-        leseGoogleArtikelfundstellen: async (_quelle, urls, { timeoutMs }) => {
-          A.deepEqual(urls, [proxy]); A.equal(timeoutMs, 600); lesungen++;
-          return fundstellen;
-        } });
-      return { abrufe, lesungen, result: r.results[0] };
-    }
-    const wieder = await run([beleg]);
-    A.deepEqual(wieder.abrufe, [feed]); A.equal(wieder.lesungen, 1);
-    A.equal(wieder.result.items[0].url, original); A.equal(wieder.result.items[0].originalUrl, proxy);
-    A.equal(wieder.result.gespeicherteGoogleLinks, 1);
-    for (const schlechte of [[{ ...beleg, source_id: "fremd" }], [{ ...beleg, retrieval_path_id: "rp-fremd" }],
-      [{ ...beleg, retrieval_path_id: null }],
-      [{ ...beleg, found_at: "2026-11-10T17:00:00Z" }], [{ ...beleg, raw_documents: { ...beleg.raw_documents, title: "Andere Fassung" } }],
-      [beleg, { ...beleg, raw_documents: { ...beleg.raw_documents, url: `${publisher}politik/anders` } }]]) {
-      const neu = await run(schlechte);
-      A.deepEqual(neu.abrufe, [feed, proxy]); A.equal(neu.result.gespeicherteGoogleLinks, undefined);
-    }
-    const person = { ...source, type: "person", queryTerms: ["Haushalt"] };
-    A.equal((await run([beleg], person)).lesungen, 0);
-    const ohneOriginal = await run([beleg], person, proxy);
-    A.deepEqual(ohneOriginal.abrufe, [feed, proxy]);
-    A.equal(ohneOriginal.result.items[0].url, "");
-    A.equal(ohneOriginal.result.items[0].originalUrl, proxy);
-    const ohneBezug = await run([], { ...source, type: "person", queryTerms: ["Fiktiver Fremdname"] });
-    A.deepEqual(ohneBezug.abrufe, [feed]); A.equal(ohneBezug.result.itemCount, 0);
-    let posts = 0;
-    await resolveArticleUrl(proxy, title, {
-      fetchUrl: async () => ({ body: '<div data-n-a-id="ABC" data-n-a-ts="123" data-n-a-sg="SIG"></div>' }),
-      postForm: async () => { posts++; return { body: "[]" }; }
-    });
-    A.equal(posts, 1);
-  });
-  await test("Lange Google-Fundstellenlisten bleiben vollständig und an den Abrufweg gebunden", async () => {
-    const { leseGoogleArtikelfundstellen } = require("../lib/helmut/storage");
-    const quelle = { id: "fixture", retrievalPathId: "rp-fixture", type: "media" };
-    const urls = Array.from({ length: 12 }, (_, i) => `https://news.google.com/rss/articles/${"a".repeat(365)}_${i}?oc=5`);
-    const werte = { HELMUT_V3_STORE: "1", SUPABASE_URL: "https://datenbank.fixture.invalid", SUPABASE_SERVICE_ROLE_KEY: "fixture" };
-    const vorher = Object.fromEntries(Object.keys(werte).map(key => [key, process.env[key]]));
-    const fetchVorher = globalThis.fetch;
-    const abrufe = [];
-    let falscheBindung = false;
-    try {
-      Object.assign(process.env, werte);
-      globalThis.fetch = async input => {
-        const url = new URL(input);
-        const gruppe = url.searchParams.get("original_url").slice(4, -1).split(",").map(JSON.parse);
-        abrufe.push({ url, gruppe });
-        return Response.json(gruppe.map(original_url => ({ original_url, source_id: quelle.id,
-          retrieval_path_id: falscheBindung && original_url === urls[0] ? "rp-fremd" : quelle.retrievalPathId })));
-      };
-      const lesen = q => leseGoogleArtikelfundstellen(q, [...urls, urls[0], "https://fremd.fixture.invalid/a"], { jetztMs: jetzt, timeoutMs: 600 });
-      A.deepEqual((await lesen(quelle)).map(row => row.original_url), urls);
-      A.equal(abrufe.length, 2);
-      A.deepEqual(abrufe.flatMap(a => a.gruppe), urls);
-      for (const { url } of abrufe) {
-        A.equal(url.hostname, "datenbank.fixture.invalid");
-        A.equal(url.searchParams.get("source_id"), "eq.fixture");
-        A.equal(url.searchParams.get("retrieval_path_id"), "eq.rp-fixture");
-      }
-      const letzterBlock = abrufe[1].gruppe;
-      falscheBindung = true;
-      A.deepEqual((await lesen(quelle)).map(row => row.original_url), letzterBlock);
-      A.deepEqual(await lesen({ ...quelle, type: "person" }), []);
-      A.equal(abrufe.length, 4);
-    } finally {
-      globalThis.fetch = fetchVorher;
-      for (const [key, value] of Object.entries(vorher)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
-  });
-  await test("Wiederbeobachteter öffentlicher Google-Direktlink ergänzt nur seine fehlende Abrufweg-ID", async () => {
-    const S = require("../lib/helmut/storage");
-    const feed = "https://news.google.com/rss/search?q=fixture";
-    const proxy = "https://news.google.com/rss/articles/CBMi_fiktiver_link?oc=5";
-    const verlag = "https://verlag.fixture.invalid/", original = `${verlag}politik/geprueft`;
-    const titel = "Fixture zum Haushalt", datum = "Wed, 18 Nov 2026 10:00:00 GMT";
-    const quelle = { id: "fixture-google", retrievalPathId: "rp-fixture-google", name: "Fixture", type: "media",
-      url: feed, crawlMethod: "rss", active: true };
-    const rss = `<rss><channel><item><title>${titel}</title><pubDate>${datum}</pubDate><link>${proxy}</link>`
-      + `<source url="${verlag}">Fixture Verlag</source></item></channel></rss>`;
-    const werte = { HELMUT_V3_STORE: "1", HELMUT_QUELLEN_ARBEITSFENSTER: "on",
-      SUPABASE_URL: "https://datenbank.fixture.invalid", SUPABASE_SERVICE_ROLE_KEY: "fixture" };
-    const vorher = Object.fromEntries(Object.keys(werte).map(key => [key, process.env[key]]));
-    const fetchVorher = globalThis.fetch, abrufe = [], bestand = new Map();
-    let dokument, fundstellen, patchAnfragen = 0;
-    const crawl = () => crawlAllSources([quelle], { now: () => jetzt, deadlineMs: jetzt + 1500,
-      googleOriginale: new Map(), leseGoogleArtikelfundstellen: S.leseGoogleArtikelfundstellen,
-      fetchUrl: async url => { abrufe.push(url); return url === feed ? { body: rss } : { finalUrl: original, body: "" }; } });
-    try {
-      Object.assign(process.env, werte);
-      globalThis.fetch = async (input, { method, body } = {}) => {
-        const url = new URL(input), query = url.searchParams;
-        if (url.pathname === "/rest/v1/raw_documents") return Response.json(method === "POST" ? [] : [dokument]);
-        if (url.pathname === "/rest/v1/helmut_store") {
-          if (method === "POST") { const row = JSON.parse(body); bestand.set(row.id, row); return Response.json([row]); }
-          const row = bestand.get(query.get("id").slice(3));
-          return Response.json(row ? [row] : []);
-        }
-        A.equal(url.pathname, "/rest/v1/document_findings");
-        if (method === "POST") {
-          A.deepEqual(JSON.parse(body).map(f => f.retrieval_path_id), [quelle.retrievalPathId]);
-          return new Response(null, { status: 204 }); // Kollision: Altbestand bleibt beim normalen Insert bestehen.
-        }
-        A.equal(query.get("source_id"), `eq.${quelle.id}`);
-        if (method === "PATCH") {
-          patchAnfragen++;
-          A.equal(query.get("retrieval_path_id"), "is.null");
-          A.equal(query.get("link_type"), "eq.direct");
-          A.equal(query.get("or"), `(and(raw_document_id.eq.${dokument.id},original_url.eq."${proxy}"))`);
-          const daten = JSON.parse(body);
-          A.deepEqual(daten, { retrieval_path_id: quelle.retrievalPathId });
-          const zeile = fundstellen.find(f => f.raw_document_id === dokument.id && f.retrieval_path_id === null);
-          if (zeile) Object.assign(zeile, daten);
-          return new Response(null, { status: 204 });
-        }
-        const rows = (fundstellen || []).filter(f => `eq.${f.retrieval_path_id}` === query.get("retrieval_path_id"));
-        return Response.json(rows.map(f => ({ ...f, raw_documents: dokument })));
-      };
-      const erster = await crawl();
-      A.deepEqual(abrufe.splice(0), [feed, proxy]);
-      const item = erster.results[0].items[0];
-      dokument = require("../lib/helmut/dedup").toRawDocumentRow(item);
-      const alt = { raw_document_id: dokument.id, source_id: quelle.id, original_url: proxy, link_type: "direct",
-        found_at: "2026-11-18T17:00:00Z", retrieval_path_id: null };
-      fundstellen = [structuredClone(alt), { ...alt, raw_document_id: "rd-" + "a".repeat(64) }];
-      const speichern = (i, q) => S.persistiereRohdokumenteWarteschlange([i], { googleFundstellenQuelle: q });
-      A.equal((await speichern(item, { ...quelle, type: "person" })).ok, true);
-      A.equal((await speichern({ ...item, sourceUrl: "https://fremd.fixture.invalid/" }, quelle)).ok, true);
-      A.equal(patchAnfragen, 0);
-      A.equal((await speichern(item, quelle)).ok, true);
-      A.equal(patchAnfragen, 1);
-      A.deepEqual(fundstellen[0], { ...alt, retrieval_path_id: quelle.retrievalPathId });
-      A.equal(fundstellen[1].retrieval_path_id, null);
-      const wieder = await crawl();
-      A.deepEqual(abrufe, [feed]);
-      A.equal(wieder.results[0].gespeicherteGoogleLinks, 1);
-      A.equal(wieder.results[0].items[0].url, original);
-    } finally {
-      globalThis.fetch = fetchVorher;
-      for (const [key, value] of Object.entries(vorher)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
   });
   await test("Bestätigte Rohfassung einmal lesen und neue Fassung nach Schreibantwort belegen", async () => {
     const { erzeuge, standHash } = require("../lib/helmut/roh-quellenstaende");
@@ -657,6 +464,27 @@ async function main() {
     A.equal(konflikt.produkt, "ausstehend");
     basis.belege.clear();
     A.equal(abgleich(ausgabe).faelligkeiten[0].grund, "ergebnisbeleg_fehlt");
+  });
+  await test("Faktenstand ohne Auswertung ist bei vollständigem Morgenpaket belegt und keine Lücke", async () => {
+    const weg = require("../lib/helmut/landesfakten-abruf").katalogQuellen().find(w => w.id === "bundestag-abstimmungslisten"), pfad = "rp-" + weg.id;
+    const faktenquelle = { id: weg.id, retrievalPathId: pfad, url: weg.url, type: "parliament", crawlMethod: "landesfakten-serie" };
+    const payload = { art: "geteilt", quelle: faktenquelle }, hash = "a".repeat(64);
+    const job = { id, idempotency_key: "fakten", tenant_id: null, first_due_at: due, due_at: due, freshness_window: "2026-11-19T00Z",
+      priority: 100, status: "erledigt", finished_at: "2026-11-19T04:33:00Z", payload };
+    const beleg = await Q.speicher({ storeId: "fixture", request: async (_path, o) => [JSON.parse(o.body)] })
+      .sichern({ id, tenantId: null, firstDueAt: due, payload }, { art: "faktenstand", rohId: "rd-" + hash, belegHash: hash }, jetzt);
+    const ausgabe = { user_id: profile.id, payload: { briefing: { currentHelmutState: {} } }, generated_at: "2026-11-19T05:14:00Z" };
+    const bericht = (ausgaben, mehr = {}) => C.abgleichen({ catalog: { retrievalPaths: [{ id: pfad, legacy_source_id: weg.id, url: weg.url,
+      method: weg.crawlMethod, activation_mode: "always_on", status: "healthy" }], packages: [], packagePaths: [] },
+    profiles: [profile], env, jetztMs: Date.parse("2026-11-19T06:00:00Z"), manifest: null, jobs: [{ ...job, ...mehr }], analyseJobs: [],
+    belege: new Map([[id, beleg]]), ausgaben });
+    // Mit und ohne fertiges Paket dasselbe Ergebnis. Vorher stürzte der Abgleich genau beim fertigen Paket ab.
+    for (const ausgaben of [new Map([[`2026-11-19|${profile.id}`, ausgabe]]), new Map()]) {
+      const [f] = bericht(ausgaben).faelligkeiten;
+      A.deepEqual([f.abruf, f.produkt, f.grund], ["faktenstand", "faktenstand_gesichert", null]);
+    }
+    const spaet = bericht(new Map(), { finished_at: "2026-11-21T00:00:00Z" }).faelligkeiten[0];
+    A.deepEqual([spaet.verspaetet, spaet.grund], [true, "frist_verfehlt"]);
   });
   await test("Abgleich prüft verdrängte Katalog-Personensuche anhand des Profilfeeds", () => {
     const profil = { ...profile, fullName: "Testmandat Bund" };
@@ -1078,6 +906,28 @@ async function main() {
     A(bericht.faelligkeiten[0].blocker.length > 0);
     A(gelesen.some(p => p.includes("quellenplan-2026-11-19")));
   });
+  await test("Ein nachgeholter Quellenausfall ist keine offene Lücke mehr, ein laufender schon", async () => {
+    const TAG = 86400000, weg = { id: "fixture-feed", url: "https://fixture.invalid/feed", rssUrl: "https://fixture.invalid/feed", crawlMethod: "rss" };
+    const job = (nr, ms, status) => ({ id: id.slice(0, -1) + nr, idempotency_key: "abruf-" + nr, tenant_id: null, first_due_at: new Date(ms).toISOString(),
+      due_at: new Date(ms).toISOString(), freshness_window: new Date(ms).toISOString().slice(0, 13) + "Z", priority: 100, status,
+      finished_at: new Date(ms + 60000).toISOString(), last_error: status === "fehlgeschlagen" ? "HTTP 503" : null, payload: { art: "geteilt", quelle: weg } });
+    const bericht = async jobs => {
+      const belege = new Map();
+      for (const j of jobs.filter(j => j.status === "erledigt"))
+        await Q.speicher({ storeId: "fixture", request: async (_, { body }) => { const r = JSON.parse(body); belege.set(j.id, r.data); return [r]; } })
+          .sichern({ id: j.id, tenantId: null, firstDueAt: j.first_due_at, payload: j.payload }, { art: "keine-funde", rohIds: [], analyse: [] }, Date.parse(j.finished_at));
+      return C.abgleichen({ catalog: { retrievalPaths: [{ id: "rp-fixture" }], packages: [], packagePaths: [], publishers: [] }, profiles: [], manifest: null,
+        jobs, belege, analyseJobs: [], ausgaben: new Map(), jetztMs: jetzt, env });
+    };
+    const ausfall = job(1, jetzt - 2 * TAG, "fehlgeschlagen"), erfolg = job(2, jetzt - TAG, "erledigt");
+    const abruf = r => r.faelligkeiten.map(f => [f.abruf, f.grund]);
+    A.deepEqual(abruf(await bericht([ausfall])), [["fehlgeschlagen", "abruf_endfehler"]]);
+    const geheilt = await bericht([ausfall, erfolg]);
+    A.deepEqual(abruf(geheilt), [["aufgeholt", null], ["keine-funde", null]]);
+    A.deepEqual(geheilt.luecken, []);
+    A.equal(geheilt.faelligkeiten[0].blocker, "HTTP 503");
+    A.deepEqual(abruf(await bericht([ausfall, erfolg, job(3, jetzt - 3600000, "fehlgeschlagen")])).at(-1), ["fehlgeschlagen", "abruf_endfehler"]);
+  });
   await test("Fälligkeitsleser bindet den Tagesplan an den Berliner Betriebstag", async () => {
     const gelesen = [];
     const jetztMs = Date.parse("2026-12-25T23:15:00Z");
@@ -1194,18 +1044,29 @@ async function main() {
     alt.payload.briefing.currentHelmutState.primaryItem.dipDokumentbeleg.quellfelderHash = "0".repeat(64);
     A.equal(C.abgleichen({ ...basis, ausgaben: new Map([[key, alt]]) }).faelligkeiten[0].grund, "zuordnung_nicht_belegt");
   });
+  await test("Gespeicherte Quittung mit altem Google-Zähler bleibt gültig und lesbar", async () => {
+    const auftrag = { id, tenantId: null, firstDueAt: due, payload: { art: "geteilt",
+      quelle: { id: "fixture-alt", crawlMethod: "rss", rssUrl: "https://fixture.invalid/feed" } } };
+    const ergebnis = { art: "rohfassungen", rohIds: ["rd-" + "a".repeat(64)], analyse: [], gespeicherteGoogleLinks: 3 };
+    let zeile;
+    const speicher = Q.speicher({ storeId: "fixture", request: async (_pfad, o) => {
+      if (o?.method === "POST") zeile = JSON.parse(o.body);
+      return zeile ? [zeile] : [];
+    } });
+    await speicher.sichern(auftrag, ergebnis, Date.parse(due) + 1000);
+    const gelesen = await speicher.lesen(auftrag);
+    A.deepEqual(gelesen.ergebnis, ergebnis); A.equal(Q.belegGueltig(gelesen, auftrag), true);
+  });
   await test("Archivschlüssel behalten die erste exakt belegte Fälligkeit des Siebentagefensters", async () => {
     const start = "2026-11-19T00Z", morgen = "2026-11-20T03:10:00Z";
     const person = require("./fixtures/altes-personenarchiv")(profile.id, "Mara Beispiel");
     const archivFeed = person.rssUrls[1];
-    const altQuelle = { ...person, name: "Mara Beispiel News-Suche",
-      url: person.url.replace(/%20when%3A7d$/, ""), rssUrl: archivFeed, rssUrls: [archivFeed] };
+    const altQuelle = { ...person, rssUrl: archivFeed, rssUrls: [archivFeed] };
     const auftrag = { jobType: "source_fetch", idempotencyKey: "archiv", tenantId: profile.id,
       priority: 300, freshnessWindow: start, dueAt: due,
       payload: { art: "person-archiv", quelle: altQuelle } };
     const erstmals = { ...auftrag, payload: { ...auftrag.payload, faelligkeit: Q.fristen(auftrag, due) } };
     const heute = { ...auftrag, dueAt: morgen, payload: { ...auftrag.payload,
-      quelle: { ...altQuelle, name: person.name, url: person.url },
       faelligkeit: Q.fristen(auftrag, morgen) } };
     const job = { id, idempotency_key: "archiv", tenant_id: profile.id, first_due_at: due, due_at: due,
       freshness_window: start, priority: 300, status: "wartend", payload: erstmals.payload };
@@ -1304,8 +1165,6 @@ async function main() {
     A.equal(wieder.vorhanden, 1);
     A.equal(plaene.get(neuerTag).cursor, 1);
     A.deepEqual(queue.get(auftrag.idempotencyKey), erstmals);
-    A.equal(erstmals.payload.quelle.name, "Mara Beispiel News-Suche");
-    A.equal(heute.payload.quelle.name, "Öffentliche Personennennungen");
     const wechsel = "2026-11-26";
     const naherPlan = { tag: wechsel, auftraege: [{ ...heute, idempotencyKey: "archiv-neu",
       freshnessWindow: `${wechsel}T00Z`, dueAt: `${wechsel}T03:00:00Z` }] };

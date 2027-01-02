@@ -3,6 +3,7 @@
 // Nur neue Eingangsfaelle, vorhandene synthetische Artikelformen und echter
 // Quellenhandler. Kein historischer Mengenlauf, Netz, Modell oder Datenbank.
 const A = require("node:assert/strict"), crypto = require("node:crypto");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const P = require("../lib/helmut/scalable-pipeline"), D = require("../lib/helmut/dedup"),
   R = require("../lib/helmut/roh-quellenstaende"), T = require("../lib/helmut/artikel-tagesrelevanz"),
   F = require("../lib/helmut/briefing-frische"), B = require("../lib/helmut/bundestag-artikelstand"),
@@ -28,7 +29,7 @@ function welt({ roh = [aktuell, alt], geladen = [aktuell, alt, ausserhalbAuswahl
   const fail = name => () => { w.forbidden.push(name); throw Error("Verboten: " + name); };
   w.source = { id: "synthetische-quelle", freshnessWindow: "2026-11-14T00Z",
     payload: { art, quelle: { id: "synthetisch" } } };
-  w.deps = { env: modern ? env : {}, now: () => now, hardeningConfig: () => ({ enabled: false }),
+  w.deps = { env: modern ? env : {}, now: () => now, 
     crawlAllSources: async () => ({ rawItems: roh, results: [{ ok: true, items: geladen }] }),
     persistRohdokumente: async items => {
       const rows = items.map(D.toRawDocumentRow), neu = rows.filter(r => !w.archiv.has(r.id));

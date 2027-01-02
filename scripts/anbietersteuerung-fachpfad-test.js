@@ -9,12 +9,11 @@
 //
 // DIE KORREKTUR: die Steuerung umschliesst JEDEN ausgehenden Aufruf — und zwar an genau den
 // Stellen, an denen wirklich ins Netz gegangen wird:
-//   * `crawler.fetchUrl`        — RSS, Webseiten, Google News, Google Suche
+//   * `crawler.fetchUrl`        — RSS, Webseiten
 //                                  (fetchText und fetchHtmlPage rufen ausschliesslich fetchUrl),
 //   * `crawler.fetchPardokText` — amtlicher PARDOK-Export (weiterer Anbieter),
-//   * `crawler.postForm`        — Google-News-Aufloesung (batchexecute),
 //   * `ai.requestOpenAI`        — jeder Modellaufruf (OpenAI und Azure gehen beide hier durch).
-// Abschnitt 1 prueft, dass es GENAU DIESE Netzstellen gibt und keine weitere — eine vierte
+// Abschnitt 1 prueft, dass es GENAU DIESE Netzstellen gibt und keine weitere — eine dritte
 // Netzstelle im Crawler laesst den Test fallen.
 //
 // OFFLINE: kein Netz. Die Netzgrenze (`fetchUrlRoh`) und die Datenbankgrenze werden ersetzt.
@@ -59,6 +58,8 @@ const ENV_AN = {
 };
 
 async function main() {
+  // Bleibt ein Versprechen offen, endet Node sonst still mit 0. Abschnitt 9 brach deshalb bis 02.01.2027 unbemerkt ab.
+  process.exitCode = 1;
   console.log("Helmut — Anbietersteuerung im Fachpfad (offline)\n");
 
   // ── 1 · ES GIBT NUR ZWEI ENGSTELLEN, UND SIE SIND VERDRAHTET ─────────────────────────────
@@ -70,19 +71,19 @@ async function main() {
     /async function fetchUrl\(/.test(crawlerQuelle) && /anbieterSteuerung\.reserviere\(/.test(crawlerQuelle));
   check("1.2 ai.requestOpenAI reserviert vor dem Modellaufruf",
     /anbieterSteuerung\.reserviere\(/.test(aiQuelle));
-  // VOLLSTAENDIGKEIT: der Crawler hat genau drei Netzstellen, und JEDE davon liegt in einer
-  // Rohfassung, die nur ueber die Umschliessung erreichbar ist. Kaeme eine vierte hinzu,
+  // VOLLSTAENDIGKEIT: der Crawler hat genau zwei Netzstellen, und JEDE davon liegt in einer
+  // Rohfassung, die nur ueber die Umschliessung erreichbar ist. Kaeme eine dritte hinzu,
   // faellt dieser Test — genau das soll er.
   const netzStellen = (crawlerQuelle.match(/client\.(request|get)\(/g) || []).length;
-  check("1.3 Im Crawler gibt es GENAU DREI Netzstellen", netzStellen === 3, String(netzStellen));
-  for (const roh of ["fetchUrlRoh", "fetchPardokTextRoh", "postFormRoh"]) {
+  check("1.3 Im Crawler gibt es GENAU ZWEI Netzstellen", netzStellen === 2, String(netzStellen));
+  for (const roh of ["fetchUrlRoh", "fetchPardokTextRoh"]) {
     check(`1.3b ${roh} ist umschlossen (anbieterUmschlossen)`,
       new RegExp(`anbieterUmschlossen\\([\\s\\S]{0,200}?${roh}\\(`).test(crawlerQuelle));
   }
   check("1.3c Die Umschliessung steht GENAU EINMAL (keine zweite Implementierung)",
     (crawlerQuelle.match(/async function anbieterUmschlossen/g) || []).length === 1);
   check("1.3d Jede Netzstelle verdrahtet das Abbruchsignal wirklich",
-    (crawlerQuelle.match(/verdrahteAbbruch\(request, deps\.abbruchSignal/g) || []).length === 3,
+    (crawlerQuelle.match(/verdrahteAbbruch\(request, deps\.abbruchSignal/g) || []).length === 2,
     String((crawlerQuelle.match(/verdrahteAbbruch\(request, deps\.abbruchSignal/g) || []).length));
   check("1.4 fetchText geht ueber fetchUrl (keine zweite Abrufimplementierung)",
     /async function fetchText\(url, deps = \{\}\)\s*\{\s*pruefeAbbruch\(deps\);\s*const result = await \(deps\.fetchUrl \|\| fetchUrl\)\(url, 0, deps\);/.test(crawlerQuelle));
@@ -106,8 +107,7 @@ async function main() {
   // ── 2 · ANBIETERZUORDNUNG ────────────────────────────────────────────────────────────────
   abschnitt("2 · Anbieterzuordnung aus der URL");
   const faelle = [
-    ["https://news.google.com/rss/search?q=x", "google", "news"],
-    ["https://www.google.com/search?q=x", "google", "suche"],
+    ["https://data.gdeltproject.org/gdeltv3/gal/x.json.gz", "quelle", "data.gdeltproject.org"],
     ["https://www.tagesschau.de/inland/artikel.html", "quelle", "www.tagesschau.de"],
     ["https://rss.sueddeutsche.de/rss/Politik", "quelle", "rss.sueddeutsche.de"],
     ["https://www.parlament-berlin.de/ados/export.xml", "quelle", "www.parlament-berlin.de"]
@@ -117,11 +117,6 @@ async function main() {
     check(`2.x ${url.slice(0, 46)} -> ${anbieter}/${modell}`,
       z.anbieter === anbieter && z.modell === modell, JSON.stringify(z));
   }
-  // Google News und Google Suche sind GETRENNTE Toepfe — eine erschoepfte Newsgrenze darf
-  // die Suche nicht mitreissen (und umgekehrt).
-  check("2.6 Google News und Google Suche sind getrennte Bereiche",
-    steuerung.anbieterAusUrl("https://news.google.com/x").modell
-    !== steuerung.anbieterAusUrl("https://www.google.com/search").modell);
   // Jeder Host bekommt seinen eigenen Topf: eine langsame Quelle bremst nie alle anderen.
   check("2.7 Jeder Quellenhost hat seinen eigenen Bereich",
     steuerung.anbieterAusUrl("https://a.de/x").modell !== steuerung.anbieterAusUrl("https://b.de/x").modell);
@@ -173,13 +168,13 @@ async function main() {
   const reserviert = [];
   const gemeldet = [];
   netzAufrufe = 0;
-  const ok = await crawler.fetchUrl("https://news.google.com/rss/search?q=test", 0, abrufDeps({
+  const ok = await crawler.fetchUrl("https://www.tagesschau.de/rss", 0, abrufDeps({
     reserviere: async (o) => { reserviert.push(o); return { verfuegbar: true, erlaubt: true }; },
     melde: async (o) => { gemeldet.push(o); return { verfuegbar: true }; }
   }));
   // Der Schluessel traegt die drei Dimensionen: Anbieter | Bereich | Klasse.
   check("4.1 Vor dem Abruf wird unter dem richtigen Schluessel reserviert", reserviert.length === 1
-    && reserviert[0].schluessel === "google|news|quellenabruf", JSON.stringify(reserviert[0]));
+    && reserviert[0].schluessel === "quelle|www.tagesschau.de|quellenabruf", JSON.stringify(reserviert[0]));
   check("4.2 Der Abruf hat stattgefunden", netzAufrufe === 1 && ok.statusCode === 200);
   check("4.3 Danach wird ERFOLG gemeldet", gemeldet.length === 1 && gemeldet[0].ok === true,
     JSON.stringify(gemeldet[0]));
@@ -264,7 +259,7 @@ async function main() {
   // ERSCHOEPFTE GRENZE: der Auftrag wird VERTAGT, nicht als Fehler verbucht.
   netzAufrufe = 0;
   let vertagung = null;
-  await crawler.fetchUrl("https://news.google.com/rss/search?q=test", 0, abrufDeps({
+  await crawler.fetchUrl("https://www.tagesschau.de/rss", 0, abrufDeps({
     reserviere: async () => ({ verfuegbar: true, erlaubt: false, grund: "minutengrenze", wartenMs: 42000 })
   })).catch((f) => { vertagung = f; });
   check("4.5 Bei erschoepfter Grenze findet KEIN Abruf statt", netzAufrufe === 0);
@@ -371,7 +366,7 @@ async function main() {
   abschnitt("6 · Ohne Flag ist Production unveraendert");
   let reserviertAus = 0;
   netzAufrufe = 0;
-  const rAus = await crawler.fetchUrl("https://news.google.com/rss/search?q=x", 0, {
+  const rAus = await crawler.fetchUrl("https://www.tagesschau.de/rss", 0, {
     env: {},                                    // KEIN Flag
     reserviere: async () => { reserviertAus += 1; return { erlaubt: false }; },
     __netz: async () => { netzAufrufe += 1; return { statusCode: 200, body: "ok", headers: {} }; }
@@ -385,7 +380,7 @@ async function main() {
   abschnitt("7 · Datenbankfehler stoppt geschlossen");
   netzAufrufe = 0;
   let dbFehler = null;
-  await crawler.fetchUrl("https://news.google.com/rss/search?q=x", 0, abrufDeps({
+  await crawler.fetchUrl("https://www.tagesschau.de/rss", 0, abrufDeps({
     reserviere: async () => ({ verfuegbar: false, erlaubt: false, grund: "reservierung-nicht-verfuegbar", wartenMs: 30000 })
   })).catch((f) => { dbFehler = f; });
   check("7.1 Ist die Reservierung nicht verfuegbar, wird NICHT abgerufen", netzAufrufe === 0);
@@ -420,7 +415,6 @@ async function main() {
       max_attempts: 5, payload: { quelle: { id: "synthetisch", active: true } } };
     const deps = {
       now: () => Date.now(), handler: SP.HANDLER,
-      hardeningConfig: () => ({ enabled: false }),
       crawlAllSources: async () => ({ rawItems: [], results: [{ ok: false,
         error: "abruf-grenze-oder-stoerung", anbieterVertagung: vertagung }] }),
       persistRohdokumente: async () => { persist++; throw Error("unerwartete Persistenz"); },
@@ -433,7 +427,7 @@ async function main() {
     const result = await SP.fuehreAuftragAus({ auftrag, deps, besitzer: "worker-synthetisch" });
     return { result, finish, defer, frei, persist };
   }
-  const minute = await quellenFall({ bereich: { anbieter: "google", modell: "news", klasse: "quellenabruf" },
+  const minute = await quellenFall({ bereich: { anbieter: "quelle", modell: "www.tagesschau.de", klasse: "quellenabruf" },
     grund: "anbietergrenze-minutengrenze", wartenMs: 59000, vorAbruf: true });
   check("8.4 Echte Source-Handler/Worker-Kette vertagt auch am letzten erlaubten Versuch",
     minute.result.ausgang === "zurueckgestellt" && minute.result.bilanz.endgueltigFehlgeschlagen === 0);
@@ -441,7 +435,7 @@ async function main() {
     minute.finish.length === 0 && minute.defer.length === 1
     && minute.defer[0].id === "quelle-synthetisch" && minute.defer[0].owner === "worker-synthetisch"
     && minute.defer[0].grund === "anbietergrenze: anbietergrenze-minutengrenze"
-    && minute.defer[0].delayMs === 59000);
+    && minute.defer[0].delayMs === SP.VORBEDINGUNG_WARTE_MS);
   check("8.6 Kein Dokumentwrite und Klassenslot auch bei Vertagung freigegeben",
     minute.persist === 0 && minute.frei.length === 1 && minute.frei[0] === "slot-synthetisch");
   const lang = await quellenFall({ grund: "anbietergrenze-tag", wartenMs: 86400000, vorAbruf: true });
@@ -464,10 +458,9 @@ async function main() {
     const trace = [], id = "rd-" + "a".repeat(64);
     const auftrag = { id: "zeit-quelle-synthetisch", job_type: "source_fetch", attempts: 1,
       max_attempts: 5, payload: { quelle: { id: "zeit-synthetisch", active: true,
-        type: "person", url: "https://news.google.com/rss/search?q=synthetisch" } } };
+        type: "media", url: "https://example.org/feed" } } };
     const deps = { now: Date.now, handler: SP.HANDLER,
       env: { HELMUT_SCALABLE_PIPELINE: "off", HELMUT_SUPABASE_TIMEOUT_MS: "1000" },
-      hardeningConfig: () => ({ enabled: false }),
       crawlAllSources: async () => { trace.push("crawl"); return { rawItems: [{ id }], results: [{ ok: true, items: [{ id }] }] }; },
       persistRohdokumente: async () => { trace.push("persist"); return { ok: true, neuIds: [id], bestaetigteIds: [id] }; },
       enqueue: async () => { trace.push("enqueue"); return { verfuegbar: true, neu: true }; },
@@ -479,7 +472,7 @@ async function main() {
   }
   const startLeer = zeitFall({ now: () => 1000 });
   const leer = await SP.HANDLER.source_fetch(startLeer.auftrag, startLeer.deps, { auftragsDeadlineMs: 1000 });
-  check("9.1 Abgelaufener Google-/Personenauftrag beginnt keinen Abruf oder Write",
+  check("9.1 Abgelaufener Quellenauftrag beginnt keinen Abruf oder Write",
     leer.zeitbudgetErschoepft === true && leer.zurueckgestellt === true && startLeer.trace.length === 0);
   const rechtzeitig = zeitFall({ now: () => 100 });
   const gut = await SP.HANDLER.source_fetch(rechtzeitig.auftrag, rechtzeitig.deps, { auftragsDeadlineMs: 60000 });

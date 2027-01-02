@@ -22,7 +22,7 @@ const fakeEnv = { CRON_SECRET: "cronsecretFAKE1234567890", HELMUT_MONITORING_WEB
 const report = {
   text: "Crawl: vor 2h (145 Quellen, 0 Fehler) · Briefing: 7 Einträge · Kontakt person@example.invalid · Bearer cronsecretFAKE1234567890",
   ok: false, state: "Veraltet", severity: "alarm",
-  overdueCrons: ["Crawl"], googleUrlResolutionRate: 0.95,
+  overdueCrons: ["Crawl"], googleUrlResolutionRate: 0.95, // früheres Feld, darf nicht mehr hinaus
   budget: { calls: 40, limit: 100, remaining: 60, skips: 5, exhausted: false },
   healthBlockers: ["budget-erschoepft"], healthWarnings: ["quellenfrische"], errors24: 3,
   // verbotene Felder (dürfen NIE in den Payload):
@@ -35,7 +35,7 @@ const report = {
 const payload = buildAlarmPayload(report, fakeEnv);
 
 // ── ALLOWLIST: nur technische Felder ───────────────────────────────────────
-const allowed = new Set(["source", "text", "ok", "state", "severity", "overdueCrons", "googleUrlResolutionRate", "budget", "healthBlockers", "healthWarnings", "errors24", "rollingCrawl"]);
+const allowed = new Set(["source", "text", "ok", "state", "severity", "overdueCrons", "budget", "healthBlockers", "healthWarnings", "errors24", "rollingCrawl"]);
 const extraKeys = Object.keys(payload).filter((k) => !allowed.has(k));
 check("Allowlist: keine Fremdfelder im Payload", extraKeys.length === 0, `extra: ${extraKeys.join(",")}`);
 check("technische Felder vorhanden", payload.ok === false && payload.state === "Veraltet" && payload.budget.limit === 100);

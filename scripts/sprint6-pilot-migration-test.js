@@ -37,8 +37,7 @@ const vStruct = mm.validateMigration({ catalog: cat });
 // identische Zuordnung aller Legacy- und relationalen Eingabe-IDs. Ein fehlender
 // und ein zusätzlicher Weg würden denselben Zähler ergeben.
 const inputSourceIds = v1Sources.map((s) => s.id);
-const relationalSourceIds = ["dip", "be-landtag-termine-plenum", "be-landtag-termine-ausschuesse", "be-hauptausschuss-verlauf",
-  "bb-landtag-beschlossene-gesetze", "bb-havel-amtsblatt", "bundestag-abstimmungslisten"];
+const relationalSourceIds = ["dip", "bb-landtag-beschlossene-gesetze", "bundestag-abstimmungslisten"];
 const expectedLegacyIds = new Set([...inputSourceIds, ...relationalSourceIds]);
 const mappedLegacyIds = cat.retrievalPaths.map((p) => p.legacy_source_id);
 check("Legacy-Quellen und die getrennten relationalen Quellen haben eindeutige Kennungen",
@@ -63,7 +62,7 @@ check("strukturell verdict=ok", vStruct.verdict === "ok");
 
 console.log("== Migrations-Mapper: Datenverlust-Erkennung (injizierte observed) ==");
 const observed = [
-  { source_id: "bundestag", source_name: "Deutscher Bundestag", count: 120 },              // gemappt
+  { source_id: "bundesregierung", source_name: "Bundesregierung", count: 120 },              // gemappt
   { source_id: "tenant-alpha-news-region", source_name: "Test Politician One", count: 8 }, // orphan_legacy (explizite Karte unten)
   { source_id: "test-politician-news-alt", source_name: "Test", count: 0 },                // orphan_test (explizite Karte unten)
   { source_id: "geister-quelle-x", source_name: "Unbekannt", count: 42 }                   // unerklärt + Docs!
@@ -72,7 +71,7 @@ const observed = [
 const ORPHAN_MAP = { "tenant-alpha-news-region": "orphan_legacy", "test-politician-news-alt": "orphan_test" };
 const vObs = mm.validateMigration({ catalog: cat, orphanClassification: ORPHAN_MAP, observedSources: observed });
 check("availability.observedSources=true bei Injektion", vObs.availability.observedSources === true);
-check("gemappte Quelle erkannt (bundestag)", vObs.mappedObserved.some((m) => m.source_id === "bundestag"));
+check("gemappte Quelle erkannt (bundesregierung)", vObs.mappedObserved.some((m) => m.source_id === "bundesregierung"));
 check("orphan_legacy + orphan_test erkannt (explizite Karte)", vObs.counts.orphan === 2 && vObs.orphanObserved.some((o) => o.classification === "orphan_legacy") && vObs.orphanObserved.some((o) => o.classification === "orphan_test"));
 check("unerklärte Quelle MIT Dokumenten -> verdict kritisch (Datenverlust-Risiko)", vObs.verdict === "kritisch" && vObs.counts.unexplainedWithDocs === 1);
 check("die unerklärte Quelle ist geister-quelle-x", vObs.unexplainedObserved.length === 1 && vObs.unexplainedObserved[0].source_id === "geister-quelle-x");
@@ -82,11 +81,11 @@ const vWarn = mm.validateMigration({ catalog: cat, orphanClassification: ORPHAN_
 check("unerklärt ohne Dokumente -> verdict warnungen (kein Datenverlust)", vWarn.verdict === "warnungen" && vWarn.counts.unexplainedWithDocs === 0);
 
 console.log("== Migrations-Mapper: alles erklärt -> ok ==");
-const vOk = mm.validateMigration({ catalog: cat, orphanClassification: ORPHAN_MAP, observedSources: [{ source_id: "bundestag", source_name: "Deutscher Bundestag", count: 5 }, { source_id: "tenant-alpha-news-region", source_name: "Test Politician One", count: 3 }] });
+const vOk = mm.validateMigration({ catalog: cat, orphanClassification: ORPHAN_MAP, observedSources: [{ source_id: "bundesregierung", source_name: "Bundesregierung", count: 5 }, { source_id: "tenant-alpha-news-region", source_name: "Test Politician One", count: 3 }] });
 check("nur gemappte/orphan -> verdict ok", vOk.verdict === "ok" && vOk.counts.unexplained === 0);
 
 console.log("== Migrations-Mapper: Namensdrift nur informativ (kein Fehler) ==");
-const vDrift = mm.validateMigration({ catalog: cat, orphanClassification: ORPHAN_MAP, observedSources: [{ source_id: "bundestag", source_name: "VÖLLIG ANDERER NAME", count: 3 }] });
+const vDrift = mm.validateMigration({ catalog: cat, orphanClassification: ORPHAN_MAP, observedSources: [{ source_id: "bundesregierung", source_name: "VÖLLIG ANDERER NAME", count: 3 }] });
 check("Namensdrift erfasst, ändert verdict NICHT (bleibt ok)", vDrift.counts.nameDrift === 1 && vDrift.verdict === "ok");
 
 console.log("== Versorgungs-Vergleich: erklärte Konsolidierung vs. Regression ==");

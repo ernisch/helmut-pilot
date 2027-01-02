@@ -3,6 +3,7 @@
 // Offline-Belege für Bedarfszuordnung, ehrliche Betriebszustände und Frische.
 // Keine Production-IDs, keine Netz-/Datenbank-/Modellaufrufe.
 const assert = require("node:assert/strict");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const { buildAbdeckungspruefung: audit } = require("../lib/helmut/quellenarchitektur/abdeckungspruefung");
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
 const NOW = Date.parse("2026-11-06T12:00:00Z"), DAY = 86400000;

@@ -15,7 +15,7 @@ const sourceSafety = require("./lib/helmut/sourceSafety");
 const mandatsklasse = require("./lib/helmut/mandatsklasse");
 const { runLageCheck, runSourceCrawl, runGlobaleErfassung, runMandatsProjektion, runGeteilteLageErfassung } = require("./lib/helmut/scheduler");
 const { buildLearningProfile } = require("./lib/helmut/learning");
-const { deleteProfileData, exportProfileData, getInteractions, getLatestCrawlRun, getLatestCrawlActivityAt, listCrawlRuns, getLatestLageCheck, getLatestPipelineDebugReport, getProfile, listProfiles, listFullProfiles, getStorageStatus, getStoreSummary, getTasks, getUserNotes, removePushSubscription, saveInteraction, saveProfile, saveFeedback, listFeedback, setFeedbackDone, savePushSubscription, saveTask, saveUserNote, updateTaskStatus, listPushEvents, saveKnowledgeObject, getKnowledgeObjectByVorgang, listPendingKnowledgeObjects, savePendingKnowledgeObject, listFailedKnowledgeObjects, resetUnderstandingToPending, markUnderstandingTerminal, getUnderstandingRetries, saveUnderstandingRetries, readAuthStore, writeAuthStore, getLlmUsage, getLlmUsageToday, getLlmUsageBreakdownToday, getRunCostReport, recordLlmUsage, canSpendLlm, getAdminStatsCosts, getAdminStatsCrawl, getAdminStatsOverview, getAdminStatsCrawlReport, getKnowledgeObjectCount, getClassificationCoverage, getAdminPeriodStats, listRecentRawDocuments, listKnowledgeObjects, getSources, getSourcesForVorgang, v3StoreReady, releasePipelineLock, understandingLockEnabled, bulkResetUnderstandingFailed, saveAdminRecoveryLastRun, getAdminRecoveryLastRun, getLatestCompleteKnowledgeObjectAt, saveWatchdogState, getLatestWatchdogState, tenantJwtModeEnabled, saveKnowledgeObjectEnrichment, profileDbModeEnabled, profileDbExclusiveEnabled, getProfileTelemetry, getProfileFromDb, diagnoseTenantJwt, recordProcessRun, recordProcessRunStart, listProcessRuns, saveMonitoringDeliveryState, getMonitoringDeliveryState, getLlmCostSince, getAdminCostsPerUser, listSourceArchitectureRows, getSourceModeShadowLastRun, listSourceCrawlTelemetry, readCronFairnessState, saveCronFairnessState } = require("./lib/helmut/storage");
+const { deleteProfileData, exportProfileData, getInteractions, getLatestCrawlRun, getLatestCrawlActivityAt, listCrawlRuns, getLatestLageCheck, getLatestPipelineDebugReport, getProfile, listProfiles, listFullProfiles, getStorageStatus, getStoreSummary, getTasks, getUserNotes, removePushSubscription, saveInteraction, saveProfile, saveFeedback, listFeedback, setFeedbackDone, savePushSubscription, saveTask, saveUserNote, updateTaskStatus, listPushEvents, saveKnowledgeObject, getKnowledgeObjectByVorgang, listPendingKnowledgeObjects, savePendingKnowledgeObject, listFailedKnowledgeObjects, resetUnderstandingToPending, markUnderstandingTerminal, getUnderstandingRetries, saveUnderstandingRetries, readAuthStore, mutateAuthStore, getLlmUsage, getLlmUsageToday, getLlmUsageBreakdownToday, getRunCostReport, recordLlmUsage, canSpendLlm, getAdminStatsCosts, getAdminStatsCrawl, getAdminStatsOverview, getAdminStatsCrawlReport, getKnowledgeObjectCount, getClassificationCoverage, getAdminPeriodStats, listRecentRawDocuments, listKnowledgeObjects, getSources, getSourcesForVorgang, v3StoreReady, releasePipelineLock, understandingLockEnabled, bulkResetUnderstandingFailed, saveAdminRecoveryLastRun, getAdminRecoveryLastRun, getLatestCompleteKnowledgeObjectAt, saveWatchdogState, getLatestWatchdogState, tenantJwtModeEnabled, saveKnowledgeObjectEnrichment, profileDbModeEnabled, profileDbExclusiveEnabled, getProfileTelemetry, getProfileFromDb, diagnoseTenantJwt, recordProcessRun, recordProcessRunStart, listProcessRuns, saveMonitoringDeliveryState, getMonitoringDeliveryState, getLlmCostSince, getAdminCostsPerUser, listSourceArchitectureRows, getSourceModeShadowLastRun, listSourceCrawlTelemetry, readCronFairnessState, saveCronFairnessState } = require("./lib/helmut/storage");
 const llmBudgetLib = require("./lib/helmut/llm-budget");
 // OP-25: faire Mandantenreihenfolge der Mehrmandanten-Crons (Rotation nach aeltestem
 // Versuch statt alphabetisch). Reine Planung + Ausfuehrungsschleife, offline testbar.
@@ -39,7 +39,6 @@ const cronGlobalphase = require("./lib/helmut/cron-globalphase");
 // HELMUT_SCALABLE_PIPELINE wird von hier nichts betreten.
 const scalablePipeline = require("./lib/helmut/scalable-pipeline");
 const bbNachweisOperator = require("./lib/helmut/bb-nachweis-operator");
-const bbQuellenCutoverOperator = require("./lib/helmut/bb-quellen-cutover-operator");
 // OP-30 (Befund O2 des Abschlussreviews): der Workerbetrieb ist seit diesem Sprint die EINE
 // Betriebsform des Warteschlangenpfads — begrenzte Parallelitaet, Riegel gegen externen
 // Abruf bei ausgeschaltetem Quellenmodus, Health und Readiness. Er laedt nichts und startet
@@ -72,7 +71,7 @@ const { runKoEnrichmentBackfill } = require("./lib/helmut/ko-enrichment");
 const { generateCommunicationDraft, isAiEnabled, activeModelName, extractKnowledgeObjectTags } = require("./lib/helmut/ai");
 // Sichere Fingerabdruecke fuer Diagnoseausgaben (nie der Rohwert).
 const azureEndpunktGuard = require("./lib/helmut/azure-endpunkt");
-const { redactSensitive } = require("./lib/helmut/redact");
+const { protokollFehler, protokollGrund, protokollKennung, protokollKennungen, redactSensitive } = require("./lib/helmut/redact");
 const { derivePolicyFields } = require("./lib/helmut/matching");
 const { afdZugehoerigkeit, gleichePartei } = require("./lib/helmut/profil-zulassung");
 const { pushStatus, sendBriefingReadyPush, sendLageChangePush, sendPushToPolitician, istPushPersistenzfehler } = require("./lib/helmut/push");
@@ -84,6 +83,7 @@ const {
 } = require("./lib/helmut/op03-supabase-auth");
 const { createAccountTransition, canUseGoTrue } = require("./lib/helmut/op03-kontowechsel");
 const accounts = require("./lib/helmut/accounts");
+const kiKennzeichnung = require("./lib/helmut/ki-kennzeichnung");
 const inviteMail = require("./lib/helmut/invite-mail");
 // Timing-Schutz des anonymen Passwort-Resets (Entkopplung + Antwortgitter).
 const resetTiming = require("./lib/helmut/reset-timing");
@@ -584,26 +584,6 @@ async function handleRequest(request, response) {
     return handleJson(request, response, (body) => bbNachweisOperator.ausfuehren(body));
   }
 
-  // Zweiter, ebenso eng begrenzter Operatorpfad: der BE/BB-QUELLEN-CUTOVER. POST-only und
-  // ausschliesslich per Bearer-HELMUT_ADMIN_SECRET erreichbar — bewusst KEIN ?secret=-Weg und
-  // kein CRON_SECRET-Fallback. Ohne gueltiges Bearer-Secret antwortet der Pfad wie ein nicht
-  // vorhandener Endpunkt (404). Der Operator selbst ist standardmaessig AUS
-  // (HELMUT_BB_QUELLEN_CUTOVER_OPERATOR, Default 0).
-  if (url.pathname === "/api/ops/quellen-cutover-be-bb") {
-    const cutoverSecret = String(process.env.HELMUT_ADMIN_SECRET || "");
-    const authHeader = String(request.headers.authorization || "");
-    const cutoverToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
-    const cutoverErlaubt = Boolean(cutoverSecret) && Boolean(cutoverToken)
-      && timingSafeEqual(cutoverToken, cutoverSecret);
-    if (!cutoverErlaubt) return sendNotFound(response);
-    if (request.method !== "POST") {
-      response.writeHead(405, jsonHeaders({ Allow: "POST" }));
-      response.end(JSON.stringify({ error: "Dieser Operatorpfad verlangt POST." }, null, 2));
-      return;
-    }
-    return handleJson(request, response, (body) => bbQuellenCutoverOperator.ausfuehren(body));
-  }
-
   // Die vorhandene Pilotpruefung bleibt vor jeder oeffentlichen Auslieferung.
   if (!accountAuth && !hasPilotAccess(request, url)) {
     if (wantsHtml(request, url)) return sendPilotUnlockPage(response, url);
@@ -732,11 +712,19 @@ async function handleRequest(request, response) {
   // im Legacy-Modus bleibt das bisherige Verhalten erhalten.
   let politicianId;
   let allowedPoliticians = null;
+  let mandatswahl = null;
+  let mandatVorausgewaehlt = false;
+  const requested = url.searchParams.get("politicianId") || url.searchParams.get("profileId");
   if (accountAuth && authUser) {
     allowedPoliticians = await auth.getAllowedPoliticianIds(authUser);
-    const requested = url.searchParams.get("politicianId") || url.searchParams.get("profileId");
-    politicianId = auth.pickPoliticianId(authUser, requested, allowedPoliticians);
-    if (!politicianId && !op03Runtime.currentSession()) politicianId = await defaultPoliticianIdForUser(authUser, allowedPoliticians);
+    mandatswahl = auth.waehleMandat(authUser, requested, allowedPoliticians);
+    politicianId = mandatswahl.id;
+    // Nur der App-Start darf ohne Angabe eines von mehreren erlaubten Mandaten oeffnen. Die Antwort
+    // weist das aus; jeder weitere Abruf nennt sein Mandat.
+    if (mandatswahl.grund === "auswahl-noetig" && url.pathname === "/api/app/start") {
+      politicianId = await defaultPoliticianIdForUser(authUser, allowedPoliticians);
+      mandatVorausgewaehlt = Boolean(politicianId);
+    }
     // DATENLECK-SCHUTZ: Ein eingeloggter Account-Nutzer OHNE gültiges Mandat darf
     // NIE still auf ein fremdes Mandat fallen. Klarer Zustand statt
     // fremder Daten: API -> 403 (no-mandate); SPA-HTML/Assets fallen durch (Leerzustand).
@@ -752,13 +740,19 @@ async function handleRequest(request, response) {
         url.pathname.startsWith("/api/admin/") ||
         url.pathname.startsWith("/api/auth/") ||
         url.pathname === "/api/user/notification-settings" ||
-        url.pathname === "/api/feedback" ||
+        (url.pathname === "/api/feedback" && !auth.mandatsangabe(requested).genannt) ||
         url.pathname === "/api/security/csrf";
       const allowThrough =
         url.pathname.startsWith("/api/cron/") ||
         (isAdminUser && mandateExemptPath) ||
+        (mandatswahl.grund === "auswahl-noetig" && MANDATSFREIE_ABRUFE.includes(url.pathname)) ||
         (!url.pathname.startsWith("/api/"));
       if (!allowThrough) {
+        if (mandatswahl.grund === "ungueltig") return sendMandatsangabeUngueltig(response);
+        if (mandatswahl.grund === "nicht-erlaubt") {
+          return sendForbidden(response, "Dieses Mandat ist für Ihr Konto nicht freigegeben.", "mandat-nicht-erlaubt");
+        }
+        if (mandatswahl.grund === "auswahl-noetig" && url.pathname !== "/api/app/start") return sendMandatsauswahlFehlt(response);
         return sendForbidden(response, "Kein Mandat zugewiesen. Bitte an einen Administrator wenden.", "no-mandate");
       }
       // sonst: statische Auslieferung bzw. mandatsfreier Admin-/Auth-Pfad, kein Fremddaten-Read.
@@ -771,11 +765,14 @@ async function handleRequest(request, response) {
     //   * Admin-Bypass (secret-geschuetzt) darf jedes Mandat per ?politicianId waehlen.
     //   * sonst: ?politicianId, falls es ein AKTIVES Mandat benennt; sonst genau EIN
     //     aktives Mandat (ohne Environment-Auswahl); sonst "" -> Auswahl/Leerzustand.
-    const requested = url.searchParams.get("politicianId") || url.searchParams.get("profileId");
+    const angabe = auth.mandatsangabe(requested);
+    if (angabe.genannt && !angabe.gueltig && url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/cron/")) {
+      return sendMandatsangabeUngueltig(response);
+    }
     if (adminBypass) {
       // Admin-Bypass (secret-geschuetzt) darf jedes Mandat waehlen; ohne Parameter
       // greift dieselbe Aufloesung wie fuer normale Zugriffe (einziges aktives Mandat).
-      politicianId = tenantContext.slugifyTenantId(requested)
+      politicianId = angabe.id
         || (await tenantContext.resolveActiveTenant({ deps: { listProfiles: listFullProfiles } })).tenantId;
     } else {
       const resolved = await tenantContext.resolveActiveTenant({ requested, deps: { listProfiles: listFullProfiles } });
@@ -814,7 +811,8 @@ async function handleRequest(request, response) {
           // Legacy-Zugang ohne aufloesbaren Einzelmandanten: Auswahl-/Leerzustand
           // (der Account-Modus wird oben bereits per no-mandate abgefangen).
           const mandates = await activeMandateList();
-          return { needsMandateSelection: mandates.length > 1, empty: mandates.length === 0, mandates };
+          return { needsMandateSelection: mandates.length > 1 || (mandates.length === 1 && Boolean(requested)),
+            empty: mandates.length === 0, mandates };
         }
         const startAt = Date.now();
         const timings = [];
@@ -850,7 +848,8 @@ async function handleRequest(request, response) {
           },
           // Umsetzungsnotiz §9: echte Build-Version an den Client durchreichen
           // (Profil-Footer zeigt sie statt der toten "Version 1.0").
-          version: ASSET_VERSION
+          version: ASSET_VERSION,
+          ...(mandatVorausgewaehlt ? { mandatVorausgewaehlt: true } : {})
         };
       } finally { notiereOeffnung(); }
     });
@@ -869,8 +868,10 @@ async function handleRequest(request, response) {
       // (kein hartes Abweisen), aber fehlende Pflichtangaben werden dem Nutzer
       // MITGETEILT statt still ignoriert — die Antwort traegt den vollstaendigen
       // Validierungsstatus (state/fehlende Felder/Erklaerung).
-      return handleJson(request, response, async (body) => {
+      return handleJson(request, response, async (eingabe) => {
+        // Der OP-03-Speicherweg weist fremde Felder selbst ab; sonst gilt die Erlaubnisliste.
         const scopedProfile = op03Runtime.currentSession() ? await activeProfile(politicianId) : null;
+        const body = accountAuth && !scopedProfile && authUser?.role !== "admin" ? nurKundenfelder(eingabe) : eingabe;
         const normalized = await normalizeProfile(body, politicianId, scopedProfile);
         const saved = scopedProfile
           ? await require("./lib/helmut/storage").saveOp03ProfilePreferences(scopedProfile, normalized, body)
@@ -1038,7 +1039,8 @@ async function handleRequest(request, response) {
         return null;
       }
       const saved = await savePushSubscription(politicianId, body.subscription || body, {
-        userAgent: request.headers["user-agent"] || ""
+        userAgent: request.headers["user-agent"] || "",
+        userId: authUser?.id || null
       });
       return { ok: true, id: saved.id };
     });
@@ -1099,8 +1101,9 @@ async function handleRequest(request, response) {
         return sendForbidden(response, "Nur der Mandatsinhaber oder ein Administrator darf die Mandatsdaten exportieren.", "privacy-export-forbidden");
       }
     }
+    if (mandatsbezugUnklar(mandatswahl, requested)) return sendMandatsauswahlFehlt(response);
     return handleAsync(response, async () => {
-      const result = await exportProfileData(politicianId);
+      const result = kiKennzeichnung.kennzeichneAuskunft(await exportProfileData(politicianId));
       // DSGVO-Audit-Trail (Audit-Fix 2026-07): Export/Loeschung werden mit
       // minimalen Metadaten protokolliert (keine Inhalte).
       if (!op03Runtime.currentSession()) {
@@ -1126,6 +1129,7 @@ async function handleRequest(request, response) {
         return sendForbidden(response, "Nur der Mandatsinhaber oder ein Administrator darf die Mandatsdaten löschen.", "privacy-delete-forbidden");
       }
     }
+    if (mandatsbezugUnklar(mandatswahl, requested)) return sendMandatsauswahlFehlt(response);
     return handleJson(request, response, async (body) => {
       if (String(body.confirm || "").trim() !== "DELETE") {
         response.writeHead(400, jsonHeaders());
@@ -1139,9 +1143,13 @@ async function handleRequest(request, response) {
       const result = await deleteProfileData(politicianId);
       // Die Betriebsquittung darf nach der Kaskade keine gelöschten
       // Mandats- oder Verbindungsdaten neu anlegen.
-      const auditStatus = result?.loeschstatus === "wartet-auf-mandatsarbeit"
-        ? "wartet auf Mandatsarbeit"
-        : "TEILWEISE FEHLGESCHLAGEN — Nacharbeit noetig";
+      const auditStatus = {
+        "wartet-auf-mandatsarbeit": "wartet auf Mandatsarbeit",
+        "gesperrt-bitte-erneut": "gesperrt, Abschluss unbestaetigt — Loeschung erneut ausloesen",
+        "loeschung-unbestaetigt": "Ausgang unbestaetigt — Loeschung erneut ausloesen"
+      }[result?.loeschstatus] || "TEILWEISE FEHLGESCHLAGEN — Nacharbeit noetig";
+      if (["gesperrt-bitte-erneut", "loeschung-unbestaetigt"].includes(result?.loeschstatus))
+        verfolgeSystemfehler({ scope: "privacy-delete", message: result.loeschstatus, path: url.pathname });
       await accounts.recordAudit({
         action: "privacy.delete",
         detail: result?.ok ? "vollstaendig" : auditStatus
@@ -1233,7 +1241,7 @@ async function handleRequest(request, response) {
       if (scoped && body.office !== true) return anlassFehlt();
       const [commProfile, interactions] = await Promise.all([activeProfile(politicianId), getInteractions(politicianId)]);
       let decision = body.decision;
-      let recheckOffice;
+      let recheckOffice, grundlage = null;
       if (body.office === true) {
         const requested = body.decision || {};
         const identity = (value, camel, snake) => {
@@ -1248,7 +1256,7 @@ async function handleRequest(request, response) {
           ? await latestBriefingPayload({ politicianId, profile: commProfile, tagesansichten: false }) : null;
         const matches = (current?.officeTopics || []).filter(item => item.vorgangId === vorgangId
           && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung
-          && ["Sofort reagieren", "Beobachten"].includes(item.decision));
+          && require("./lib/helmut/buero-auswahl").entwurfErlaubt(item));
         if (matches.length !== 1) return anlassFehlt();
         decision = matches[0];
         if (scoped) {
@@ -1270,10 +1278,14 @@ async function handleRequest(request, response) {
           if (!await recheckOffice()) return anlassFehlt();
         } else {
           // Ein neuer Korpusstand darf keinen Entwurf zur überholten Fassung starten.
-          const aktuell = require("./lib/helmut/buero-auswahl").ansicht(
-            await buildV3Briefing(commProfile, politicianId), new Date());
-          if (!aktuell.some(item => item.vorgangId === vorgangId && item.knowledgeObjectId === koId
-            && item.bueroQuellenbindung === requested.bueroQuellenbindung)) return anlassFehlt();
+          const frisch = await buildV3Briefing(commProfile, politicianId);
+          const aktuell = require("./lib/helmut/buero-auswahl").ansicht(frisch, new Date()).find(item => item.vorgangId === vorgangId
+            && item.knowledgeObjectId === koId && item.bueroQuellenbindung === requested.bueroQuellenbindung);
+          if (!aktuell) return anlassFehlt();
+          if (aktuell.bueroVerfahrensstand) decision = { ...decision, bueroVerfahrensstand: aktuell.bueroVerfahrensstand };
+          // Gespeicherter Text derselben Drucksache, gebunden an das eben gebaute Briefing dieses Mandats.
+          grundlage = await require("./lib/helmut/buero-grundlage").lade({ decision, items: frisch.items,
+            kanal: body.channel, profil: commProfile });
         }
       }
       const generate = () => generateCommunicationDraft({
@@ -1282,11 +1294,16 @@ async function handleRequest(request, response) {
         decision,
         profile: commProfile,
         learningProfile: buildLearningProfile(interactions),
-        office: body.office === true
+        office: body.office === true,
+        ...(grundlage ? { grundlage } : {})
       });
       const result = await (scoped ? op03Runtime.withApprovedOffice(politicianId, recheckOffice, generate) : generate());
       if (scoped && (result.fallbackReason === "op03-buero-beleg-geaendert"
         || result.aiEnabled && !await recheckOffice())) return anlassFehlt();
+      // Nur der Pruefwert, nie der Text. Er folgt Auskunft, Loeschung und Obergrenze des Protokolls; ohne Ablage bleibt der Entwurf nutzbar.
+      if (result.aiEnabled && result.text && !scoped) await accounts.recordAudit({ action: "ki.text", userId: authUser?.id || null,
+        politicianId, detail: kiKennzeichnung.pruefwert(result.text) })
+        .catch(() => console.warn("[ki-kennzeichnung] Pruefwert nicht gespeichert"));
       return body.office === true ? { ...result, bueroQuellenbindung: decision.bueroQuellenbindung } : result;
     });
   }
@@ -1391,9 +1408,8 @@ async function handleRequest(request, response) {
             const reason = /^Timeout nach \d+ms:/.test(meldung) ? "build-timeout"
               : (/^(?:Supabase storage failed \(\d{3}\):|Supabase storage timed out after \d+ms:|Supabase request deadline exceeded)/.test(meldung)
                 ? "store-error" : "build-error");
-            // Ohne den echten Text bleibt jede spaetere Ursachenklaerung offen. Die
-            // Meldung (max. 200 Zeichen) geht deshalb in Log UND Mandatsantwort.
-            console.error(`[cron/morning-briefing] BAUFEHLER mandat=${tenantId} reason=${reason} meldung=${meldung.slice(0, 200) || "(leer)"}`);
+            // Ins Protokoll gehen nur Fehlerklasse und Code. Der Text steht in der Mandatsantwort.
+            console.error(`[cron/morning-briefing] BAUFEHLER mandat=${protokollKennung(tenantId)} reason=${reason} fehler=${protokollFehler(error)}`);
             return { available: false, reason, error: meldung.slice(0, 300), items: [], personalizedRecommendations: [], personMentions: [] };
           });
         // P29-1: ein Timeout ist KEIN Erfolg. Der Befund wird in die Mandats-
@@ -1424,7 +1440,7 @@ async function handleRequest(request, response) {
             .catch((error) => {
               // Der echte Grund darf nicht hinter einem Sammeltext verschwinden.
               const grund = (error && error.message) || "morgenpaket-nicht-bestaetigt";
-              console.error(`[cron/morning-briefing] MORGENPAKET NICHT BESTAETIGT mandat=${tenantId} tag=${berlinTag} grund=${grund}`);
+              console.error(`[cron/morning-briefing] MORGENPAKET NICHT BESTAETIGT mandat=${protokollKennung(tenantId)} tag=${berlinTag} grund=${protokollGrund(error, tenantId)}`);
               return { beleg: { tag: berlinTag, gespeichert: false, verifiziert: false,
                 vollstaendig: false, fehler: grund } };
             })
@@ -1498,7 +1514,7 @@ async function handleRequest(request, response) {
           if (!ergebnis.verifiziert) {
             // CLAUDE.md §4.10: ein Erfolg, den die Ablage nicht traegt, wird NICHT
             // als Erfolg gemeldet — der Persistenzfehler steht ausdruecklich im Log.
-            console.error(`[cron/morning-briefing] FRISCHEBELEG NICHT PERSISTIERT mandat=${tenantId} tag=${berlinTag} fehler=${ergebnis.fehler || "unbekannt"}`);
+            console.error(`[cron/morning-briefing] FRISCHEBELEG NICHT PERSISTIERT mandat=${protokollKennung(tenantId)} tag=${berlinTag} fehler=${protokollGrund(ergebnis.fehler, tenantId)}`);
           }
         }
 
@@ -1588,7 +1604,7 @@ async function handleRequest(request, response) {
             tenantId: r.politicianId, berlinTag, status: briefingLauf.STATUS_FEHLER,
             ausloeser: briefingLauf.AUSLOESER_MORGENLAUF, erzeugtAm: new Date(), grund
           }));
-          console.error(`[cron/morning-briefing] MORGENLAUF FEHLGESCHLAGEN mandat=${r.politicianId} tag=${berlinTag} grund=${grund} fehlerquittung=${ergebnis.verifiziert ? "bestaetigt" : "nicht-bestaetigt"}`);
+          console.error(`[cron/morning-briefing] MORGENLAUF FEHLGESCHLAGEN mandat=${protokollKennung(r.politicianId)} tag=${berlinTag} grund=${protokollGrund(grund, r.politicianId)} fehlerquittung=${ergebnis.verifiziert ? "bestaetigt" : "nicht-bestaetigt"}`);
           if (ergebnis.verifiziert) r.frischeBeleg = { tag: berlinTag, status: briefingLauf.STATUS_FEHLER,
             wiederholung: false, fensterStart: null, gespeichert: true, verifiziert: true, fehler: null };
         }
@@ -1632,7 +1648,7 @@ async function handleRequest(request, response) {
           : versorgung.status !== "success" ? "morgenversorgung-unvollstaendig" : null),
         status: versorgung.status
       });
-      console.log(`[cron/morning-briefing] ${Date.now() - t0}ms tenants=${summary.tenants} reason=${summary.reason || "ok"} frischebelege=${frischeAbdeckung.belegt}/${frischeAbdeckung.mandate}${morningTelemetrie.ok ? "" : " LAUFTELEMETRIE-NICHT-GESPEICHERT"}`);
+      console.log(`[cron/morning-briefing] ${Date.now() - t0}ms tenants=${summary.tenants} reason=${protokollGrund(summary.reason || "ok")} frischebelege=${frischeAbdeckung.belegt}/${frischeAbdeckung.mandate}${morningTelemetrie.ok ? "" : " LAUFTELEMETRIE-NICHT-GESPEICHERT"}`);
       if (!morningTelemetrie.ok || !versorgung.ausgabeAbgeschlossen) {
         releaseWartung.wirkungUnklar("morgenbriefing-abschluss");
       }
@@ -1792,7 +1808,7 @@ async function handleRequest(request, response) {
         // uebernommen. Der Sender legt die Absichten zurueck (ohne Fehlversuch, ohne
         // Bestaetigung) und stellt sie kurz darauf erneut zu.
         console.log(`[cron/worker-weck] ${Date.now() - weckStart}ms verarbeitet=false`
-          + ` grund=${(lease && lease.grund) || "drain-belegt"} lauf=${laufkennung}`);
+          + ` grund=${protokollGrund((lease && lease.grund) || "drain-belegt")} lauf=${laufkennung}`);
         response.writeHead(429, jsonHeaders());
         response.end(JSON.stringify({
           verarbeitet: false,
@@ -1979,7 +1995,7 @@ async function handleRequest(request, response) {
           ok: false, text: unbestimmtText,
           state: "Status nicht bestimmbar", severity: "unbestimmt",
           healthBlockers: [], healthWarnings: ["mandantenliste-nicht-lesbar", "briefingstufen-nicht-bestimmbar"],
-          rollingCrawl: null, overdueCrons: [], googleUrlResolutionRate: null
+          rollingCrawl: null, overdueCrons: []
         };
         if (dryRun) {
           return { dryRun: true, ok: false, skipped: true, reason, tenants: 0, text: unbestimmtText, reports: [] };
@@ -2042,7 +2058,6 @@ async function handleRequest(request, response) {
           });
           reports.push({
             tenant: tenantId, ok: r.ok, text: r.text, overdueCrons: r.overdueCrons,
-            googleUrlResolutionRate: r.googleUrlResolutionRate,
             // Härtungs-Sprint: Zustand/Blocker/rollierende Crawl-Sicht für den
             // aggregierten Alarm-Payload (nur technische Felder).
             state: r.state, severity: r.severity,
@@ -2085,7 +2100,7 @@ async function handleRequest(request, response) {
           const bewertung = lz.assessLifecycle({ rawDocs: docs, links, kos, now: Date.now() });
           return { ...lz.watchdogVorgangsbildung(bewertung), fensterTage: 2 };
         } catch (error) {
-          console.error("[health-report] Vorgangs-Watchdog fehlgeschlagen (ignoriert):", error && error.message);
+          console.error("[health-report] Vorgangs-Watchdog fehlgeschlagen (ignoriert):", protokollFehler(error));
           return null;
         }
       })();
@@ -2185,8 +2200,7 @@ async function handleRequest(request, response) {
           ...((briefingStufen && briefingStufen.unbestimmt) || [])
         ],
         rollingCrawl: worstRolling,
-        overdueCrons: reports.flatMap((r) => r.overdueCrons || []),
-        googleUrlResolutionRate: reports.map((r) => r.googleUrlResolutionRate).filter((x) => x != null).sort((a, b) => a - b)[0] ?? null
+        overdueCrons: reports.flatMap((r) => r.overdueCrons || [])
       };
       const [delivery, webhook] = await Promise.all([
         sendCallMeBotMessage(buildAlarmText(aggregate)),
@@ -2528,7 +2542,7 @@ async function handleRequest(request, response) {
       // die verarbeitete Menge UNBEKANNT und wird als `null` gespeichert. Eine harte 0
       // waere erneut eine Aussage, die der Lauf nie gemacht hat.
       const processed = bilanz.gespeichert;
-      console.log(`[cron/understanding] rawDocs=${rawDocs.length} Ergebnis: ${JSON.stringify({ processed, result })}`);
+      console.log(`[cron/understanding] rawDocs=${rawDocs.length} lauf=${runId} Ergebnis: ${bilanzZeile(bilanz, result)}`);
       if (bilanz.stimmig === false) {
         // Die vier Hauptzaehler decken die Arbeitsliste nicht ab. Der Widerspruch schlaegt
         // seit dem Review vom 31.08. bereits im STATUS durch (`partial`/`failed`, Fehlerklasse
@@ -2629,7 +2643,7 @@ async function handleRequest(request, response) {
             }
           }
         });
-        console.log(`[cron/understanding-rueckstand] Vorab-Bodenprüfung: übersprungen (${vorabBoden.grund}; used=${vorabBoden.used} limit=${vorabBoden.limit} rest=${vorabBoden.remaining})`);
+        console.log(`[cron/understanding-rueckstand] Vorab-Bodenprüfung: übersprungen (${protokollGrund(vorabBoden.grund)}; used=${vorabBoden.used} limit=${vorabBoden.limit} rest=${vorabBoden.remaining})`);
         return {
           ok: true, uebersprungen: true, grund: vorabBoden.grund,
           rueckstand: { fenster, laufDeckel: waechter.laufDeckel, budgetBoden: waechter.budgetBoden, erlaubnisse: 0, vorabBoden },
@@ -2647,7 +2661,7 @@ async function handleRequest(request, response) {
       try { wiedervorlage = await pruefeGeparkteNeuBewertung({ runId }); }
       catch (e) {
         wiedervorlage = { fehler: String((e && e.message) || "unbekannt").slice(0, 160) };
-        console.error("[cron/understanding-rueckstand] Gate-Wiedervorlage fehlgeschlagen (ignoriert):", e && e.message);
+        console.error("[cron/understanding-rueckstand] Gate-Wiedervorlage fehlgeschlagen (ignoriert):", protokollFehler(e));
       }
       // Rohdokumente wie im Frischlauf: der Verknüpfungspfad (listVorgangDocuments)
       // trägt die alten Vorgänge; das Fenster dient nur dem Kennungs-Rückfall.
@@ -2662,7 +2676,7 @@ async function handleRequest(request, response) {
       const bilanz = laufBilanz(result);
       // Wie im Frischlauf (PR #283): nicht abrechenbare Mengen bleiben null, nie 0.
       const processed = bilanz.gespeichert;
-      console.log(`[cron/understanding-rueckstand] rawDocs=${rawDocs.length} fenster=${fenster} erlaubnisse=${waechter.erlaubnisse()} Ergebnis: ${JSON.stringify({ processed, result })}`);
+      console.log(`[cron/understanding-rueckstand] rawDocs=${rawDocs.length} fenster=${fenster} erlaubnisse=${waechter.erlaubnisse()} lauf=${runId} Ergebnis: ${bilanzZeile(bilanz, result)}`);
       if (bilanz.stimmig === false) {
         console.error(`[cron/understanding-rueckstand] ZAEHLERWIDERSPRUCH ${JSON.stringify({
           runId, gespeichert: bilanz.gespeichert, uebersprungen: bilanz.uebersprungen,
@@ -3258,7 +3272,7 @@ async function handleRequest(request, response) {
   if (url.pathname === "/api/admin/recovery/release-lock" && request.method === "POST") {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
     return handleJson(request, response, async () => {
-      const readLock = async () => readAuthStore().then((s) => (s.pipelineLocks || {})["global-understanding"] || null).catch(() => null);
+      const readLock = async () => readAuthStore({ fields: ["pipelineLocks"] }).then((s) => (s.pipelineLocks || {})["global-understanding"] || null).catch(() => null);
       const before = await readLock();
       await releasePipelineLock("global-understanding").catch(() => {});
       const after = await readLock();
@@ -3304,7 +3318,7 @@ async function handleRequest(request, response) {
       // Eintrag, NICHT starten (kein KI-Call, keine Pipeline) und ehrlich melden:
       // aktiv -> 'understanding-locked', abgelaufen/haengend -> 'understanding-lock-stale'.
       // KEIN Auto-Loesen: der Admin muss bewusst 'Lock loesen' klicken.
-      const lockEntry = await readAuthStore()
+      const lockEntry = await readAuthStore({ fields: ["pipelineLocks"] })
         .then((s) => (s.pipelineLocks || {})["global-understanding"] || null)
         .catch(() => null);
       if (lockEntry) {
@@ -3347,7 +3361,7 @@ async function handleRequest(request, response) {
       // verarbeitet / Fehler). Ein fremder/vorbestehender Lock (lockedAt < startTs) wird NIE
       // angefasst; releasePipelineLock ist idempotent.
       try {
-        const lockNach = await readAuthStore()
+        const lockNach = await readAuthStore({ fields: ["pipelineLocks"] })
           .then((s) => (s.pipelineLocks || {})["global-understanding"] || null)
           .catch(() => null);
         if (lockNach && typeof lockNach.lockedAt === "number" && lockNach.lockedAt >= startTs) {
@@ -3449,7 +3463,7 @@ async function handleRequest(request, response) {
       });
       // Log ohne Rohtext/Secrets: nur Ausgangsklasse, Status und Aufrufzahl.
       console.log(`[admin/recovery/run-one-understanding] runId=${runId} ${JSON.stringify({
-        ok: ergebnis.ok === true, grund: ergebnis.grund || null, status: ergebnis.status || null,
+        ok: ergebnis.ok === true, grund: ergebnis.grund ? protokollGrund(ergebnis.grund) : null, status: ergebnis.status || null,
         modellaufrufe: dsNum(ergebnis.modellaufrufe)
       })}`);
       return ergebnis;
@@ -3687,13 +3701,14 @@ async function handleRequest(request, response) {
   }
 
   // Quellen & Watchdog: Statuszaehler und problematische Abrufwege aus den
-  // relationalen Quellen-Tabellen + Google-News-Anteil aus crawlRuns.
+  // relationalen Quellen-Tabellen.
   if (url.pathname === "/api/admin/sources-status" && request.method === "GET") {
     if (!requireRoleOr403(response, authUser, "admin")) return undefined;
     return handleAsync(response, async () => {
       const umfang = url.searchParams.get("umfang") === "kern" ? "kern" : "voll";
-      const [status, automatik] = await Promise.all([buildAdminSourcesStatus({ umfang }), require("./lib/helmut/quellen-automatik").pruefe()]);
-      return { ...status, automatik };
+      const [status, automatik, releaseWartetSeit] = await Promise.all([buildAdminSourcesStatus({ umfang }), require("./lib/helmut/quellen-automatik").pruefe(),
+        require("./lib/helmut/quellen-leerlauf").alterMarkerSeit().catch(() => null)]);
+      return { ...status, automatik, releaseWartetSeit };
     });
   }
 
@@ -3772,7 +3787,7 @@ async function serveOriginalAdministration(request, response, url) {
     if (!type || !pkg.assets.has(key)) return end(404, '{"error":"Nicht gefunden."}');
     return end(200, pkg.assets.get(key), type);
   } catch (error) {
-    console.error("[verwaltung] Paketladung fehlgeschlagen:", String(error?.code || "unbekannt").slice(0, 50));
+    console.error("[verwaltung] Paketladung fehlgeschlagen:", protokollFehler(error));
     return end(503, '{"error":"Verwaltung derzeit nicht verfuegbar."}');
   }
 }
@@ -3919,7 +3934,7 @@ async function ladeFrischeKontext(tenantId, jetzt = new Date()) {
     }
     return { jetzt, berlinTag, lauf, fenster, datenstand: datenstand || null, speicherFehler: (tageslauf && tageslauf.fehler) || null };
   } catch (error) {
-    console.error("[frischevertrag] Lesekontext fehlgeschlagen:", error && error.message);
+    console.error("[frischevertrag] Lesekontext fehlgeschlagen:", protokollFehler(error));
     return { ...leer, speicherFehler: (error && error.message) || "unbekannt" };
   }
 }
@@ -4095,7 +4110,7 @@ async function loadMentionSourcesInto(profile, understood, sourcesByVorgang, les
     }
   } catch (error) {
     if (error instanceof storageModul.StorageReadError) throw error;
-    console.error("[v3-briefing] Mention-Quellen-Nachladen fehlgeschlagen (nicht kritisch):", error && error.message);
+    console.error("[v3-briefing] Mention-Quellen-Nachladen fehlgeschlagen (nicht kritisch):", protokollFehler(error));
   }
 }
 
@@ -4108,13 +4123,15 @@ function paketKandidateneingang(userId) {
 
   // Teile bestätigte Rohbelege, ohne die Lage an laufende Paketreads zu
   // koppeln. Die Lage behält ihren Einzelleser und ihre eigene Aufbereitung.
-  async function leseQuellen(mandat, kos, policy, vorgangsweise = false, teilstand = false) {
+  async function leseQuellen(mandat, kos, policy, vorgangsweise = false, teilstand = false, leseParlamentsStaende = undefined) {
     await leseKandidaten(mandat, policy);
     if (vorgangsweise) {
+      const vorhanden = kos.map(ko => rohbelege.get(version(ko))).filter(Boolean);
+      const dip = vorhanden.length ? storageModul.gemeinsameDipStaende?.(vorhanden) : undefined;
       const belege = await Promise.all(kos.map(async ko => {
         const docs = rohbelege.get(version(ko));
         if (!docs) return null;
-        return [ko.vorgang_id, await storageModul.bereiteVorgangsquellenAuf(docs)];
+        return [ko.vorgang_id, await storageModul.bereiteVorgangsquellenAuf(docs, leseParlamentsStaende, dip)];
       }));
       regel.assertSame(policy);
       return Object.fromEntries(belege.filter(Boolean));
@@ -4221,6 +4238,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // Gesperrte Beitraege belegen auch an einem zeigbaren Vorgang nichts (Rechteliste, quellenrechte-anzeige.js).
   const leseQuellen = async auswahl => require("./lib/helmut/quellenrechte-anzeige").jeVorgang(opts.leseQuellen
     ? await opts.leseQuellen(userId, auswahl, publicationPolicy) : await loadSourcesByVorgang(auswahl));
+  // Auch die interne Entwurfsgrundlage kann als Paket gespeichert werden.
+  const leseEntwurfsquellen = async auswahl => require("./lib/helmut/quellenrechte-anzeige").jeVorgang(await loadPruefSourcesByVorgang(auswahl, opts));
   let kos = [];
   // Nur interne, rein lesende Fachpruefung; kein Queryparameter aktiviert sie.
   const ausgabe = (briefing, sourcesByVorgang = {}) => {
@@ -4310,7 +4329,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
     }
   } catch (error) {
     if (error.code === "PUBLICATION_ELIGIBILITY_UNAVAILABLE") throw error;
-    console.error("[v3-briefing] listKnowledgeObjects fehlgeschlagen:", error && error.message);
+    console.error("[v3-briefing] listKnowledgeObjects fehlgeschlagen:", protokollFehler(error));
     storeFailed = true;
   }
   if (storeFailed) return empty("store-error");
@@ -4327,7 +4346,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // best_source_url auf genau diesen Leerpfaden weiterhin still.
   const emptyKeepMentions = async (reason, kandidaten = understood, geladeneQuellen = null) => {
     let mentionSources = geladeneQuellen || (korrekturDaten ? korrekturDaten.sourcesByVorgang
-      : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(kandidaten, opts) : {});
+      : opts.aussagenEingabe ? await leseEntwurfsquellen(kandidaten) : {});
     if (!korrekturDaten && !geladeneQuellen) await loadMentionSourcesInto(profile, kandidaten, mentionSources, leseQuellen);
     mentionSources = quellenTagesbetrieb.quellenstandBis(mentionSources, opts.quellenBis, eingangBis);
     return ausgabe(projiziere({
@@ -4345,7 +4364,8 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // Quellen-/Frist-/Sicherheitsfilter folgen unveraendert; noch kein Fachurteil.
   const decisions = korrekturDaten?.priorisierung
     ? understood.map(ko => decisionsEngine.buildDecision(userId, ko))
-    : decisionsEngine.decideForUser(profile, understood, { userId, limit: 50 });
+    : require("./lib/helmut/reden-plaetze").bewerteGetrennt(understood,
+      (kandidaten, limit) => decisionsEngine.decideForUser(profile, kandidaten, { userId, limit }), 50);
   const orientierungsKos = korrekturDaten?.priorisierung ? []
     : require("./lib/helmut/briefing-orientierung").vorwahl(understood, profile);
   const kontextKos = korrekturDaten ? [] : require("./lib/helmut/briefing-parlamentarischer-kontext")
@@ -4382,7 +4402,7 @@ async function buildV3Briefing(profile, politicianId, opts = {}) {
   // der automatischen Vorauswahl beurteilen koennen. Im normalen Abruf werden
   // nur die vorhandene Vorauswahl und bis zu sechs Radar-Kontextkandidaten gelesen.
   let sourcesByVorgang = korrekturDaten ? korrekturDaten.sourcesByVorgang
-    : opts.aussagenEingabe ? await loadPruefSourcesByVorgang(understood, opts)
+    : opts.aussagenEingabe ? await leseEntwurfsquellen(understood)
       : await leseQuellen(selected.concat(kontextKos.filter(ko => !selectedIds.has(ko.vorgang_id))));
   // Radar-Erwähnungen belegen (Audit-Folgebranch): "Über dich" zeigt eine
   // Eigenerwähnung nur mit echter Quellen-URL. Quellen wurden aber bisher NUR für
@@ -5187,7 +5207,7 @@ function requestHandler(request, response) {
   const ausfuehren = () => Promise.resolve()
     .then(() => op03Runtime.withRequest(() => handleRequest(request, response)))
     .catch((error) => {
-      console.error("Unhandled request error", error);
+      console.error("Unhandled request error", protokollFehler(error));
       verfolgeSystemfehler({
         scope: "server", message: error && error.message, path: request.url
       });
@@ -5415,6 +5435,10 @@ function decorateBriefingFreshness(briefing, frischeKontext = null) {
         ? { ...frischeKontext.lauf, status: briefingLauf.STATUS_INCOMPLETE } : frischeKontext.lauf,
       datenstandIso: frischeKontext.datenstand,
       quellen: frischeKontext.lauf ? frischeKontext.lauf.quellen : null,
+      // Ein ruhiger Tag ist kein alter Datenstand. Es zählt nur das quittierte, vollständige Paket von heute ohne offene Quelle.
+      quellenBestaetigt: briefing.paketStatus?.vollstaendig === true && briefing.paketStatus.quittungGebunden === true
+        && briefing.paketStatus.tag === frischeKontext.berlinTag
+        && require("./lib/helmut/morgen-abdeckung").vollversorgungBestaetigt(state?.versorgung),
       // Weitere Prioritäten liegen getrennt vom Hauptvorgang. Beide gehören
       // zur sichtbaren Meldungsmenge; sonst wird eine Einzelmeldung zur Ruhe.
       items: state?.emptyState?.kind === "information"
@@ -5954,7 +5978,7 @@ async function leseDrainSignale({ nowMs = Date.now() } = {}) {
       const anker = motorHealth.waehleTrendAnker(trendZeile.stand.eintraege, { nowMs });
       rueckstandAnfang = anker ? anker.wert : null;
     } else {
-      console.error("[drain-bilanz] Trendzeile nicht lesbar:", trendZeile.fehler);
+      console.error("[drain-bilanz] Trendzeile nicht lesbar:", protokollGrund(trendZeile.fehler));
     }
     return {
       ankunftWuerdig,
@@ -5964,7 +5988,7 @@ async function leseDrainSignale({ nowMs = Date.now() } = {}) {
       rueckstandEnde
     };
   } catch (error) {
-    console.error("[drain-bilanz] Signale nicht erhebbar:", error && error.message);
+    console.error("[drain-bilanz] Signale nicht erhebbar:", protokollFehler(error));
     return leer;
   }
 }
@@ -6218,8 +6242,6 @@ async function buildMotorHealthReport(politicianId, {
     severity: klass.severity,
     overdueCrons: slotPruefung ? slotPruefung.fehlendeSlots : [],
     rollingCrawl: null,
-    googleUrlResolution: null,
-    googleUrlResolutionRate: null,
     budget,
     idle: null,
     classificationCoverage: coverage,
@@ -6414,16 +6436,6 @@ async function buildLegacyHealthReport(politicianId) {
     ? `⏰ Cron überfällig: ${overdueCrons.map((c) => `${c.name} (${fmtAge(c.h)})`).join(", ")} · Verstanden zuletzt: ${fmtAge(completeKoH)}`
     : `⏰ Crawl/Lage-Cron aktuell · Verstanden zuletzt: ${fmtAge(completeKoH)}`;
 
-  // Google-News-Auflösungsquote (Audit-Folgebranch): SPOF-Frühwarnung. Bricht
-  // Googles URL-Auflösung ein, "gelingt" der Crawl weiter, aber Links kippen
-  // still zu Proxy/leer. <50% aufgelöst bei nennenswertem Volumen = Warnsignal.
-  const gnr = crawl?.googleUrlResolution || null;
-  const gnrRate = gnr && gnr.attempted > 0 ? gnr.resolved / gnr.attempted : null;
-  const gnrLine = gnr && gnr.attempted > 0
-    ? `🔗 Google-News-Links: ${Math.round(gnrRate * 100)}% aufgelöst (${gnr.resolved}/${gnr.attempted})${gnrRate < 0.5 ? " ⚠️ niedrig" : ""}`
-    : null;
-  const gnrDegraded = gnrRate != null && gnrRate < 0.5 && gnr.attempted >= 10;
-
   const text = [
     describeState(classification),
     "",
@@ -6431,7 +6443,6 @@ async function buildLegacyHealthReport(politicianId) {
     `Briefing: ${briefingItems} Einträge · Verstanden zuletzt: ${fmtAge(completeKoH)} · Fehler (24h): ${errors24}`,
     cronLine,
     ...(rollingLine ? [rollingLine] : []),
-    ...(gnrLine ? [gnrLine] : []),
     // P1-6: KI-Budget-Ausschöpfung (Calls/Limit/Rest/Skips) + Leerlauf-Warnung.
     budget.limit != null
       ? `🧮 KI-Budget: ${budget.calls}/${budget.limit} genutzt · Rest ${budget.remaining} · Skips ${budget.skips}${budget.exhausted ? " ⚠️ erschöpft" : (budget.status === "knapp" ? " ⚠️ knapp" : "")}`
@@ -6451,14 +6462,12 @@ async function buildLegacyHealthReport(politicianId) {
     // degradiert = Alarm (kippt ok); eine einmalige, selbst-erholte Störung im
     // Fenster = Warnung (sichtbar in Text + Payload, kippt ok nicht — dokumentierte
     // Empfehlung gegen Fehlalarm-Müdigkeit, siehe health_report_rollierend.md).
-    ok: ok && overdueCrons.length === 0 && !gnrDegraded && axes.ok && rollingCrawl.alertLevel !== "alarm",
+    ok: ok && overdueCrons.length === 0 && axes.ok && rollingCrawl.alertLevel !== "alarm",
     text,
     state: classification.state,
     severity: classification.severity,
     overdueCrons: overdueCrons.map((c) => c.name),
     rollingCrawl,
-    googleUrlResolution: gnr,
-    googleUrlResolutionRate: gnrRate,
     // P1-6: strukturierte Achsen für Watchdog/Admin (nur technische Zähler).
     budget,
     idle,
@@ -6777,13 +6786,25 @@ function verfolgeSystemfehler(eintrag) {
     () => accounts.recordSystemError(eintrag)).catch(() => {}));
 }
 
+// Zahlen eines Verstehenslaufs fuers Protokoll. Vorgaenge und Fehlertexte stehen im Laufergebnis.
+function bilanzZeile(b, ergebnis) {
+  return `${b.status} gespeichert=${b.gespeichert} uebersprungen=${b.uebersprungen} fehlgeschlagen=${b.fehlgeschlagen}`
+    + ` vertagt=${b.vertagt}${b.fehlerklasse ? ` fehlerklasse=${b.fehlerklasse}` : ""}`
+    + `${ergebnis && ergebnis.reason ? ` grund=${protokollGrund(ergebnis.reason)}` : ""}`
+    + ` ergebnisse=${JSON.stringify((ergebnis && ergebnis.telemetrie && ergebnis.telemetrie.ergebnisse) || {})}`;
+}
+
 // Antwortet mit generischer Fehlermeldung nach aussen, protokolliert aber intern.
 // Beabsichtigte Client-Fehler (error.statusCode < 500) duerfen ihre publicMessage
 // zeigen; alles andere wird zu einem neutralen 500 und landet im System-Fehlerlog.
 function respondError(response, error, context = {}) {
+  // Die Datenbank sperrt Kennungen gelöschter Mandate. Das ist eine fachliche Absage, keine Störung.
+  if (!error?.statusCode && /"message":"mandatsloeschung-gesperrt"/.test(String(error?.message || ""))) {
+    error = accounts.httpError(409, "Diese Mandatskennung gehört zu einem gelöschten Mandat und ist gesperrt. Bitte eine andere Kennung verwenden.");
+  }
   const status = Number(error && error.statusCode) || 500;
   if (status >= 500) {
-    console.error("Server error", error);
+    console.error("Server error", protokollFehler(error));
     verfolgeSystemfehler({
       scope: context.scope || "api",
       message: (error && error.message) || "unknown",
@@ -6796,6 +6817,26 @@ function respondError(response, error, context = {}) {
     : "Interner Serverfehler. Bitte später erneut versuchen.";
   response.writeHead(status, jsonHeaders());
   response.end(JSON.stringify({ error: publicMessage }, null, 2));
+}
+
+// Ohne Mandatsbezug: bleiben auch erreichbar, wenn ein Konto mit mehreren Mandaten keines nennt.
+const MANDATSFREIE_ABRUFE = Object.freeze(["/api/security/csrf", "/api/user/notification-settings", "/api/push/public-key",
+  "/api/ai/status", "/api/storage/status", "/api/ops/jobqueue"]);
+
+// Auskunft und Löschung treffen genau das genannte Mandat. Nur der Inhaber darf ohne Angabe sein eigenes meinen.
+function mandatsbezugUnklar(mandatswahl, requested) {
+  return mandatswahl ? mandatswahl.abweichend || !["eigen", "genannt"].includes(mandatswahl.grund)
+    : !auth.mandatsangabe(requested).gueltig;
+}
+
+function sendMandatsangabeUngueltig(response) {
+  response.writeHead(400, jsonHeaders());
+  response.end(JSON.stringify({ error: "Die Mandatsangabe ist ungültig.", reason: "mandat-ungueltig" }, null, 2));
+}
+
+function sendMandatsauswahlFehlt(response) {
+  response.writeHead(400, jsonHeaders());
+  response.end(JSON.stringify({ error: "Bitte das Mandat ausdrücklich angeben.", reason: "mandat-fehlt" }, null, 2));
 }
 
 function handleAsync(response, handler) {
@@ -7320,7 +7361,7 @@ async function handleAuthSession(response, authUser, token, op03Cookie) {
         const ttlSeconds = token ? await accounts.extendSession(token) : null;
         return ttlSeconds ? { "Set-Cookie": auth.sessionCookieHeader(token, ttlSeconds) } : {};
       } catch (error) {
-        console.error("Session-Verlängerung fehlgeschlagen", error);
+        console.error("Session-Verlängerung fehlgeschlagen", protokollFehler(error));
         return {};
       }
     })(),
@@ -7831,10 +7872,9 @@ async function buildAdminCustomers({ regularOnly = false } = {}) {
 // die ausgelassenen Felder nicht — kein Platzhalter, der wie ein Befund aussieht.
 async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
   const nurKern = umfang === "kern";
-  const [rows, shadow, runs, telemetrie, mandate, quellendokumente, abdeckungslaeufe] = await Promise.all([
+  const [rows, shadow, telemetrie, mandate, quellendokumente, abdeckungslaeufe] = await Promise.all([
     listSourceArchitectureRows().catch(() => null),
     getSourceModeShadowLastRun().catch(() => null),
-    listCrawlRuns(20).catch(() => []),
     // Punkt 16: der neue Lesepfad auf die Quellen-Telemetrie. Defensiv -> []
     // bedeutet "keine Erkennung moeglich", nicht "keine Stoerung".
     listSourceCrawlTelemetry({ days: 14 }).catch(() => []),
@@ -7844,31 +7884,6 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
     nurKern ? null : require("./lib/helmut/storage").listRawDocuments({ days: 30, limit: 800 }).catch(() => null),
     listProcessRuns({ process: "quellen-abdeckung", limit: 1 }).catch(() => [])
   ]);
-
-  // Google-News-Anteil (Klumpenrisiko) aus den letzten Crawl-Laeufen. Grund:
-  // source_crawl_telemetry hat keinen Lesepfad im Code (Analyse 2026-07) —
-  // crawlRuns.providerBreakdown ist die einzige belastbare Quelle.
-  let googleNews = null;
-  const withProviders = (runs || []).filter((r) => r && r.providerBreakdown && (r.providerBreakdown.googleNews || r.providerBreakdown.direct));
-  if (withProviders.length) {
-    const sum = { googleChecked: 0, googleOk: 0, googleFailed: 0, directChecked: 0, directOk: 0, directFailed: 0 };
-    for (const run of withProviders) {
-      const g = run.providerBreakdown.googleNews || {};
-      const d = run.providerBreakdown.direct || {};
-      sum.googleChecked += Number(g.checked) || 0;
-      sum.googleOk += Number(g.ok) || 0;
-      sum.googleFailed += Number(g.failed) || 0;
-      sum.directChecked += Number(d.checked) || 0;
-      sum.directOk += Number(d.ok) || 0;
-      sum.directFailed += Number(d.failed) || 0;
-    }
-    const totalOk = sum.googleOk + sum.directOk;
-    googleNews = {
-      laeufe: withProviders.length,
-      ...sum,
-      anteilOkProzent: totalOk > 0 ? Math.round((sum.googleOk / totalOk) * 100) : null
-    };
-  }
 
   const statusRank = { broken: 5, degraded: 4, needs_review: 3, paused: 2, archived: 1, healthy: 0 };
   let statusCounts = null;
@@ -7977,7 +7992,7 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
       }
     };
   } catch (error) {
-    console.error("[admin] Quellenstoerungs-Bericht fehlgeschlagen (ignoriert):", error && error.message);
+    console.error("[admin] Quellenstoerungs-Bericht fehlgeschlagen (ignoriert):", protokollFehler(error));
     stoerungen = null;
   }
 
@@ -8034,7 +8049,7 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
       }))
     };
   } catch (error) {
-    console.error("[admin] Paket-Inventur fehlgeschlagen (ignoriert):", error && error.message);
+    console.error("[admin] Paket-Inventur fehlgeschlagen (ignoriert):", protokollFehler(error));
     paketInventur = null;
   }
 
@@ -8057,7 +8072,7 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
       catalog: rows, profiles: mandate, telemetrie, ...dokumentbelege, sampleLimit: 800, faelligkeiten: faelligkeitsabgleich
     });
   } catch (error) {
-    console.error("[admin] Quellenabdeckung nicht prüfbar:", error && error.message);
+    console.error("[admin] Quellenabdeckung nicht prüfbar:", protokollFehler(error));
     abdeckung = { status: "unbekannt", summary: null, findings: [], limits: ["Die Quellenprüfung konnte nicht abgeschlossen werden."] };
   }
   return {
@@ -8073,7 +8088,6 @@ async function buildAdminSourcesStatus({ umfang = "voll" } = {}) {
     paketInventur,
     ...(nurKern ? {} : { abdeckung, faelligkeitsabgleich }),
     letzteAutomatischeAbdeckungspruefung: require("./lib/helmut/quellenarchitektur/cron-abdeckung").abdeckungAusProzesslauf(abdeckungslaeufe[0]),
-    googleNews,
     letzterShadowLauf: shadow
       ? {
           savedAt: shadow.savedAt || null,
@@ -8314,7 +8328,7 @@ async function buildPipelineRecoveryStatus() {
   // aber nicht aufgeräumt (Kandidat zum Lösen). Struktur: { lockedAt, expiresAt }.
   let lock = { aktiv: false, verdaechtig: false, gesetztVorSek: null };
   try {
-    const store = await readAuthStore();
+    const store = await readAuthStore({ fields: ["pipelineLocks"] });
     const l = (store.pipelineLocks || {})["global-understanding"] || null;
     if (l) {
       const now = Date.now();
@@ -8748,6 +8762,25 @@ function mergeProfileDefaults(profile) {
   };
 }
 
+// Nur diese Felder setzen der Kunde und sein Büro selbst. Alles andere (Betrieb, Kosten, Zuordnung,
+// Löschstand, Konto) bleibt der Verwaltung vorbehalten; ein neues Feld ist damit zunächst gesperrt.
+const KUNDENFELDER = new Set(["fullName", "nameVariants", "party", "faction", "function", "role", "parliamentType",
+  "politicalLevel", "politische_ebene", "governmentRole", "constituency", "state", "location",
+  "committee", "committees", "committeeUnknown", "deputyCommittees", "focusTopics", "topicPriorities", "reportingTopics",
+  "noGoTopics", "riskTopics", "opportunityTopics", "regionalTopics", "regionalInterests", "relevantMinistries",
+  "monitoringTargets", "opponents", "localMedia", "communicationStyle", "mainQuestion", "outputNeeds", "publicPositions",
+  "keyAudiences", "currentCampaigns", "preferredChannels", "officeFormats", "officeHandoffMethod", "upcomingAppointments",
+  "onboardedAt"]);
+const KENNUNGSFELDER = ["politicianId", "politician_id", "userId", "user_id", "tenantId", "tenant_id", "mandateId", "profileId"];
+
+function ohneFelder(objekt, felder) {
+  return Object.fromEntries(Object.entries(objekt && typeof objekt === "object" ? objekt : {}).filter(([feld]) => !felder.includes(feld)));
+}
+
+function nurKundenfelder(eingabe) {
+  return Object.fromEntries(Object.entries(eingabe && typeof eingabe === "object" ? eingabe : {}).filter(([feld]) => KUNDENFELDER.has(feld)));
+}
+
 async function normalizeProfile(profile, politicianId, current = null) {
   politicianId = tenantContext.requireTenantId(politicianId, "normalizeProfile");
   const base = current || await activeProfile(politicianId);
@@ -8760,9 +8793,10 @@ async function normalizeProfile(profile, politicianId, current = null) {
     profile = { ...profile };
     delete profile.profilValidierung;
   }
+  // Die Mandatskennung ist allein `id`. Mitgeschickte Zweitkennungen werden nie gespeichert.
   const next = {
-    ...base,
-    ...profile,
+    ...ohneFelder(base, KENNUNGSFELDER),
+    ...ohneFelder(profile, KENNUNGSFELDER),
     id: base.id,
     fullName: stringValue(profile.fullName, base.fullName),
     party: optionalProfileText(profile.party, base.party),
@@ -8917,12 +8951,6 @@ function budgetCentValue(value, fallback) {
   if (Number.isFinite(num) && num === 0) return null; // 0 = zuruecksetzen auf Default
   if (Number.isFinite(num) && Number.isInteger(num) && num > 0) return num;
   return value; // ungueltig: unveraendert durchreichen -> Validierung meldet „fehlerhaft"
-}
-
-function politicianIdFromUrl(url) {
-  // KEIN Fallback-Mandat: ohne (gueltigen) Parameter "" -> Aufrufer brechen sicher
-  // ab bzw. loesen den Mandanten aus dem aktiven DB-Bestand auf.
-  return tenantContext.slugifyTenantId(url.searchParams.get("politicianId") || url.searchParams.get("profileId"));
 }
 
 function readableNameFromId(id) {
@@ -9100,7 +9128,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
       // Mandatsphase und erhoeht es NICHT.
       fristMs: startedMs + deadlineMs
     }).catch((error) => {
-      console.error(`[cron/${cronName}/vorlauf] fehlgeschlagen (Mandate laufen einzeln weiter):`, error && error.message);
+      console.error(`[cron/${cronName}/vorlauf] fehlgeschlagen (Mandate laufen einzeln weiter):`, protokollFehler(error));
       return null;
     });
     console.log(`[cron/${cronName}/vorlauf] ${Date.now() - vorlaufStart}ms mandate=${tenantIds.length}`
@@ -9112,7 +9140,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
       // Aufrufer, die nur die Mandatskennung erwarten, ignorieren die Zeitscheibe.
       return await perTenant(tenantId, scheibe, vorlaufErgebnis);
     } catch (error) {
-      console.error(`[cron/${cronName}] Mandant ${tenantId} fehlgeschlagen (isoliert):`, error && error.message);
+      console.error(`[cron/${cronName}] Mandat ${protokollKennung(tenantId)} fehlgeschlagen (isoliert):`, protokollFehler(error));
       throw error;
     }
   }
@@ -9153,19 +9181,19 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
   // begonnen, erfolgreich, fehlgeschlagen und wer aus Zeitmangel NICHT begonnen wurde —
   // plus das voraussichtlich naechste Mandat. Ein global gruener Lauf kann damit nicht
   // mehr verbergen, dass einzelne Mandate wiederholt nicht verarbeitet wurden.
-  console.log(`[cron/${cronName}/fairness] geplant=${fairness.geplant.join(",") || "-"}`
-    + ` begonnen=${fairness.begonnen.join(",") || "-"}`
+  console.log(`[cron/${cronName}/fairness] geplant=${protokollKennungen(fairness.geplant)}`
+    + ` begonnen=${protokollKennungen(fairness.begonnen)}`
     + ` erfolgreich=${fairness.erfolgreich.length} fehlgeschlagen=${fairness.fehlgeschlagen.length}`
-    + ` zeitbudget=${fairness.zeitbudget.join(",") || "-"}`
-    + ` laeuftBereits=${fairness.laeuftBereits.join(",") || "-"}`
+    + ` zeitbudget=${protokollKennungen(fairness.zeitbudget)}`
+    + ` laeuftBereits=${protokollKennungen(fairness.laeuftBereits)}`
     // Von der SPERRE abgewiesen (ein anderer Lauf hatte das Mandat) — kein Erfolg, kein
     // Fehler, nicht in der Kapazitaet. Getrennt sichtbar, weil nur hier ein Versuchsvermerk
     // ohne Abschluss zurueckbleibt.
-    + ` sperreVerweigert=${(fairness.lockVerweigert || []).join(",") || "-"}`
+    + ` sperreVerweigert=${protokollKennungen(fairness.lockVerweigert)}`
     // Vertagte Mandate (Speicherdruck): NICHT begonnen, kein Versuch, im naechsten
     // Lauf wieder vorn. Getrennt von `zeitbudget`, weil der Grund ein anderer ist.
-    + ` vertagt=${(fairness.speicherdruck || []).join(",") || "-"}`
-    + ` naechstes=${fairness.naechstesMandat || "-"}`
+    + ` vertagt=${protokollKennungen(fairness.speicherdruck)}`
+    + ` naechstes=${protokollKennung(fairness.naechstesMandat)}`
     + ` kapazitaet=${fairness.kapazitaet}`
     + ` obergrenzeLaeufe=${fairness.obergrenzeLaeufe === null ? "keine-garantie" : fairness.obergrenzeLaeufe}`
     // R-6: Laufkennung + persistierter Laufzustand. Sie verbinden diese Zeile mit dem
@@ -9177,7 +9205,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
     // F-CAS: Gegenprobe gegen die ABLAGE. Ohne sie konnte diese Zeile `erfolgreich=6`
     // melden, waehrend die Fairnesszeile nur fuenf Abschluesse trug (2026-08-02).
     // `-` heisst: gemeldete und persistierte Wahrheit stimmen ueberein.
-    + ` abweichung=${(fairness.persistenzAbweichung || []).join(",") || "-"}`
+    + ` abweichung=${protokollKennungen(fairness.persistenzAbweichung)}`
     + ` zustand=${fairnessAn ? (fairness.zustandGeladen && !fairness.zustandFehler ? "ok" : "gestoert") : "aus"}`);
   // SICHTBARKEIT (Incident 2026-07-25): vom Zeitbudget abgeschnittene Mandate
   // standen bisher nur im Antwort-Body, den niemand liest — vier aktive Mandate
@@ -9210,8 +9238,8 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
   const speicherVertagt = results.filter((r) => r && r.skipped && r.reason === speicherSchutz.VERTAGUNGSGRUND);
   if (speicherVertagt.length) {
     console.error(`[cron/${cronName}] Speicherdruck — ${speicherVertagt.length} von ${tenantIds.length} Mandaten vertagt`
-      + ` (${speicherVertagt.map((r) => r.politicianId).join(", ")}); kein Versuch registriert,`
-      + ` Wiederaufnahme im naechsten Lauf mit ${fairness.naechstesMandat || "unbekannt"}.`);
+      + ` (${protokollKennungen(speicherVertagt.map((r) => r.politicianId))}); kein Versuch registriert,`
+      + ` Wiederaufnahme im naechsten Lauf mit ${protokollKennung(fairness.naechstesMandat)}.`);
   }
   // F-CAS: Die Protokollzeile oben behauptet einen Ausgang je Mandat. Deckt die ABLAGE
   // ihn nicht, ist genau das der Vorfall vom 2026-08-02 (`erfolgreich=6` im Log, fuenf
@@ -9219,7 +9247,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
   // allgemeine "Reihenfolge ohne Verlaufswissen", die hier sachlich falsch waere.
   const persistenzAbweichung = (fairness.persistenzAbweichung || []);
   if (fairnessAn && persistenzAbweichung.length) {
-    console.error(`[cron/${cronName}] Persistenzabweichung — die Ablage traegt NICHT, was dieser Lauf meldet: ${persistenzAbweichung.join(", ")}`);
+    console.error(`[cron/${cronName}] Persistenzabweichung — die Ablage traegt NICHT, was dieser Lauf meldet: ${protokollKennungen(persistenzAbweichung)}`);
     await accounts.recordSystemError({
       scope: `cron-${cronName}`,
       message: `Fairness-Persistenz weicht ab: gemeldete und gespeicherte Mandatsausgaenge stimmen nicht ueberein`
@@ -9234,7 +9262,7 @@ async function runCronForTenants(cronName, perTenant, { deadlineMs = 240000, run
     && fairness.zustandGeladen
     && /^persistenz-abweichung: /.test(String(fairness.zustandFehler || ""));
   if (fairnessAn && !nurAbweichung && (!fairness.zustandGeladen || fairness.zustandFehler)) {
-    console.error(`[cron/${cronName}] Fairnesszustand gestoert: ${fairness.zustandFehler || "nicht lesbar"}`);
+    console.error(`[cron/${cronName}] Fairnesszustand gestoert: ${protokollGrund(fairness.zustandFehler || "nicht-lesbar")}`);
     await accounts.recordSystemError({
       scope: `cron-${cronName}`,
       message: `Fairnesszustand nicht nutzbar (${fairness.zustandFehler || "nicht lesbar"}) — Reihenfolge ohne Verlaufswissen, keine Fairnessgarantie.`,
@@ -9396,7 +9424,7 @@ async function narrativSlotLauf({ slot = "morgen", startMs = Date.now(), runId =
   console.log(`[cron/lage-briefing/${slot}] ${Date.now() - startMs}ms`
     + ` worker=${durchlauf.worker} reserviert=${durchlauf.reserviert || 0} erledigt=${durchlauf.erledigt || 0}`
     + ` zurueckgestellt=${durchlauf.zurueckgestellt || 0}`
-    + ` verfuegbar=${warteschlangeVerfuegbar}${narrativGrund ? ` grund=${narrativGrund}` : ""}`
+    + ` verfuegbar=${warteschlangeVerfuegbar}${narrativGrund ? ` grund=${protokollGrund(narrativGrund)}` : ""}`
     + ` tagesplan=${narrativTagesplan ? "ja" : "nein"} lauf=${runId}`);
   return {
     ...durchlauf,
@@ -9428,7 +9456,7 @@ async function runQuellenArbeitsfenster(cronName, adminAuftrag = null, { operato
   } });
   console.log(`[cron/${cronName}/arbeitsfenster] ok=${result.ok === true}`
     + ` slot=${result.arbeitsfenster?.slot || "keiner"}`
-    + ` grund=${result.grund || result.reason || "zugelassen"}`
+    + ` grund=${protokollGrund(result.grund || result.reason || "zugelassen")}`
     + ` limit=${result.limit || "keines"}`);
   return result;
 }
@@ -9468,7 +9496,7 @@ async function runCronMitGlobalerPhase(cronName, { deadlineMs = 270000, runId = 
         reihenfolge = [...geordnet, ...tenantIds.filter((id) => !geordnet.includes(id))];
       }
     } catch (error) {
-      console.warn(`[cron/${cronName}/globalphase] Fairnessreihenfolge nicht lesbar (${error && error.message}) — uebergebene Reihenfolge.`);
+      console.warn(`[cron/${cronName}/globalphase] Fairnessreihenfolge nicht lesbar (${protokollFehler(error)}) — uebergebene Reihenfolge.`);
     }
   }
 
@@ -9565,14 +9593,14 @@ async function markiereAeusseresCronTimeout(cronName, laufId, startedMs) {
       `cron-${cronName}-timeoutvermerk`
     );
     if (!vermerk || !vermerk.ok) {
-      console.error(`[cron/${cronName}] Timeoutvermerk NICHT gespeichert: ${(vermerk && vermerk.fehler) || "unbekannt"}`);
+      console.error(`[cron/${cronName}] Timeoutvermerk NICHT gespeichert: ${protokollGrund(vermerk && vermerk.fehler)}`);
       return { ok: false, fehler: (vermerk && vermerk.fehler) || "unbekannt" };
     }
     console.error(`[cron/${cronName}] aeusseres Zeitlimit — Laufdatensatz ${laufId} als abgebrochen vermerkt`
       + " (der Lauf selbst kann intern weiterlaufen).");
     return { ok: true };
   } catch (error) {
-    console.error(`[cron/${cronName}] Timeoutvermerk fehlgeschlagen: ${error && error.message}`);
+    console.error(`[cron/${cronName}] Timeoutvermerk fehlgeschlagen: ${protokollFehler(error)}`);
     return { ok: false, fehler: error && error.message };
   }
 }
@@ -9647,7 +9675,9 @@ async function handleDebugRequest(request, response, url) {
   // Ohne ?politicianId: einziges aktives Mandat aufloesen (kein bevorzugtes Mandat).
   // Mehrere/keine aktiven Mandate -> Auswahl-/Leerzustand statt generischem 500
   // (der zudem die systemErrors-Metrik verschmutzen wuerde).
-  let politicianId = politicianIdFromUrl(url);
+  const angabe = auth.mandatsangabe(url.searchParams.get("politicianId") || url.searchParams.get("profileId"));
+  if (angabe.genannt && !angabe.gueltig) return sendMandatsangabeUngueltig(response);
+  let politicianId = angabe.id;
   if (!politicianId) politicianId = (await tenantContext.resolveActiveTenant({ deps: { listProfiles: listFullProfiles } })).tenantId;
   if (!politicianId) return sendMandateSelectionRequired(response, await activeMandateList());
 
@@ -9913,20 +9943,17 @@ async function handleDebugRequest(request, response, url) {
     }
     return handleAsync(response, async () => {
       const today = new Date().toISOString().slice(0, 10);
-      const store = await readAuthStore();
-      const all = Array.isArray(store.llmUsage) ? store.llmUsage : [];
-      const kept = all.filter((e) => {
-        const d = String(e.createdAt || "").slice(0, 10);
-        return d !== today;
-      });
-      const removed = all.length - kept.length;
-      await writeAuthStore({ ...store, llmUsage: kept });
+      const { removed, remaining } = await mutateAuthStore((store) => {
+        const all = store.llmUsage || [];
+        store.llmUsage = all.filter((e) => String(e.createdAt || "").slice(0, 10) !== today);
+        return { removed: all.length - store.llmUsage.length, remaining: store.llmUsage.length };
+      }, { fields: ["llmUsage", "testKostenAuftrag"] });
       console.log(`[debug/reset-llm-budget] removed=${removed} today=${today}`);
       return {
         debug: true,
         today,
         removedEntries: removed,
-        remainingTotal: kept.length,
+        remainingTotal: remaining,
         message: removed > 0
           ? `${removed} heutige LLM-Eintraege entfernt (llmUsage-Log). Die Pre-Gates sind wieder frei; der atomare Reservierungszaehler (llm_budget_counters, nach Migration 20260717) bleibt davon UNBERUEHRT — der harte Tagesdeckel gilt weiter.`
           : "Keine heutigen Eintraege gefunden — Log war bereits leer."
@@ -10245,7 +10272,7 @@ async function handleDebugRequest(request, response, url) {
         pendingKos = pending.length;
         failedKos = pending.filter((k) => k && k.understanding_status === "failed").length;
       } catch (e) {
-        console.error("[debug/diagnose] cluster-check fehlgeschlagen:", e && e.message);
+        console.error("[debug/diagnose] cluster-check fehlgeschlagen:", protokollFehler(e));
       }
 
       const errors = await accounts.listSystemErrors(100).catch(() => []);
@@ -10443,7 +10470,7 @@ async function handleDebugRequest(request, response, url) {
         out.fix = "/api/debug/cluster pruefen; ggf. /api/debug/reset-failed-kos, dann /api/debug/create-test-vorgang + /api/debug/run-understanding.";
       }
 
-      console.log(`[debug/pipeline-probe] raw=${JSON.stringify(rawProbe)} azureStatus=${out.azure.httpStatus} verdict=${out.verdict.slice(0, 60)}`);
+      console.log(`[debug/pipeline-probe] raw=${JSON.stringify({ ok: supaRawOk, count: supaRawCount, httpStatus: rawProbe && rawProbe.httpStatus })} azureStatus=${out.azure.httpStatus} verdict=${out.verdict.slice(0, 60)}`);
       return out;
     });
   }
@@ -10469,7 +10496,7 @@ async function handleDebugRequest(request, response, url) {
         skipped: true, reason: e.message
       }));
 
-      console.log(`[debug/reset-failed-kos] failedBefore=${failedCount} reset=${JSON.stringify(resetResult)} rawDocs=${rawDocs.length}`);
+      console.log(`[debug/reset-failed-kos] failedBefore=${failedCount} reset=${resetResult && resetResult.skipped ? protokollGrund(resetResult.reason) : "ok"} rawDocs=${rawDocs.length}`);
 
       return {
         debug: true,
@@ -10486,19 +10513,19 @@ async function handleDebugRequest(request, response, url) {
   // TEMP: nach erstem stabilen Cron-Lauf entfernen.
   if (url.pathname === "/api/debug/release-understanding-lock") {
     return handleAsync(response, async () => {
-      const store = await readAuthStore().catch(() => ({}));
+      const store = await readAuthStore({ fields: ["pipelineLocks"] }).catch(() => ({}));
       const locks = store.pipelineLocks || {};
       const lockBefore = locks["global-understanding"] || null;
 
       await releasePipelineLock("global-understanding").catch((e) =>
-        console.error("[debug/release-understanding-lock] release fehlgeschlagen:", e.message)
+        console.error("[debug/release-understanding-lock] release fehlgeschlagen:", protokollFehler(e))
       );
 
-      const storeAfter = await readAuthStore().catch(() => ({}));
+      const storeAfter = await readAuthStore({ fields: ["pipelineLocks"] }).catch(() => ({}));
       const lockAfter = (storeAfter.pipelineLocks || {})["global-understanding"] || null;
 
       const released = lockBefore !== null && lockAfter === null;
-      console.log(`[debug/release-understanding-lock] lockEnabled=${understandingLockEnabled()} released=${released} before=${JSON.stringify(lockBefore)}`);
+      console.log(`[debug/release-understanding-lock] lockEnabled=${understandingLockEnabled()} released=${released} vorherGesperrt=${lockBefore !== null}`);
 
       return {
         debug: true,

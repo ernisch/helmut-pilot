@@ -1,4 +1,5 @@
 "use strict";
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const A = require("node:assert/strict"), Q = require("../lib/helmut/quellenrechte"), C = require("../lib/helmut/crawler");
 let n = 0;
 const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name); };
@@ -88,6 +89,8 @@ const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name);
     }
     A.match(Q.quelleGesperrt({ id: "rbb24-politik", crawlMethod: "rss", rssUrl: feed, rssUrls: [feed] }), /quellenrechte-gesperrt: rbb24\.de/);
     A.equal(Q.nurTitel({ rssUrl: frei }, "https://irights.info/artikel/a"), false);
+    // Ein Anbieter außerhalb der Liste ist ebenfalls nicht freigegeben. Eine Lizenz mit Vermerk gilt nur auf ihrem eigenen Weg.
+    for (const url of ["https://www.unbekannte-zeitung.de/a", "https://iab-forum.de/ein-beispiel-beitrag/"]) A.equal(Q.nurTitel({ rssUrl: frei }, url), true, url);
   });
   await test("Die Regel für Verweise trifft weder eigene Beiträge noch DIP, Reden, IAB-Forum oder öffentliche Aufträge", () => {
     const iab = require("../lib/helmut/quellen-iab-forum"), auftraege = require("../lib/helmut/quellen-oeffentliche-auftraege"), dip = { id: "dip", crawlMethod: "dip", url: "https://search.dip.bundestag.de/api/v1" };
@@ -129,13 +132,15 @@ const test = async (name, fn) => { await fn(); n++; console.log("PASS " + name);
     A.equal(Q.recht("https://www.destatis.de:443/x").nutzung, "frei");
     for (const url of ["https://www.destatis.de:8443/x", "http://search.dip.bundestag.de:8080/api/v1"]) A.equal(Q.recht(url).nutzung, "nein", url);
   });
-  await test("Auch Formularabrufe prüfen die Rechte vor dem Netz", async () => {
-    const https = require("node:https"), original = https.request;
+  await test("Google News wird auf keinem Weg abgerufen, die Prüfung steht vor dem Netz", async () => {
+    const https = require("node:https"), original = [https.request, https.get];
     let netz = 0;
-    https.request = () => { netz++; throw new Error("kein Netz erlaubt"); };
-    try { await A.rejects(C.postForm("https://news.google.com/_/DotsSplashUi/data/batchexecute", "a=b", { env: {} }), /quellenrechte-gesperrt: news\.google\.com/); }
-    finally { https.request = original; }
-    A.equal(netz, 0);
+    https.request = https.get = () => { netz++; throw new Error("kein Netz erlaubt"); };
+    try {
+      await A.rejects(C.fetchUrl("https://news.google.com/rss/search?q=x", 0, { env: {} }), /quellenrechte-gesperrt: news\.google\.com/);
+      await A.rejects(C.fetchPardokText("https://news.google.com/rss/search?q=x", {}, 0, { env: {} }), /quellenrechte-gesperrt: news\.google\.com/);
+    } finally { [https.request, https.get] = original; }
+    A.equal(netz, 0); A.equal(C.postForm, undefined);
   });
   await test("Eine gespeicherte Pause überdauert die Freigabe im Katalog nicht, eine Sperre lässt sich nicht wegspeichern", () => {
     const { mergeSources } = require("../lib/helmut/storage");

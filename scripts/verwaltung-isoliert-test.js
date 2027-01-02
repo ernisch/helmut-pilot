@@ -253,7 +253,7 @@ async function main() {
     const chromeReady = new Promise((resolve, reject) => {
       chrome = spawn(process.env.UI_CHROMIUM_EXECUTABLE || "/usr/bin/chromium", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking", "--disable-component-update", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--metrics-recording-only", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--remote-debugging-port=0", `--user-data-dir=${profileDir}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
       let stderr = "";
-      const timer = setTimeout(() => reject(new Error("Chromium-Startfrist")), 15000);
+      const timer = setTimeout(() => reject(new Error("Chromium-Startfrist")), 60000); // Der Start dauert auf CI-Rechnern teils über 15 s
       chrome.stderr.on("data", bytes => {
         stderr += bytes.toString();
         const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/);
@@ -395,7 +395,12 @@ async function main() {
       await new Promise(resolve => { chrome.once("exit", resolve); chrome.kill("SIGTERM"); });
     }
     await new Promise(resolve => server.close(resolve));
-    fs.rmSync(profileDir, { recursive: true, force: true, maxRetries: 3 });
+    // Kindprozesse von Chromium schreiben nach dessen Ende noch kurz ins Profil. Node 22 liest
+    // den Ordner bei maxRetries nicht neu ein, deshalb wird der ganze Vorgang wiederholt.
+    for (let versuch = 1; ; versuch++) {
+      try { fs.rmSync(profileDir, { recursive: true, force: true }); break; }
+      catch (error) { if (versuch >= 40) throw error; await new Promise(resolve => setTimeout(resolve, 250)); }
+    }
     fixture.dispose();
   }
   console.log(`\n${checks}/${checks} gezielte Verwaltungspruefungen bestanden.`);

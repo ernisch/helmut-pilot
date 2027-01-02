@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const { buildFullModel } = require("../lib/helmut/quellenarchitektur");
 const { isActivationEligible, resolveProfilePackages } = require("../lib/helmut/quellenarchitektur/profile-packages");
 const { buildAbdeckungspruefung } = require("../lib/helmut/quellenarchitektur/abdeckungspruefung");

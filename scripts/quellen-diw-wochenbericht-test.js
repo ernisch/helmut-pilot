@@ -81,7 +81,7 @@ function auftragswelt(vor = null) {
   const auftrag = { id: randomUUID(), job_type: "source_fetch", tenant_id: null, attempts: 1, max_attempts: 5, first_due_at: new Date(uhr).toISOString(),
     freshness_window: new Date(uhr).toISOString().slice(0, 10) + "T00Z", payload: { art: "geteilt", quelle: quelle() } };
   const w = { ablage, jobs, auftrag, quittungen: [], vertagt: [] };
-  const deps = { env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" }, now: () => uhr, handler: P.HANDLER, hardeningConfig: () => ({ enabled: false }),
+  const deps = { env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" }, now: () => uhr, handler: P.HANDLER, 
     klassen: { belege: async () => ({ erlaubt: true, slot: "offline" }), gebeFrei: async () => {} },
     quellenbelegSpeicher: () => ({ lesen: async () => null, sichern: async (_a, ergebnis) => { w.quittungen.push({ ergebnis }); } }),
     crawlAllSources: (quellen, o) => C.crawlAllSources(quellen, { ...o, sleep: async ms => { uhr += ms; } }),

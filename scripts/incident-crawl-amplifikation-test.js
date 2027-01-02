@@ -17,7 +17,7 @@
 //   1. Geteilte Abrufwege werden je Cron-Durchlauf nur EINMAL geholt (kein
 //      Doppel-Crawl, keine selbst verursachte Drosselung)
 //   2. Mandantseigene Wege und ALLE direkten Quellen laufen unverändert weiter
-//   3. Ein zentraler Breaker-Abbruch erzeugt KEINE N Einzelquellenfehler
+//   3. Ein alter Google-Weg endet ohne Abruf; eine Störung bleibt je Quelle sichtbar
 //   4. Ein bewusst reduzierter Lauf gilt nicht als degradiert
 //   5. Ein ECHTER Aggregator-Ausfall alarmiert weiterhin (kein blinder Fleck)
 //   6. Rollierender Health-Report meldet nicht mehr "wiederholt degradiert" für
@@ -25,21 +25,20 @@
 //   7. Die Watchdog-Lage-Achse erzeugt keinen Takt-Fehlalarm mehr
 //   8. Telemetrie zählt korrekt und bleibt inhaltsfrei (keine URLs/Secrets)
 //
-// Der Integrationsteil läuft gegen einen lokalen Mock-Server (Netz-Guard erlaubt
-// localhost); die Provider-Erkennung matcht auf "news.google." im URL-String,
-// deshalb nutzt der Mock localhost-URLs mit "news.google."-PFAD.
+// Seit Abbauplan Schritt D (02.01.2027) ruft Helmut Google News nicht mehr ab. Geteilte Wege sind heute die Pressesuchen
+// über GDELT: Der Integrationsteil zählt deren Lesungen am echten Crawler, direkte Quellen laufen gegen einen lokalen Server.
 
 process.env.CRAWLER_TIMEOUT_MS = "400"; // vor dem require lesen (Modul-Konstante)
 
 const http = require("http");
 const { crawlAllSources } = require("../lib/helmut/crawler");
 const {
-  createGoogleNewsGate,
   createSharedFetchLedger,
   sharedFetchKey,
   sharedPathDedupEnabled,
-  googleHardeningConfig
-} = require("../lib/helmut/google-news-hardening");
+  sharedPathWindowMs
+} = require("../lib/helmut/quellen-abrufgrenze");
+const { suchadresse } = require("../lib/helmut/gdelt-suche");
 const {
   classifyCrawlRunState,
   buildProviderBreakdown,
@@ -64,7 +63,7 @@ const server = http.createServer((req, res) => {
   const url = req.url || "";
   hits.set(url, (hits.get(url) || 0) + 1);
   if (url.includes("mode=503")) {
-    // Was Google im Incident wirklich lieferte: 503, nicht 429/403.
+    // Was im Incident wirklich kam: 503, nicht 429/403.
     res.writeHead(503, { "Content-Type": "text/plain" });
     res.end("Service Unavailable");
     return;
@@ -84,16 +83,17 @@ const server = http.createServer((req, res) => {
   res.end(RSS(`Weg ${url.slice(0, 40)}`));
 });
 
-// GETEILTER Weg: identische URL für jedes Mandat (Paket-/Planweg).
-function sharedGoogleSource(id, mode = "ok") {
-  const u = `http://127.0.0.1:${server.address().port}/news.google.com/rss/search?q=geteilt-${id}&mode=${mode}`;
-  return { id: `shared-${id}`, name: `geteilt ${id}`, type: "media", active: true, crawlMethod: "rss", url: u, rssUrl: u };
-}
-// MANDANTSEIGENER Weg: URL enthält das Mandat (z. B. Personen-Newssuche).
-function tenantGoogleSource(tenant, mode = "ok") {
-  const u = `http://127.0.0.1:${server.address().port}/news.google.com/rss/search?q=${tenant}&mode=${mode}`;
-  return { id: `person-${tenant}`, name: `${tenant} News-Suche`, type: "media", active: true, crawlMethod: "rss", url: u, rssUrl: u };
-}
+// Jede Lesung des gemeinsamen Bestands steht für einen Durchlauf einer Pressesuche.
+const JETZT = Date.now();
+let lesungen = 0;
+const suchquelle = (id, query) => ({ id, name: id, type: "media", active: true, crawlMethod: "rss",
+  url: suchadresse(query), rssUrl: suchadresse(query), rssUrls: [suchadresse(query)] });
+// GETEILTER Weg: identische Suche für jedes Mandat. MANDANTSEIGENER Weg: eigene Suche, also eigene Adresse.
+const sharedSource = id => suchquelle(`shared-${id}`, `Rente Thema${id}`);
+const tenantSource = tenant => suchquelle(`eigen-${tenant}`, `Rente ${tenant}`);
+const crawl = (quellen, sharedLedger) => crawlAllSources(quellen, { sharedLedger, now: () => JETZT,
+  gdeltBestand: { lies: async () => { lesungen += 1; return { artikel: [
+    { titel: "Rente steigt", host: "beispiel.de", url: "https://beispiel.de/rente", zeit: JETZT - 900000 }] }; } } });
 function directSource(id, mode = "ok") {
   const u = `http://127.0.0.1:${server.address().port}/amtlich/${id}?mode=${mode}`;
   return { id, name: id, type: "ministry", active: true, crawlMethod: "rss", url: u, rssUrl: u };
@@ -103,7 +103,6 @@ const countHits = (needle) => Array.from(hits.entries())
 
 (async () => {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const hardening = { retryMax: 0, retryBaseMs: 5, retryCapMs: 10, retryAfterCapMs: 10 };
 
   // ═══════════════════════════════════════════════════════════════════════════
   // TEIL A — Gedächtnis geteilter Abrufwege (reine Logik)
@@ -114,30 +113,28 @@ const countHits = (needle) => Array.from(hits.entries())
       && sharedPathDedupEnabled({ HELMUT_SHARED_PATH_DEDUP: "off" }) === false
       && sharedPathDedupEnabled({ HELMUT_SHARED_PATH_DEDUP: "aus" }) === false);
 
-    check("Config trägt Fenster + Schalter", (() => {
-      const c = googleHardeningConfig({});
-      return c.sharedPathDedup === true && c.sharedPathWindowMs === 900000;
-    })());
+    check("Das Zeitfenster beträgt ohne Angabe 15 Minuten", sharedPathWindowMs({}) === 900000);
 
-    // Nur Google-Wege bekommen einen Schlüssel — direkte Quellen NIE.
-    check("Schlüssel nur für Google-Wege (direkte Quellen sind nie dedupliziert)",
-      sharedFetchKey({ url: "https://news.google.com/rss/search?q=a" }) !== null
+    // Nur Pressesuchen bekommen einen Schlüssel — direkte Quellen und alte Google-Wege NIE.
+    check("Schlüssel nur für Pressesuchen (direkte Quellen sind nie dedupliziert)",
+      sharedFetchKey({ url: suchadresse("a") }) !== null
       && sharedFetchKey({ url: "https://www.bmas.de/rss" }) === null
+      && sharedFetchKey({ url: "https://news.google.com/rss/search?q=a" }) === null
       && sharedFetchKey({}) === null);
 
     // Schlüssel ist URL-basiert und reihenfolgeunabhängig — NICHT id-basiert:
     // gleiche id mit anderer URL darf NICHT als geteilt gelten.
     check("Schlüssel ist URL-basiert und stabil sortiert", (() => {
-      const a = sharedFetchKey({ rssUrls: ["https://news.google.com/x", "https://news.google.com/y"] });
-      const b = sharedFetchKey({ rssUrls: ["https://news.google.com/y", "https://news.google.com/x"] });
-      const c = sharedFetchKey({ url: "https://news.google.com/z" });
+      const a = sharedFetchKey({ rssUrls: [suchadresse("x"), suchadresse("y")] });
+      const b = sharedFetchKey({ rssUrls: [suchadresse("y"), suchadresse("x")] });
+      const c = sharedFetchKey({ url: suchadresse("z") });
       return a === b && a !== c;
     })());
 
     let clock = 1000;
     const ledger = createSharedFetchLedger({ windowMs: 5000, now: () => clock });
-    const shared = { id: "s1", url: "https://news.google.com/rss/search?q=geteilt" };
-    const own = { id: "s2", url: "https://news.google.com/rss/search?q=pilotmandat" };
+    const shared = { id: "s1", url: suchadresse("geteilt") };
+    const own = { id: "s2", url: suchadresse("mandatseigen") };
     const direct = { id: "s3", url: "https://www.bmas.de/rss" };
 
     check("frischer Weg gilt nicht als schon abgerufen", ledger.seenRecently(shared) === false);
@@ -154,7 +151,7 @@ const countHits = (needle) => Array.from(hits.entries())
 
     // Kein unbegrenztes Wachstum in einem langlebigen warmen Container.
     const bounded = createSharedFetchLedger({ windowMs: 1e9, maxEntries: 20, now: () => 1 });
-    for (let i = 0; i < 200; i += 1) bounded.note({ url: `https://news.google.com/rss/search?q=${i}` });
+    for (let i = 0; i < 200; i += 1) bounded.note({ url: suchadresse(`Suche ${i}`) });
     check("Gedächtnis ist größenbegrenzt (kein Speicherleck)", bounded.size() <= 20, `size=${bounded.size()}`);
   }
 
@@ -162,99 +159,79 @@ const countHits = (needle) => Array.from(hits.entries())
   // TEIL B — Der Incident am ECHTEN Crawlpfad: zwei Mandate, ein Durchlauf
   // ═══════════════════════════════════════════════════════════════════════════
   {
-    hits.clear();
+    hits.clear(); lesungen = 0;
     const ledger = createSharedFetchLedger({ windowMs: 900000 });
-    const sharedPaths = Array.from({ length: 12 }, (_, i) => sharedGoogleSource(`p${i}`));
+    const sharedPaths = Array.from({ length: 12 }, (_, i) => sharedSource(`p${i}`));
 
-    // Mandat 1 (alphabetisch erstes) — holt alles.
-    const t1 = await crawlAllSources(
-      [...sharedPaths, tenantGoogleSource("annika-klose"), directSource("bmas")],
-      { googleGate: createGoogleNewsGate({ concurrency: 3, minSpacingMs: 0, breakerMinObservations: 999 }), hardeningConfig: hardening, sharedLedger: ledger }
-    );
+    // Mandat 1 — holt alles.
+    const t1 = await crawl([...sharedPaths, tenantSource("mandat-a"), directSource("bmas")], ledger);
     check("Mandat 1: alle Wege erfolgreich (Referenzlauf)",
       t1.successfulSources === 14 && t1.failedSources === 0 && t1.skippedSources === 0,
-      `ok=${t1.successfulSources} failed=${t1.failedSources} skipped=${t1.skippedSources}`);
-    const hitsAfterT1 = countHits("geteilt-");
-    check("Mandat 1: jeder geteilte Weg genau einmal abgerufen", hitsAfterT1 === 12, `hits=${hitsAfterT1}`);
+      `ok=${t1.successfulSources} failed=${t1.failedSources} skipped=${t1.skippedSources} ${t1.results.find(r => r.error)?.error}`);
+    check("Mandat 1: jede Suche genau einmal gelesen", lesungen === 13, `lesungen=${lesungen}`);
 
     // Mandat 2 (im selben Durchlauf) — dieselben geteilten Wege + eigener Weg.
-    const t2 = await crawlAllSources(
-      [...sharedPaths, tenantGoogleSource("pilotmandat"), directSource("bmas")],
-      { googleGate: createGoogleNewsGate({ concurrency: 3, minSpacingMs: 0, breakerMinObservations: 999 }), hardeningConfig: hardening, sharedLedger: ledger }
-    );
-    check("KEIN DOPPEL-CRAWL: geteilte Wege im zweiten Mandat nicht erneut abgerufen",
-      countHits("geteilt-") === 12, `hits=${countHits("geteilt-")}`);
+    const t2 = await crawl([...sharedPaths, tenantSource("mandat-b"), directSource("bmas")], ledger);
+    check("KEIN DOPPEL-CRAWL: geteilte Wege im zweiten Mandat nicht erneut gelesen, nur die eigene Suche",
+      lesungen === 14, `lesungen=${lesungen}`);
     check("Mandat 2: geteilte Wege als 'skipped-shared' markiert",
       t2.sharedSkippedSources === 12 && t2.skippedSources === 12,
       `shared=${t2.sharedSkippedSources} skipped=${t2.skippedSources}`);
     check("Mandat 2: Skips zählen WEDER als Erfolg NOCH als Fehler",
       t2.failedSources === 0 && t2.successfulSources === 2,
       `ok=${t2.successfulSources} failed=${t2.failedSources}`);
-    check("Mandat 2: mandantseigener Google-Weg läuft weiter",
-      t2.results.find((r) => r.sourceId === "person-pilotmandat").ok === true
-      && t2.results.find((r) => r.sourceId === "person-pilotmandat").status !== "skipped-shared");
+    check("Mandat 2: mandantseigene Suche läuft weiter",
+      t2.results.find((r) => r.sourceId === "eigen-mandat-b").ok === true
+      && t2.results.find((r) => r.sourceId === "eigen-mandat-b").status !== "skipped-shared");
     check("Mandat 2: direkte Quelle läuft weiter (Priorität: Direktquellen nie bremsen)",
       t2.results.find((r) => r.sourceId === "bmas").ok === true
-      && t2.results.find((r) => r.sourceId === "bmas").status !== "skipped-shared");
+      && t2.results.find((r) => r.sourceId === "bmas").status !== "skipped-shared" && countHits("/amtlich/bmas") === 2);
     check("Mandat 2 ist NICHT degradiert, sondern bewusst reduziert",
       classifyCrawlRunState({
         checkedSources: t2.checkedSources, successfulSources: t2.successfulSources,
-        failedSources: t2.failedSources, skippedSources: t2.skippedSources,
-        circuitOpenSources: t2.circuitOpenSources
+        failedSources: t2.failedSources, skippedSources: t2.skippedSources
       }) === "cooldown-reduziert");
 
-    // Kill-Switch: ohne Ledger das Alt-Verhalten (Doppel-Abruf) — Rollback belegt.
-    hits.clear();
-    const legacy = await crawlAllSources([...sharedPaths, directSource("bmas")],
-      { googleGate: createGoogleNewsGate({ concurrency: 3, minSpacingMs: 0, breakerMinObservations: 999 }), hardeningConfig: hardening, sharedLedger: null });
-    check("Kill-Switch (kein Ledger): Alt-Verhalten, keine Shared-Skips",
-      legacy.sharedSkippedSources === 0 && legacy.successfulSources === 13 && countHits("geteilt-") === 12);
+    // Kill-Switch: ohne Gedächtnis liest jedes Mandat selbst — Rückweg belegt.
+    lesungen = 0;
+    const legacy = await crawl([...sharedPaths, directSource("bmas")], null);
+    check("Kill-Switch (kein Gedächtnis): jede Suche läuft erneut, keine Shared-Skips",
+      legacy.sharedSkippedSources === 0 && legacy.successfulSources === 13 && lesungen === 12);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // TEIL C — Zentraler Breaker-Abbruch ist KEIN N-facher Quellenfehler
+  // TEIL C — Alte Google-Wege ohne Abruf, Störungen je Quelle sichtbar
   // ═══════════════════════════════════════════════════════════════════════════
   {
     hits.clear();
-    // 503-Welle (genau das Muster aus dem Incident) über viele Google-Wege.
-    const sources = [
-      ...Array.from({ length: 20 }, (_, i) => sharedGoogleSource(`c${i}`, "503")),
-      directSource("tagesschau"), directSource("deutschlandfunk")
-    ];
-    const gate = createGoogleNewsGate({ concurrency: 1, minSpacingMs: 0, breakerMinObservations: 3, breakerFailureRatio: 0.6 });
-    const crawl = await crawlAllSources(sources, { googleGate: gate, hardeningConfig: hardening });
-    const circuit = crawl.results.filter((r) => r.status === "circuit-open");
+    const google = Array.from({ length: 20 }, (_, i) => { const url = `https://news.google.com/rss/search?q=alt${i}`;
+      return { id: `google-${i}`, name: `alt ${i}`, type: "media", active: true, crawlMethod: "rss", url, rssUrl: url }; });
+    const rufe = [];
+    const c = await crawlAllSources([...google, directSource("tagesschau"), directSource("deutschlandfunk")],
+      { fetchUrl: async (url, ...rest) => { rufe.push(url); return require("../lib/helmut/crawler").fetchUrl(url, ...rest); } });
+    const alte = c.results.filter((r) => r.sourceId.startsWith("google-"));
+    check("Alte Google-Wege enden ohne einen einzigen Abruf",
+      alte.length === 20 && rufe.length === 2 && rufe.every((u) => u.includes("/amtlich/")), rufe.join(" ").slice(0, 200));
+    check("Sie tragen den Grund der Rechteliste, keinen Anbieterfehler",
+      alte.every((r) => r.ok === false && classifyCrawlError(r.error) === "rights-blocked"), alte[0]?.error);
+    check("Direktquellen laufen daneben unverändert",
+      c.results.filter((r) => ["tagesschau", "deutschlandfunk"].includes(r.sourceId)).every((r) => r.ok === true));
 
-    check("503-Welle: Breaker greift, restliche Wege enden ohne Request (0 ms)",
-      circuit.length > 0 && circuit.every((r) => r.durationMs === 0), `circuit=${circuit.length}`);
-    check("Breaker-Wege tragen eigenen Status, nicht 'error'",
-      circuit.every((r) => r.status === "circuit-open" && r.ok === false));
-    check("KEINE N Einzelfehler: circuit-open zählt NICHT in failedSources",
-      crawl.circuitOpenSources === circuit.length
-      && crawl.failedSources === 20 - circuit.length,
-      `failed=${crawl.failedSources} circuit=${crawl.circuitOpenSources}`);
-    check("echte Abrufe stoppen nach Breaker-Öffnung (weit unter 20)",
-      countHits("geteilt-") < 15, `hits=${countHits("geteilt-")}`);
-    check("Direktquellen laufen trotz Aggregator-Totalausfall weiter",
-      crawl.results.filter((r) => ["tagesschau", "deutschlandfunk"].includes(r.sourceId)).every((r) => r.ok === true));
-    check("Lauf-Zustand benennt die zentrale Ursache",
-      classifyCrawlRunState({
-        checkedSources: crawl.checkedSources, successfulSources: crawl.successfulSources,
-        failedSources: crawl.failedSources, skippedSources: crawl.skippedSources,
-        circuitOpenSources: crawl.circuitOpenSources
-      }) === "aggregator-gedrosselt");
+    hits.clear();
+    const welle = await crawlAllSources([...Array.from({ length: 5 }, (_, i) => directSource(`w${i}`, "503")), directSource("bmas")]);
+    check("503-Welle: jede gestörte Quelle zählt einzeln, der Zustand benennt es",
+      welle.failedSources === 5 && welle.successfulSources === 1 && summarizeErrorCodes(welle.results)["http-5xx"] === 5
+      && classifyCrawlRunState(welle) === "stark-degradiert", `failed=${welle.failedSources}`);
   }
 
-  // 403-Welle und Timeout-Welle: klassifiziert, Direktquellen unbeeinflusst.
+  // 403-Welle und Timeout-Welle: klassifiziert, andere Direktquellen unbeeinflusst.
   {
     for (const [mode, code] of [["403", "http-4xx"], ["429", "http-429"], ["hang", "timeout"]]) {
-      const sources = [sharedGoogleSource(`w-${mode}`, mode), directSource(`amt-${mode}`)];
-      const gate = createGoogleNewsGate({ concurrency: 2, minSpacingMs: 0, breakerMinObservations: 999 });
-      const crawl = await crawlAllSources(sources, { googleGate: gate, hardeningConfig: hardening });
-      const g = crawl.results.find((r) => r.sourceId === `shared-w-${mode}`);
-      check(`${mode}-Welle: inhaltsfrei als ${code} klassifiziert, Direktquelle läuft`,
+      const c = await crawlAllSources([directSource(`w-${mode}`, mode), directSource(`amt-${mode}`)]);
+      const g = c.results.find((r) => r.sourceId === `w-${mode}`);
+      check(`${mode}-Welle: inhaltsfrei als ${code} klassifiziert, andere Quelle läuft`,
         !g.ok && classifyCrawlError(g.error) === code
-        && crawl.results.find((r) => r.sourceId === `amt-${mode}`).ok === true,
+        && c.results.find((r) => r.sourceId === `amt-${mode}`).ok === true,
         `code=${classifyCrawlError(g.error)}`);
     }
   }
@@ -383,27 +360,22 @@ const countHits = (needle) => Array.from(hits.entries())
   // ═══════════════════════════════════════════════════════════════════════════
   {
     const results = [
-      { sourceId: "g1", ok: false, status: "circuit-open", error: "google-news-circuit-open" },
-      { sourceId: "g2", ok: false, status: "circuit-open", error: "google-news-circuit-open" },
       { sourceId: "g3", ok: true, status: "skipped-shared", itemCount: 0 },
-      { sourceId: "g4", ok: false, status: "error", error: "HTTP 503 for https://news.google.com/rss/search?q=geheim" },
+      { sourceId: "g4", ok: false, status: "error", error: "HTTP 503 for https://www.beispiel.invalid/rss/search?q=geheim" },
       { sourceId: "g5", ok: true, status: "ok", itemCount: 3 },
       { sourceId: "d1", ok: true, status: "ok", itemCount: 2 }
     ];
     const sourcesById = {
-      g1: { rssUrl: "https://news.google.com/a" }, g2: { rssUrl: "https://news.google.com/b" },
-      g3: { rssUrl: "https://news.google.com/c" }, g4: { rssUrl: "https://news.google.com/d" },
-      g5: { rssUrl: "https://news.google.com/e" }, d1: { rssUrl: "https://www.bmas.de/rss" }
+      g3: { rssUrl: suchadresse("c") }, g4: { rssUrl: "https://www.beispiel.invalid/d" },
+      g5: { rssUrl: suchadresse("e") }, d1: { rssUrl: "https://www.bmas.de/rss" }
     };
-    const bd = buildProviderBreakdown(results, sourcesById);
-    check("Breakdown: circuit-open eigener Zähler, NICHT 'failed'",
-      bd.googleNews.circuitOpen === 2 && bd.googleNews.failed === 1, JSON.stringify(bd.googleNews));
-    check("Breakdown: skipped-shared zählt als 'skipped'", bd.googleNews.skipped === 1);
-    check("Breakdown: Provider-Trennung intakt", bd.googleNews.checked === 5 && bd.direct.checked === 1 && bd.direct.ok === 1);
+    const bd = buildProviderBreakdown(results);
+    check("Breakdown: übersprungen, erfolgreich und fehlgeschlagen getrennt gezählt",
+      bd.direct.checked === 4 && bd.direct.skipped === 1 && bd.direct.ok === 2 && bd.direct.failed === 1, JSON.stringify(bd.direct));
 
     const rows = buildSourceTelemetryRows({ runId: "crawl-test", results, sourcesById });
-    check("Telemetrie-Status bleibt unterscheidbar (circuit-open / skipped-shared)",
-      rows.find((r) => r.source_id === "g1").status === "circuit-open"
+    check("Telemetrie-Status bleibt unterscheidbar (error / skipped-shared)",
+      rows.find((r) => r.source_id === "g4").status === "error"
       && rows.find((r) => r.source_id === "g3").status === "skipped-shared");
     check("Telemetrie: übersprungener Weg trägt keinen Fehlercode",
       rows.find((r) => r.source_id === "g3").error_code === null);
@@ -412,11 +384,11 @@ const countHits = (needle) => Array.from(hits.entries())
     // Zeichenkette "http" enthalten, eine URL (Schema/Host/Query) NICHT.
     const serialized = JSON.stringify(rows) + JSON.stringify(bd) + JSON.stringify(summarizeErrorCodes(results));
     check("KEIN URL-/Secret-Leak in Telemetrie (roher Fehlertext verworfen)",
-      !serialized.includes("://") && !serialized.includes("news.google.com")
+      !serialized.includes("://") && !serialized.includes("beispiel.invalid")
       && !serialized.includes("geheim") && !serialized.includes("q="),
       serialized.slice(0, 160));
     check("Fehlercode-Summen bleiben inhaltsfrei klassifiziert",
-      JSON.stringify(summarizeErrorCodes(results)) === JSON.stringify({ "circuit-open": 2, "http-5xx": 1 }),
+      JSON.stringify(summarizeErrorCodes(results)) === JSON.stringify({ "http-5xx": 1 }),
       JSON.stringify(summarizeErrorCodes(results)));
   }
 

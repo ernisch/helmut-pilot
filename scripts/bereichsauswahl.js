@@ -83,7 +83,7 @@ const BEREICHE = {
       /^ergebnisstand-vertrag/i, /^decisions/i, /^profilhash-integration-test\.js$/]
   },
   lage: {
-    quelle: [/(^|\/)lib\/helmut\/lage/i],
+    quelle: [/(^|\/)lib\/helmut\/(?:lage|reden-plaetze)/i],
     suiten: [/^lage/i]
   },
   radar: {
@@ -94,20 +94,20 @@ const BEREICHE = {
     quelle: [/(^|\/)lib\/helmut\/quellenarchitektur\//i, /(^|\/)lib\/helmut\/scheduler\.js$/i,
       /(^|\/)lib\/helmut\/dedup\.js$/i, /(^|\/)lib\/helmut\/crawler\.js$/i, /(^|\/)lib\/helmut\/landesfakten-abruf\.js$/i,
       /(^|\/)lib\/helmut\/sachsen-medienservice\.js$/i,
-      /(^|\/)lib\/helmut\/google-news-hardening/i, /(^|\/)lib\/helmut\/sources\.js$/i,
+      /(^|\/)lib\/helmut\/sources\.js$/i,
       /(^|\/)lib\/helmut\/source-/i, /(^|\/)lib\/helmut\/sourceSafety/i,
       /(^|\/)lib\/helmut\/artikelkontext/i, /(^|\/)lib\/helmut\/herausgeber/i,
       /(^|\/)lib\/helmut\/(?:originaltexte|drucksachen-karte|quellentext-karte)\.js$/i,
       /(^|\/)lib\/helmut\/bundestag-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/berlin-artikelstand\.js$/i,
       /(^|\/)lib\/helmut\/artikelstand\.js$/i,
-      /(^|\/)lib\/helmut\/quellen-/i, /(^|\/)lib\/helmut\/(?:quellenrechte|quellenrechte-anzeige|gdelt-suche|gdelt-themen|gdelt-hinweise)\.js$/i, /(^|\/)scripts\/wahlkreis-orte-bauen\.js$/i, /(^|\/)lib\/helmut\/dip/i,
+      /(^|\/)lib\/helmut\/quellen-/i, /(^|\/)lib\/helmut\/(?:quellenrechte|quellenrechte-anzeige|gdelt-suche|gdelt-themen|gdelt-hinweise|textauszuege-(?:leeren|ausgaben))\.js$/i, /(^|\/)scripts\/textauszuege-/i, /(^|\/)scripts\/wahlkreis-orte-bauen\.js$/i, /(^|\/)lib\/helmut\/(?:dip|reden-plaetze)/i,
       /(^|\/)lib\/helmut\/blob-relational/i, /(^|\/)lib\/helmut\/crawl-run-state/i,
       /(^|\/)lib\/helmut\/retention/i],
-    suiten: [/^quellen/i, /^gdelt-/i, /^source/i, /^dedup/i, /^crawler/i, /^google-news/i, /^herausgeber/i,
+    suiten: [/^quellen/i, /^gdelt-/i, /^textauszuege-(?:leeren|ausgaben)-test\.js$/i, /^source/i, /^dedup/i, /^crawler/i, /^herausgeber/i,
       /^retention/i,
       /^artikel-abseits/i, /^artikelfehler-dreitage-test\.js$/i,
-      /^artikelkontext/i, /^originaltexte-test\.js$/i, /^bundestag-artikelstand/i, /^berlin-artikelstand/i, /^dip-/i,
+      /^artikelkontext/i, /^originaltexte-test\.js$/i, /^bundestag-artikelstand/i, /^berlin-artikelstand/i, /^dip-/i, /^lage-reden-plaetze-test\.js$/i,
       /^quellentitel/i, /^incident-crawl/i, /^globalabruf/i,
       /^globalphase/i, /^shadow-/i, /^vorgang/i, /^seed-drift/i, /^seed-restore/i,
       /^anbieterausfall/i,
@@ -129,7 +129,7 @@ const BEREICHE = {
       /(^|\/)lib\/helmut\/accounts\.js$/i, /(^|\/)lib\/helmut\/provisioning/i,
       /(^|\/)lib\/helmut\/mandatsklasse/i, /(^|\/)lib\/helmut\/office\.js$/i],
     suiten: [/^profil/i, /^profile-/i, /^onboarding/i, /^provision/i, /^drei-profile/i,
-      /^session-profil/i, /^mandatsklasse/i, /^letzter-administrator/i]
+      /^session-profil/i, /^mandatsklasse/i, /^letzter-administrator/i, /^buero-ehrlichkeit/i]
   },
   auth: {
     quelle: [/(^|\/)lib\/helmut\/auth/i, /(^|\/)lib\/helmut\/invite-mail/i,
@@ -162,10 +162,9 @@ const BEREICHE = {
   },
   "landesmodule-pardok": {
     quelle: [/(^|\/)lib\/helmut\/landes/i, /(^|\/)landesparser/i, /(^|\/)pardok/i,
-      /(^|\/)lib\/helmut\/berlin/i, /(^|\/)lib\/helmut\/brandenburg/i,
-      /(^|\/)lib\/helmut\/bb-quellen-cutover/i],
+      /(^|\/)lib\/helmut\/berlin/i, /(^|\/)lib\/helmut\/brandenburg/i],
     suiten: [/^landes/i, /^pardok/i, /^berlin/i, /^brandenburg/i, /^parlamentszusammensetzung/i,
-      /^profilpaket-berlin/i, /^bb-quellen-cutover/i]
+      /^profilpaket-berlin/i]
   },
   "warteschlange-pipeline": {
     quelle: [/(^|\/)lib\/helmut\/job-dispatch/i, /(^|\/)lib\/helmut\/jobqueue/i,

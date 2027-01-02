@@ -65,11 +65,11 @@ fuehreMutationsprobe({
       nach: "fehlerSerie: 0"
     },
     {
-      name: "M6 Circuit Open ignoriert",
-      beschreibung: "Der Breaker oeffnet nie — eine erreichte Schwelle unterbindet keine weiteren Aufrufe mehr.",
-      datei: "lib/helmut/google-news-hardening.js",
-      von: "open = true;",
-      nach: "open = false;"
+      name: "M6 Mindestabstand ignoriert",
+      beschreibung: "Die Abrufgrenze wartet nicht mehr — der vorgeschriebene Abstand je Host entfaellt.",
+      datei: "lib/helmut/quellen-abrufgrenze.js",
+      von: "if (waitMs > 0) await warte(waitMs);",
+      nach: ""
     },
     {
       name: "M7 defekter Inhalt in fachlicher Verarbeitung",

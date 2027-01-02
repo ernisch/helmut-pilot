@@ -1,5 +1,9 @@
 # Berlin aktivieren — Runbook und Go-/No-Go-Grundlage
 
+**Nicht mehr ausführen (02.01.2027):** Der Plan samt Generator und Auswertung ist mit
+[Abbauplan Schritt E2](quellenabbau-plan-20261231.md) aus dem Code entfernt. Verweise auf diese Dateien und die SQL-Dateien
+sind nur noch Beleg.
+
 **Einordnung seit 14.12.2026:** Dieses Runbook beschreibt die Berlin-Aktivierung vom Juli 2026 mit Vercel als Betriebsplattform. „Vercel-Env“, Redeploy und `vercel.json` in diesem Dokument meinen den früheren Betrieb. Den Stand der Landesmodule führt CURRENT_STATE. Vercel ist abgelöst, außer Betrieb und kein regulärer Rückweg. Anweisungen zu Vercel (Env setzen, Redeploy, Instant Rollback, Dashboard) sind überholt und nicht auszuführen; der Text bleibt als Nachweis erhalten. Maßgeblich sind [CURRENT_STATE](../CURRENT_STATE.md), [ARCHITECTURE](../ARCHITECTURE.md) und der [Hetzner-Rückweg](../betrieb/deploy-rollback.md).
 
 **Stand:** 2026-07-26 (siebter Durchgang, **dritter Production-Anlauf — ausgeführt**) ·

@@ -26,7 +26,11 @@ const PUNKTE = Object.freeze([
   ["Jeder Weg ist geplant und abgerufen", b => {
     const soll = [...new Set([...b.wege.map(w => w.quelle), ...b.suchen])].sort();
     assert(b.suchen.length >= 6, "Mandatssuchen fehlen");
-    const ohne = (tag, erlaubt) => soll.filter(id => !erlaubt.includes(id)
+    // Das Amt für Statistik Berlin-Brandenburg gehört zu zwei Regionalpaketen. Ein Mandat aus einem anderen Land darf es nicht auslösen.
+    const regional = ["amt-statistik-bbb-presse"];
+    assert(!["Berlin", "Brandenburg"].includes(P.mandat.state) && regional.every(id => soll.includes(id)));
+    assert(!P.tage.some(tag => b.tage[tag].abrufauftraege.some(j => regional.includes(j.quelle))), "Regionalquelle ohne passendes Mandat abgerufen");
+    const ohne = (tag, erlaubt) => soll.filter(id => !erlaubt.includes(id) && !regional.includes(id)
       && !b.tage[tag].abrufauftraege.some(j => j.quelle === id && j.status === "erledigt" && j.ergebnis));
     assert.deepEqual(ohne(ERSTER, []), [], "Am ersten Tag ohne bestätigten Abruf");
     assert.deepEqual(ohne(ZWEITER, [P.STOERUNG.id]), [], "Am zweiten Tag ohne bestätigten Abruf");
@@ -83,12 +87,19 @@ const PUNKTE = Object.freeze([
       return `${tag}: ${sitzungen.length} Ausschusstermine`;
     });
   }],
-  ["Presse erscheint nur als Hinweis mit Link", b => {
+  ["Presse erscheint nur als Hinweis mit Überschrift, Medium und Link", b => {
     const hinweise = b.tage[ZWEITER].stand.currentRadarState.presseHinweise || [];
     assert.deepEqual([...new Set(hinweise.map(h => h.bereich))].sort(), ["fraktion", "person", "region", "thema"]);
-    for (const h of hinweise) assert(!Object.hasOwn(h, "ueberschrift") && klartext(b.tage[ZWEITER].html.radar).includes(h.sourceName));
-    for (const tag of P.tage) for (const [, name] of P.PRESSE) for (const html of Object.values(b.tage[tag].html))
-      assert(!html.includes(name), `${tag}: Presseüberschrift sichtbar: ${name}`);
+    for (const h of hinweise) {
+      const [dokument] = zeile(b, h.sourceUrl);
+      assert(h.ueberschrift && h.ueberschrift === dokument?.titel && h.ueberschrift.length <= 160, `Überschrift weicht ab: ${h.sourceUrl}`);
+    }
+    // Die Vorschau zeigt drei, der Rest steht hinter dem vorhandenen Knopf.
+    const radar = klartext(b.tage[ZWEITER].html.radar), sichtbar = hinweise.filter(h => radar.includes(h.ueberschrift) && radar.includes(h.sourceName));
+    assert.equal(sichtbar.length, Math.min(3, hinweise.length), "Sichtbare Presse-Hinweise");
+    // Nur der Radar zeigt sie, und nie die eines gesperrten Anbieters. Lage und Briefing bleiben frei davon.
+    for (const tag of P.tage) for (const [url, name] of P.PRESSE) for (const [bereich, html] of Object.entries(b.tage[tag].html))
+      if (bereich !== "radar" || !require("../lib/helmut/gdelt-hinweise").medium(url)) assert(!klartext(html).includes(name), `${tag}: Presseüberschrift in ${bereich}: ${name}`);
     assert.deepEqual(b.modellarbeit.filter(m => P.PRESSE.some(([url]) => url === m.url)), [], "Modell hat eine Presseüberschrift ausgewertet");
     return `${hinweise.length} Hinweise`;
   }],
@@ -102,6 +113,12 @@ const PUNKTE = Object.freeze([
     assert.equal(t.stand.paketStatus.quittungGebunden, true);
     assert(gleich(t.start.lageBriefing.paragraphs, t.stand.lageBriefing.paragraphs), `${tag}: App zeigt eine andere Lage als gespeichert`);
     return `${tag}: ${t.stand.lageBriefing.paragraphs.length} Absätze`;
+  })],
+  ["Bewertungsbogen: Inhalt, Aktualität, Bezug, nächster Schritt, Umfang", b => jeTag(b, (t, tag) => {
+    const antworten = require("./lib/bewertungsbogen").bewerte({ stand: t.stand, profil: P.mandat, tag, fachwoerter: ["Tarif", "Mindestlohn"] });
+    const nein = Object.entries(antworten).filter(([, gruende]) => gruende.length).map(([nr, gruende]) => `Frage ${nr}: ${gruende.join("; ")}`);
+    assert.deepEqual(nein, [], `${tag}: ${nein.join(" | ")}`);
+    return `${tag}: Fragen ${Object.keys(antworten).join(", ")} mit Ja`;
   })],
   ["Zweiter Morgen ohne unnötige Wiederholung", b => {
     const verstehen = b.modellarbeit.filter(m => m.art === "verstehen");
@@ -130,7 +147,7 @@ const PUNKTE = Object.freeze([
     const { vollstaendig, zustand, fehler } = t.stand.paketStatus, versorgung = t.stand.currentHelmutState.versorgung;
     const luecken = require("../lib/helmut/morgen-abdeckung").luecken(versorgung), pflicht = versorgung?.pflichtAbrufabdeckung;
     if (vollstaendig) {
-      assert.deepEqual([zustand, fehler, luecken], ["vollstaendig", [], []], `${tag}: vollständig trotz Lücken`);
+      assert.deepEqual([zustand, fehler, luecken], ["gespeichert", [], []], `${tag}: vollständig trotz Lücken`);
       return `${tag}: vollständig`;
     }
     assert.deepEqual([zustand, fehler], ["teilweise", ["quellenversorgung-unvollstaendig"]], `${tag}: anderer Mangel als fehlende Quellen`);

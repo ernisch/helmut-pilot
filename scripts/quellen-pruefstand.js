@@ -14,11 +14,16 @@ const { Worker } = require("node:worker_threads");
 const schutz = require("./lokaler-netzschutz");
 // Der Prüfstand prüft Abruf, Warteschlange und Ausgabe mit erfundenen Antworten, nicht die Nutzungsrechte.
 // Vor dem ersten Katalogzugriff, sonst wären die gesperrten Wege schon pausiert.
-// Nur `live-plan` bildet den heutigen Abrufplan ab und lässt die Rechteliste unverändert aktiv.
-const livePlan = process.argv[2] === "live-plan" && require("./fixtures/live-plan");
+// Nur `live-plan` und `live-woche` bilden den heutigen Abrufplan ab und lassen die Rechteliste unverändert aktiv.
+const livePlan = ["live-plan", "live-woche"].includes(process.argv[2]) && require("./fixtures/" + process.argv[2]);
 if (!livePlan) require("./fixtures/quellenrechte-offen")({ simuliertesNetz: true });
 // GDELT behält geladene Dateien im Temp-Ordner. Ein eigener Ordner je Lauf verhindert, dass ein früherer Lauf antwortet.
-else process.env.TMPDIR = mkdtempSync(join(tmpdir(), "helmut-live-plan-"));
+const eigenesTemp = livePlan ? mkdtempSync(join(tmpdir(), `helmut-${process.argv[2]}-`)) : null;
+if (eigenesTemp) {
+  process.env.TMPDIR = eigenesTemp;
+  // Gelöscht wird nur der selbst angelegte Ordner, nie der Ordner, auf den TMPDIR gerade zeigt. Das gilt auch nach einem frühen Abbruch.
+  process.once("exit", () => rmSync(eigenesTemp, { recursive: true, force: true }));
+}
 const stoerungen = require("./lokal-umgebung/stoerungen");
 const { erstelleBericht, formatiereBericht, formatiereSiebentage } = require("./quellen-pruefstand-bericht");
 const tagesbetrieb = require("../lib/helmut/quellen-tagesbetrieb");
@@ -41,7 +46,8 @@ const siebentage = process.argv[2] === "pilot-siebentage" && require("./fixtures
 const paketerholung = (process.argv[2] === "pilot-paketerholung" || siebentage) && require("./fixtures/pilot-paketerholung");
 const pflichtquellen = process.argv[2] === "pilot-pflichtquellen";
 const dreitage = (process.argv[2] === "pilot-dreitage" || betriebstag || paketerholung || pflichtquellen) && require("./fixtures/pilot-dreitage");
-const PILOT_PFLICHTWEGE = 41;
+// 35 amtliche Feeds, fünf Terminwege und DIP. Die drei Feeds mit eigenem Format prüft ihr eigener Test (fixtures/quellen-pruefstand.js).
+const PILOT_PFLICHTWEGE = 42;
 const pilotfolge = process.argv[2] === "pilottage" || Boolean(dreitage);
 const pilottag = process.argv[2] === "pilottag" || pilotfolge;
 const saubererMorgen = process.argv[2] === "sauberer-morgen" || artikelLuecke || pilottag || pilotMorgen || zweiMandate || Boolean(livePlan);
@@ -51,6 +57,9 @@ const monat = process.argv[2] === "monat-mit-altbestand";
 const monatsbestand = monat && require("./fixtures/quellen-monatsbestand");
 const wiederanlauf = monat || process.argv[2] === "wiederanlauf";
 const kapazitaetsprobe = !saubererMorgen && !wiederanlauf;
+// Läufe mit eigenem Katalog bekommen die erlaubten Wege ihrer Pflichtbereiche. Die übrigen bringen sie selbst mit.
+const mitPflichtwegen = (saubererMorgen || (wiederanlauf && !monat)) && !livePlan && !dreitage && !pilotMorgen15 && !zweiMandateTeilmorgen;
+const { PFLICHTBEREICHE, PFLICHTWEGE, pflichtabrufe } = require("./fixtures/pflichtabrufe");
 const szenarioTage = livePlan ? [...livePlan.tage] : dreitage ? dreitage.tage : monat ? monatsbestand.tage : wiederanlauf ? ["2026-11-23", "2026-11-24", "2026-11-25"]
   : pilotMorgen ? [pilotMorgen15 ? "2026-12-15" : "2026-12-11"] : (pilotfolge || zweiMandate) ? ["2026-11-23", "2026-11-24"] : saubererMorgen ? pruefzeiten.slice(0, 1) : pruefzeiten;
 const kiModi = require("./lokal-umgebung/ki-modi");
@@ -193,7 +202,7 @@ function setzeVertrag(fixture) {
     HELMUT_SOURCE_MODE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on",
     HELMUT_CRAWL_EXECUTOR: "hetzner", HELMUT_EXEC_LOCATION: "hetzner-de", HELMUT_SOURCE_TELEMETRY: "on",
     HELMUT_QUELLEN_FENSTER_TAG: "8", HELMUT_QUELLEN_SEKUNDEN_TAG: "2400", HELMUT_ORIGINALABRUFE_TAG: "16",
-    HELMUT_ANBIETER_STEUERUNG: "on", HELMUT_ANBIETER_GOOGLE_MINUTE: "30",
+    HELMUT_ANBIETER_STEUERUNG: "on",
     HELMUT_KLASSEN_GRENZEN: "on", HELMUT_JOB_DISPATCH_MODE: "off", HELMUT_TESTKOHORTE_QUELLEN: "aktiv",
     ...(monat || azure || betriebstag ? { HELMUT_MAX_LLM_CALLS_PER_DAY: azure || betriebstag ? "300" : "100" } : {}),
     HELMUT_V3_STORE: "1", HELMUT_BRIEFING_FRISCHE: "on", HELMUT_VERSTEHEN_CAS: "on",
@@ -208,12 +217,13 @@ function setzeVertrag(fixture) {
     ...(livePlan ? livePlan.UMGEBUNG : {})
   });
   konfiguration.flags = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-    key.startsWith("HELMUT_") && /(ARBEITSFENSTER|SCALABLE_PIPELINE|CRAWL_EXECUTOR|EXEC_LOCATION|SOURCE_TELEMETRY|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|ANBIETER_STEUERUNG|ANBIETER_GOOGLE_MINUTE|KLASSEN_GRENZEN|JOB_DISPATCH_MODE|SOURCE_MODE|V3_STORE|V3_MATCHING|BRIEFING_FRISCHE|VERSTEHEN_CAS|TESTKOHORTE_QUELLEN)$/.test(key)));
+    key.startsWith("HELMUT_") && /(ARBEITSFENSTER|SCALABLE_PIPELINE|CRAWL_EXECUTOR|EXEC_LOCATION|SOURCE_TELEMETRY|QUELLEN_FENSTER_TAG|QUELLEN_SEKUNDEN_TAG|ORIGINALABRUFE_TAG|ANBIETER_STEUERUNG|KLASSEN_GRENZEN|JOB_DISPATCH_MODE|SOURCE_MODE|V3_STORE|V3_MATCHING|BRIEFING_FRISCHE|VERSTEHEN_CAS|TESTKOHORTE_QUELLEN)$/.test(key)));
 }
 
 function google(job) {
-  const { abrufwege, anbieterVonWegen } = require("../lib/helmut/source-demand");
-  return anbieterVonWegen(abrufwege(job.payload.quelle)) === "google-news";
+  // Nur Testdaten: Der Abruf von Google ist seit Abbauplan Schritt D entfernt, solche Aufträge enden ohne Abruf.
+  const wege = require("../lib/helmut/source-demand").abrufwege(job.payload.quelle);
+  return wege.length > 0 && wege.every(weg => /^(https?:\/\/)?news\.google\.com\//i.test(weg));
 }
 
 async function seedRueckstand(storage, profil) {
@@ -411,7 +421,7 @@ async function messung(db, tag, start, laeufe, uhr, transport, mandat, katalog, 
       and s.first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
       and s.first_due_at < to_timestamp(${tagesende(tag) / 1000})`));
   return {
-    tag, bedarf: pilottag || wiederanlauf || pilotMorgen ? heute.length : tag === pruefzeiten[0] ? 162 : 161,
+    tag, bedarf: pilottag || wiederanlauf || pilotMorgen ? heute.length : (tag === pruefzeiten[0] ? 162 : 161) + (mitPflichtwegen ? PFLICHTWEGE.length : 0),
     eingeplant: heute.length - heute.filter(q => q.abruf === "fehlt").length,
     technischErledigt: gruppen.erledigt, fristgerecht: heute.filter(q => !q.grund && !q.verspaetet && q.belegHash).length,
     blockiert: heute.filter(q => q.abruf === "gesperrt" || /(?:http[- ](?:429|503)|verbindungsabbruch)/i.test(q.blocker || "")).length,
@@ -516,8 +526,10 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
     return { info, stand, erzeugtAm: pakete[0]?.generated_at ?? null };
   };
 
+  // Diesem Katalog fehlt der erlaubte Wirtschaftsdienst. Beide Bereiche wären mit ihm gedeckt
+  // und bleiben deshalb Pflicht. Die Regionalpresse hat keine Erlaubnis und ist keine Lücke mehr.
   const teilMorgenPflichtluecken = [
-    "Berichterstattung aus dem Wahlkreis",
+    "Fachberichterstattung (Ausschuss für Wirtschaft und Energie)",
     "Fachberichterstattung (Arbeit und Soziales)"
   ];
   let vormorgen;
@@ -574,9 +586,10 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
           and first_due_at >= to_timestamp(${tagesbeginn(tag) / 1000})
           and first_due_at < to_timestamp(${tagesende(tag) / 1000})
           and payload ? 'artikelFehler' order by dokument, code limit 8) t`));
+    const pflichtstand = mitPflichtwegen ? await pflichtabrufe(db, { profil, schnitt: redaktionsschluss }) : null;
     const bestandsbeleg = {
-      ...A.info, abrufabdeckung: A.stand.currentHelmutState?.versorgung?.abrufabdeckung ?? null,
-      pflichtAbrufabdeckung: A.stand.currentHelmutState?.versorgung?.pflichtAbrufabdeckung ?? null,
+      ...A.info, pflichtabrufe: pflichtstand,
+      informationsluecken: A.stand.currentHelmutState?.versorgung?.informationsluecken ?? null,
       artikelLuecken: A.stand.currentHelmutState?.versorgung?.artikelLuecken ?? null,
       ...(teilabrufe.length ? { teilabrufe, eingangsfehler } : {})
     };
@@ -592,7 +605,8 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
           and (j.payload#>>'{quelle,retrievalPathId}'='rp-fach-irights-rss'
             or j.payload#>>'{quelle,id}'='fach-irights-rss')
         order by j.first_due_at limit 8) e`)) : [];
-    let standGeprueft = A.info.vollstaendig;
+    let standGeprueft = A.info.vollstaendig && isDeepStrictEqual(pflichtstand?.bereiche, PFLICHTBEREICHE)
+      && pflichtstand.bestaetigt === pflichtstand.geplant;
     let ausgabeart = "vollständige Bestandsausgabe";
     if (zweiMandateTeilmorgen) {
       // Die Fixture schaltet diese sechs Wege ausdrücklich frei und liefert
@@ -621,7 +635,6 @@ async function pruefeZweiMandate({ db, app, uhr, transport, quellenlauf, ausgabe
       const spaeterFachabruf = zweiterTag && fachabruf.length === 1 && fachabruf.every(abruf =>
         Date.parse(abruf.faellig) > frist && abruf.status === "wartend" && abruf.attempts === 0);
       const erwarteteLuecken = [...teilMorgenPflichtluecken];
-      if (!zweiterTag) erwarteteLuecken.push("Fachberichterstattung (Ausschuss für Wirtschaft und Energie)");
       if (spaeterFachabruf) erwarteteLuecken.push(digitaleLuecke);
       standGeprueft = A.info.paket === "teilweise" && !A.info.vollstaendig
         && A.info.briefing.quellenluecke && A.info.briefing.nurStandSichtbar
@@ -722,11 +735,12 @@ async function main(schreibeZwischenstand) {
     konfiguration.datenbank = db.konfiguration;
     const fixture = require("./fixtures/quellen-pruefstand");
     const abnahme = dreitage ? dreitage.vorbereiten(fixture) : null;
-    const eingabe = livePlan ? livePlan.katalogVorDerSperre() : abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen, pilotMorgen15);
+    const eingabe = livePlan ? livePlan.katalogVorDerSperre() : abnahme?.katalog || fixture.katalog(monat, pilotMorgen, zweiMandateTeilmorgen, pilotMorgen15, mitPflichtwegen);
     const mandat = livePlan ? livePlan.mandat : abnahme?.mandat || (pilotMorgen15 ? fixture.mandat15Dez : fixture.mandat);
     transport = await fixture.transport(uhr, { saubererMorgen: !kapazitaetsprobe, stoertag, monat, optionalerStoertag,
       pilottag, pilotfolge: pilotfolge || zweiMandate, pilotMorgen, pilotMorgenAusfall, pilotMorgenTeilfeed, abnahme, azure,
-      eigeneAntworten: livePlan ? livePlan.antworten(uhr) : null, dipFixtureTage: zweiMandate ? szenarioTage : null,
+      eigeneAntworten: livePlan ? livePlan.antworten(uhr) : null,
+      dipFixtureTage: zweiMandate || (!livePlan && !dreitage && !monat && szenarioTage.length > 1 && !kapazitaetsprobe) ? szenarioTage : null,
       teilmorgenFeeds: [...(eingabe.teilmorgenFeeds || []), ...(eingabe.morgenBelegPfade || []).map(pfad => pfad.url)] });
     setzeVertrag(livePlan ? { AZURE: fixture.AZURE, mandat } : fixture);
     const url = "https://nachrichten.fixture.invalid/feeds/9.xml";
@@ -801,6 +815,8 @@ async function main(schreibeZwischenstand) {
         const rel = pfad.slice(wurzel.length);
         if (pfad.startsWith(wurzel) && !pfad.includes("node_modules") && (/^(lib|worker\.js|server\.js|api)/.test(rel))) { delete require.cache[pfad]; n++; }
       }
+      // Der Neuaufbau lädt auch die echte Rechteliste neu. Ohne diese Zeile fiel der Plan danach von 194 auf 24 Aufträge.
+      if (!livePlan) require("./fixtures/quellenrechte-offen")({ simuliertesNetz: true });
       installiereLeerlaufAdapter();
       ({ quellenlauf } = require("../worker"));
       return n;
@@ -809,7 +825,11 @@ async function main(schreibeZwischenstand) {
     assert.equal((await app.cron(ausgaben[0].path, false)).status, 403);
 
     if (livePlan) {
-      await require("./live-plan-abnahme")({ db, app, uhr, transport, quellenlauf, ausgaben, profil, note, pruefungen, schreibeZwischenstand,
+      // Verlangt ein Anbieter Abstand zwischen zwei Abrufen, vergeht im Lauf die Prüfuhr statt echter Zeit.
+      const crawler = require("../lib/helmut/crawler"), { crawlAllSources } = crawler;
+      const sleep = require("./lokal-umgebung/virtueller-leerlauf").virtuellerLeerlauf(uhr, { leerlaufAnzahl: 0, virtuellerLeerlaufMs: 0 });
+      crawler.crawlAllSources = (quellen, optionen = {}) => crawlAllSources(quellen, { ...optionen, sleep });
+      await require(`./${process.argv[2]}-abnahme`)({ db, app, uhr, transport, quellenlauf, ausgaben, profil, note, pruefungen, schreibeZwischenstand,
         tage, workerTermine, tagesbeginn, tagesende, leseKundenausgabe, leseKundenstart, abnahmeAbgeschlossen });
       return;
     }
@@ -838,7 +858,7 @@ async function main(schreibeZwischenstand) {
       const tagesCrons = ausgaben.filter(slot => !betriebstag || betriebstag.cron(slot));
       const slotZeit = slot => slot.termin ?? Date.parse(`${tag}T${slot.zeit}:00Z`);
       const ablauf = [...slots, ...tagesCrons, ...kundenabrufe].sort((a, b) => slotZeit(a) - slotZeit(b));
-      let morgenstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
+      let morgenstand = null, pflichtstand = null, pflichtanalysenFreigegeben = false, geaenderteFassungBelegt = false;
       let vortag = null, probeOriginal = null, ausfallAuftrag = null, unterbrochenerAuftrag = null;
       let artikelLueckeGesetzt = false, gesperrteAnalyse = null;
       const modellaufrufe = () => transport.zaehler.get(tag + "|modell") || 0;
@@ -891,6 +911,7 @@ async function main(schreibeZwischenstand) {
               "Kundenleser und Laufquittung binden verschiedene Morgenpakete");
             sichereAzureKundenausgabe(kundensicht, profil, soll * 1000, tag);
           }
+          if (mitPflichtwegen || dreitage) pflichtstand = await pflichtabrufe(db, { profil, schnitt: redaktionsschluss });
           if (pilottag || pilotMorgen) {
             const ausgabe = kundenstand(kundensicht, soll * 1000, tag);
             if (dreitage) ausgabe.kundenstart = kundenstand(await leseKundenstart(app, profil), soll * 1000, tag, paketerholung ? profil : null);
@@ -982,6 +1003,7 @@ async function main(schreibeZwischenstand) {
       else if (pilottag || monat || kapazitaetsprobe || tag !== szenarioTage.at(-1)) uhr.setze(tagesende(tag) - 60000);
       const tagesbericht = await messung(db, tag, start, laeufe, uhr, transport, profil, katalog, performance.now() - beginn);
       tagesbericht.morgenstand = morgenstand;
+      tagesbericht.pflichtabrufe = pflichtstand;
       tagesbericht.briefingFrist &&= morgenstand?.abrufbar === true;
       if (azure) {
         const analysen = tagesbericht.folgearbeit.filter(a => a.job_type === "document_understanding");
@@ -1109,7 +1131,8 @@ async function main(schreibeZwischenstand) {
       if (!kapazitaetsprobe) {
         assert.deepEqual(transport.unbekannt, [], "Unbekannte Fixture-Ziele");
         assert(tagesbericht.originalReservierungen <= konfiguration.originalReservierungen, "Originalquote überschritten");
-        const abdeckung = morgenstand?.versorgung?.abrufabdeckung;
+        const abdeckung = pflichtstand;
+        if (mitPflichtwegen) assert.deepEqual(abdeckung?.bereiche, PFLICHTBEREICHE, "Pflichtbereiche weichen vom erwarteten Plan ab");
         if (artikelLuecke) {
           assert(artikelLueckeGesetzt && morgenstand?.abrufbar && !morgenstand.vollstaendig && morgenstand.paketGebunden
             && morgenstand.paketZustand === "teilweise" && morgenstand.mitDipBeleg && morgenstand.tagesAnlass
@@ -1246,11 +1269,13 @@ async function main(schreibeZwischenstand) {
           assert(plenum?.belegHash && plenum.verspaetet && ["terminstand", "bestaetigt_unveraendert"].includes(plenum.abruf),
             "Der ursprüngliche Plenarauftrag muss nach der Störung noch am selben Tag bestätigt werden: " + JSON.stringify(plenum));
           note(`Teilfassung nach Bundestag-503 am ${tag}`, "geprueft",
-            `${abdeckung.bestaetigt} von ${abdeckung.geplant} fälligen Quellen bestätigt, Plenarauftrag später am selben Tag nachgeholt`);
+            `${abdeckung.bestaetigt} von ${abdeckung.geplant} Pflichtbereichen bestätigt, Plenarauftrag später am selben Tag nachgeholt`);
           continue;
         }
         assert(abdeckung?.geplant > 0 && abdeckung.bestaetigt === abdeckung.geplant,
           "Morgenabrufe unvollständig: " + JSON.stringify(abdeckung));
+        assert.deepEqual(morgenstand?.versorgung, { version: 1, zustand: "kein-bekannter-rueckstand", informationsluecken: [] },
+          "Das Paket nennt einen anderen Stand als die zurückgelesenen Belege");
         assert(laeufe.some(lauf => lauf.lage?.vollstaendig), "Kein vollständiger Lage-Lauf vor 07:30 Uhr");
         assert(morgenstand?.abrufbar && morgenstand.vollstaendig && morgenstand.lageAbsaetze > 0 && morgenstand.mitDipBeleg,
           "Gesunder Morgen ohne vollständiges Briefing und DIP-Beleg: " + JSON.stringify(morgenstand));
@@ -1261,19 +1286,18 @@ async function main(schreibeZwischenstand) {
             `${morgenstand.lageAbsaetze} Absätze mit je einem gebundenen Dokument und quittiertem Morgenbriefing`);
         }
         note(`Vollständiger Morgen vor 07:30 Uhr mit DIP-Beleg am ${tag}`, "geprueft",
-          `${abdeckung.bestaetigt} von ${abdeckung.geplant} fälligen Quellen bestätigt`);
+          `${abdeckung.bestaetigt} von ${abdeckung.geplant} Pflichtbereichen bestätigt`);
         if (pilotMorgen) {
-          const pflicht = morgenstand.versorgung.pflichtAbrufabdeckung;
           const wege = ["dip", ...require("../lib/helmut/quellen-bundestag-termine").QUELLEN.map(q => q.id),
             ...fixture.pilotPflichtfeeds().feeds.map(({ pfad }) => pfad.legacy_source_id)];
           const belege = tagesbericht.quellen.filter(q => q.aktuell && q.morgenbriefingFrist && q.belegHash);
           assert.equal(start.offen, 0, "Pilotmorgen braucht einen leeren Startbestand");
           assert.equal(wege.length, PILOT_PFLICHTWEGE, "Pflichtplan weicht vom bestätigten Pilotmorgen ab");
           assert.deepEqual(belege.map(q => q.quelle).sort(), wege.sort(), "Ein Pilot-Pflichtweg fehlt im Rücklesen");
-          assert.deepEqual(pflicht, { geplant: PILOT_PFLICHTWEGE, geliefert: PILOT_PFLICHTWEGE, bestaetigt: PILOT_PFLICHTWEGE });
+          assert.deepEqual([abdeckung.geplant, abdeckung.bestaetigt, abdeckung.offen], [PFLICHTBEREICHE.length, PFLICHTBEREICHE.length, []]);
           assert.equal(tagesbericht.planluecken, 0);
           assert.deepEqual(laeufe.map(lauf => [lauf.slot, lauf.pfad]), ablauf.filter(termin =>
-            Date.parse(`${tag}T${termin.zeit}:00Z`) < frist).map(termin => [termin.zeit, termin.path]));
+            slotZeit(termin) < frist).map(termin => [termin.zeit, termin.path]));
           const analysen = tagesbericht.folgearbeit.filter(a => a.job_type === "document_understanding");
           assert.deepEqual(analysen.map(a => [a.status, Number(a.anzahl)]), [["erledigt", 2]], "RSS- und DIP-Analyse müssen abgeschlossen sein");
           assert.equal(tagesbericht.dipAnalyse.length, 1);
@@ -1380,7 +1404,6 @@ async function main(schreibeZwischenstand) {
     await db?.stoppe();
     if (produktpipeline) produktpipeline.arbeite = originalArbeite;
     uhr.stoppe();
-    if (livePlan) rmSync(process.env.TMPDIR, { recursive: true, force: true });
   }
 }
 
@@ -1427,7 +1450,7 @@ if (require.main === module) {
     return bericht;
   }
   const formatiere = bericht => kapazitaetsprobe ? formatiereBericht(bericht) : [
-    livePlan ? "## HELMUT zwei Betriebstage mit dem heutigen Abrufplan"
+    livePlan ? `## HELMUT ${livePlan.TITEL}`
       : siebentage ? "## HELMUT lokaler Siebentagesnachweis" : paketerholung ? "## HELMUT lokale Paketerholung über zwei Betriebstage" : betriebstag ? "## HELMUT lokaler Betriebsnachlauf 11. Dezember" : dreitage ? "## HELMUT lokale Dreitagesabnahme" : pilottag ? "## HELMUT regulärer Pilottag"
       : zweiMandateTeilmorgen ? "## HELMUT Zwei-Mandats-Morgennachweis mit Teilversorgung"
       : zweiMandate ? "## HELMUT Zwei-Mandats-Morgennachweis"

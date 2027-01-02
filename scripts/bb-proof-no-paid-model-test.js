@@ -103,8 +103,7 @@ stub("crawler", {
       rawItems,
       newCandidateItems: 0,
       checkedSources: 0, successfulSources: 0, failedSources: 0,
-      skippedSources: 0, circuitOpenSources: 0, sharedSkippedSources: 0, retriesTotal: 0,
-      googleGate: null, googleUrlResolution: null
+      skippedSources: 0, sharedSkippedSources: 0, retriesTotal: 0
     };
   },
   deduplicateRawItems: (x) => x,
@@ -138,12 +137,7 @@ stub("storage", {
 
 stub("dip", { isDipEnabled: () => false, getRelevantParliamentaryItems: async () => [] });
 stub("crawl-run-state", { classifyCrawlRunState: () => ({}), buildProviderBreakdown: () => ({}), summarizeErrorCodes: () => [] });
-stub("google-news-hardening", {
-  googleHardeningConfig: () => ({ enabled: false }),
-  createGoogleNewsGate: () => null,
-  evaluateCooldown: () => ({ active: false, skipGoogle: false, reason: null }),
-  sharedFetchLedger: () => null
-});
+stub("quellen-abrufgrenze", { sharedFetchLedger: () => null });
 stub("source-telemetry", {
   ...require("../lib/helmut/source-telemetry"),
   persistSourceCrawlTelemetry: async () => ({}),

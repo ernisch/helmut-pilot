@@ -2,6 +2,7 @@
 
 // Offline: gleiche Länderanforderungen, mandatsgebundene Gates und echte Parserausschnitte.
 // Keine Aktivierung, kein Netz, keine Datenbank-/Modellaufrufe.
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -98,7 +99,8 @@ assert.ok(bePlenum.url.startsWith("https://pardok.parlament-berlin.de/api/v1/"),
 assert.equal(bePlenum.method, "api");
 assert.ok(!seed.retrievalPaths.some((entry) => /pardok-wp19\.xml$/.test(entry.url || "")),
   "Der robots-gesperrte WP19-XML-Weg wird nicht mehr als Abrufweg vorbereitet (kein Umetikettieren von Dokumenten)");
-assert.ok(LANDESQUELLEN.some((source) => source.id === "be-landtag-pardok-wp20" && source.wahlperiode === 20));
+// Wege ohne Erlaubnis stehen nicht mehr im Katalog (Abbauplan Schritt E). Der WP20-Leser bleibt geprüft.
+assert.ok(!LANDESQUELLEN.some((source) => /^(?:be|bw|ni|nw)-landtag-/.test(source.id)));
 const bbParty = seed.packagePaths.filter((link) => link.retrieval_path_id === "rp-bb-partei_pilot");
 assert.deepEqual(bbParty.map((link) => link.package_id), ["pkg-die-linke-brandenburg"]);
 assert.ok(!seed.publishers.some((publisher) => ["maz-online.de", "lr-online.de", "news.google.com"].includes(publisher.canonical_domain)),
@@ -107,7 +109,7 @@ assert.equal(new Set(seed.retrievalPaths.map((entry) => entry.id)).size, seed.re
 assert.deepEqual(seed.pathExpectedGeographies.filter((entry) => entry.retrieval_path_id === "rp-rbb24-politik").map((entry) => entry.geography_id).sort(), ["geo-land-berlin", "geo-land-brandenburg"]);
 
 const fixture = (name) => fs.readFileSync(path.join(__dirname, "fixtures/landesmodule-20261106", name), "utf8");
-const wp20 = LANDESQUELLEN.find((source) => source.wahlperiode === 20);
+const wp20 = require("./fixtures/abbau-e-altbestand").altquellen.find((source) => source.id === "be-landtag-pardok-wp20");
 const documents = parsePardokDocumentsFromString(fixture("berlin-wp20.xml"), { land: "berlin", sourceUrl: wp20.url }).documents;
 assert.equal(documents.length, 3);
 assert.ok(documents.every((document) => document.wahlperiode === 20));

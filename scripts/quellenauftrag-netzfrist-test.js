@@ -8,7 +8,7 @@ function welt(extra = {}) {
   const calls = { crawl: 0, class: 0, release: 0, persist: 0 };
   const result = { rawItems: [], results: [{ ok: true, sourceId: source.id, items: [], status: "empty" }] };
   const deps = P.workerDeps({ env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_SOURCE_MODE: "on", HELMUT_SUPABASE_TIMEOUT_MS: "1000" },
-    sourceTelemetryEnabled: false, now: () => now, hardeningConfig: () => ({ enabled: false }),
+    sourceTelemetryEnabled: false, now: () => now,
     klassen: { belege: async () => { calls.class++; return { erlaubt: true, slot: "synthetischer-slot" }; },
       gebeFrei: async () => { calls.release++; } },
     crawlAllSources: async () => { calls.crawl++; return result; },
@@ -61,9 +61,20 @@ test("ohne-frist", async () => {
   const r = await w.run(null); A.equal(r.ok, true); A.equal(options.abbruchSignal, undefined);
 });
 test("synchrone-frist", async () => {
-  const w = welt(); w.deps.hardeningConfig = () => { w.advance(8000); return { enabled: false }; };
-  const r = await w.run(10000); A.equal(r.zurueckgestellt, true);
-  A.equal(w.calls.crawl, 0); A.equal(w.calls.release, 1);
+  // Die Uhr springt an jeder möglichen Stelle der Vorbereitung über die Netzfrist. Kein Sprung darf zu Ablage führen,
+  // und nach der Klassenfreigabe beginnt vor dem Abruf keine neue Phase mehr.
+  let ohneAbrufNachKlasse = 0, spruenge = 0;
+  for (let k = 1; k <= 60; k++) {
+    const w = welt(), start = w.now(); let n = 0;
+    w.deps.now = () => (++n > k ? start + 8000 : start);
+    const r = await w.run(10000);
+    if (n <= k) break;
+    spruenge++;
+    if (r.zurueckgestellt !== true) { A.equal(w.calls.crawl, 1); A.equal(r.ok, true); } // Sprung erst nach fertigem Abruf
+    A.equal(w.calls.persist, 0); A.equal(w.calls.release, w.calls.class);
+    if (w.calls.class && !w.calls.crawl) { A.equal(r.zurueckgestellt, true); ohneAbrufNachKlasse++; }
+  }
+  A(spruenge > 3); A(ohneAbrufNachKlasse > 0);
 });
 test("eurlex-frist", async () => {
   const w = welt(); let caller, params;

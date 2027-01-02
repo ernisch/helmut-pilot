@@ -93,19 +93,22 @@ async function leaseKind() {
 
 async function automatikGrenzen() {
   const start = Date.parse("2026-11-26T05:30:00Z"), now = start + 1200000;
-  for (const phase of ["vor-reservierung", "nach-slot", "nach-reservierung", "laufend"]) {
-    const hatSlot = phase !== "vor-reservierung", hatFenster = ["nach-reservierung", "laufend"].includes(phase);
+  for (const phase of ["vor-reservierung", "nach-slot", "nach-fenster", "nach-reservierung", "laufend"]) {
+    const hatSlot = phase !== "vor-reservierung", hatFenster = ["nach-fenster", "nach-reservierung", "laufend"].includes(phase);
+    // Arbeit beginnt erst nach der dritten Buchung. Endet der Prozess davor, ist nur dieser Slot verloren.
+    const hatSekunden = ["nach-reservierung", "laufend"].includes(phase), frei = !hatSekunden;
     let weitereLesungen = 0;
-    const result = await Q.pruefe({ env: ENV, now: () => now, deps: {
+    // Ein Lauf ohne Abschluss hält nur, solange er noch laufen kann. Danach greift die Regel für verwaiste Läufe.
+    const result = await Q.pruefe({ env: ENV, now: () => phase === "laufend" ? start + 300000 : now, deps: {
       leseLaeufe: async o => phase === "laufend" && o.process === "warteschlange-crawl"
         ? [{ runId: "synthetik-prozess", process: o.process, startedAt: new Date(start).toISOString(), status: "running" }] : [],
-      request: async () => [ ...(hatSlot ? [{ schluessel: "quellenarbeit|slot|05:30", verbraucht: 1 }] : []),
+      request: async url => url.includes("reservierte-sekunden") ? (hatSekunden ? [{ schluessel: "quellenarbeit|reservierte-sekunden", verbraucht: 300 }] : []) : [ ...(hatSlot ? [{ schluessel: "quellenarbeit|slot|05:30", verbraucht: 1 }] : []),
         ...(hatFenster ? [{ schluessel: "quellenarbeit|fenster", verbraucht: 1 }] : []) ],
       journal: { lesen: async () => { weitereLesungen++; return null; } }
     } });
-    A.equal(result.erlaubt, phase === "vor-reservierung");
-    A.equal(result.grund, phase === "vor-reservierung" ? "automatik-erster-start" : "automatik-unbekannt");
-    A.equal(weitereLesungen, phase === "vor-reservierung" ? 1 : 0);
+    A.equal(result.erlaubt, frei, phase);
+    A.equal(result.grund, frei ? "automatik-erster-start" : "automatik-unbekannt");
+    A.equal(weitereLesungen, frei ? 1 : 0);
   }
 }
 

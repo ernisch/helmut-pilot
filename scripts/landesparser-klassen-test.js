@@ -15,6 +15,7 @@
 //     -> Identitaet/Dedup  (content_hash + dedupToDocuments)
 //     -> Datenmotor        (understanding-gate.assessDocument — der naechste echte Schritt)
 
+require("./fixtures/abbau-e-altbestand").landeswegeImKandidatenstand(); // Testdaten: Landeswege, die Schritt E aus dem Katalog nahm.
 const fs = require("fs");
 const path = require("path");
 const P = require("../lib/helmut/quellenarchitektur/pardok-parser");

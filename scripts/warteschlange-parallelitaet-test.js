@@ -159,8 +159,7 @@ function baueWorkerDeps({ sitzungen, ausgefuehrt, spiegelTreiber = null }) {
     claim: (o) => nachOwner(o.owner).claim(o),
     finish: (o) => nachOwner(o.owner).finish(o),
     extendLease: (o) => nachOwner(o.owner).extendLease(o),
-    hardeningConfig: () => ({ enabled: false, sharedPathDedup: false, sharedPathWindowMs: 0 }),
-    createGate: () => null, sharedLedger: () => null,
+    sharedLedger: () => null,
     crawlAllSources: async ([quelle]) => ({
       results: [{ ok: true, sourceId: quelle.id }],
       rawItems: [1, 2].map((n) => ({

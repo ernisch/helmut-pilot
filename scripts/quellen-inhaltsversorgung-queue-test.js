@@ -3,6 +3,7 @@
 // Kleine isolierte Fortsetzung: vorhandene Originalfixtures, keine Netz-/Modellaufrufe.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 process.env.HELMUT_VORBEDINGUNG_WARTE_MS = "10000";
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const P = require("../lib/helmut/scalable-pipeline"), D = require("../lib/helmut/dedup");
 const C = require("../lib/helmut/crawler");
 const G = require("../lib/helmut/artikelkontext-gewinnung");
@@ -50,7 +51,6 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
   await test("Bereits geladene Eingabe ausserhalb Kandidatenauswahl bleibt dauerhaft eingereiht", async () => {
     const jobs = [], erhalten = [];
     const r = await P.HANDLER.source_fetch({ id: "cap-offline", payload: { quelle: { id: "quelle" } } }, {
-      hardeningConfig: () => ({ enabled: false }),
       crawlAllSources: async () => ({ rawItems: docs.slice(0, 1), results: [{ ok: true, items: docs }] }),
       persistRohdokumente: async rows => { erhalten.push(...rows); return { ok: true, neuIds: rows.map(d => d.id), bestaetigteIds: rows.map(d => d.id) }; },
       enqueue: async j => { jobs.push(j); return { verfuegbar: true, neu: true }; }
@@ -60,7 +60,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
   });
   await test("Persistiert, Enqueuefehler, Wiederholung: vorhandene IDs erneut einreihen ohne Neuzaehler", async () => {
     let persisted = false, fail = true; const seen = [];
-    const d = { hardeningConfig: () => ({ enabled: false }), crawlAllSources: async () => ({ rawItems: docs, results: [{ ok: true }] }),
+    const d = { crawlAllSources: async () => ({ rawItems: docs, results: [{ ok: true }] }),
       persistRohdokumente: async () => { const neuIds = persisted ? [] : docs.map(d => d.id); persisted = true;
         return { ok: true, neuIds, bestaetigteIds: docs.map(d => d.id), vorhandene: docs.length - neuIds.length }; },
       enqueue: async input => { seen.push(input); return { verfuegbar: !fail, neu: !fail }; } };
@@ -609,7 +609,7 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
     const items = Array.from({ length: 36 }, (_, n) => ({ ...docs[0], id: "rd-" + (n + 1).toString(16).padStart(64, "0") }));
     const hashes = Object.fromEntries(items.map((d, n) => [d.id, String(n % 10).repeat(64)]));
     const jobs = [];
-    const d = { hardeningConfig: () => ({ enabled: false }),
+    const d = { 
       crawlAllSources: async () => ({ rawItems: items.slice(0, 25), results: [{ ok: true, items }] }),
       persistRohdokumente: async () => ({ ok: true, neuIds: [], bestaetigteIds: items.map(x => x.id), quellenstaende: hashes }),
       enqueue: async j => { jobs.push(j); return { verfuegbar: true, neu: true }; } };
@@ -639,7 +639,6 @@ async function test(name, fn) { await fn(); count++; console.log("PASS " + name)
       let einreihungen = 0;
       const ergebnis = await P.HANDLER.source_fetch(abruf, deps({
         env: { ...env, HELMUT_SCALABLE_PIPELINE: "on" }, ganztags: true, now: () => jetzt,
-        hardeningConfig: () => ({ enabled: false }),
         crawlAllSources: async () => ({ rawItems: [item], results: [{ ok: true, items: [item] }] }),
         persistRohdokumente: async () => ({ ok: true, neuIds: [], bestaetigteIds: [dokument.id],
           quellenstaende: { [dokument.id]: stand } }),

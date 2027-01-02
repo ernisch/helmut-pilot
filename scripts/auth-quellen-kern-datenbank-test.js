@@ -117,6 +117,7 @@ async function main() {
     await require("./fixtures/auth-store-hot-datenbank").pruefe({ psql, base });
     await kontext.pruefe({ base, token });
     await rohbeleg.pruefe({ psql, base, token });
+    await require("./fixtures/dip-textnachtrag-datenbank").pruefe({ psql, base });
     await require("./fixtures/quellenplan-cursor-cas-datenbank").pruefe({ psql, base, token });
     await require("./fixtures/testkosten-datenbank").pruefeKosten({ psql, base, token });
     diagnosePhase = "quellen-leerlauf";

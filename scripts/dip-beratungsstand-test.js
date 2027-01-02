@@ -7,6 +7,8 @@ const H=require("../lib/helmut/quellen-hinweis"), D=require("../lib/helmut/dedup
 const fixture=require("./fixtures/dip-vorgangsfakten-amtlich.json");
 const originalPosition=fixture.documents[0], id=originalPosition.vorgang_id;
 const copy=v=>structuredClone(v), now=()=>Date.parse("2026-09-20T12:00:00.000Z");
+// Offene Stände gelten nur 14 Tage. Die Anzeige rechnet deshalb mit dem Zeitpunkt der Fixtures.
+Date.now=now;
 const original={ id:"990099",titel:"Haushalt und Soziales",datum:"2026-09-08",drucksachetyp:"Gesetzentwurf",
   dokumentart:"Drucksache",wahlperiode:21,fundstelle:{ pdf_url:"https://dserver.bundestag.de/btd/21/078/2107860.pdf" },
   vorgangsbezug:[{ id,titel:originalPosition.titel,vorgangstyp:"Gesetzgebung" }] };
@@ -169,7 +171,7 @@ async function main() {
     const [out]=await B.mitGespeichertenStaenden([d],{speicher:{lesen:async()=>{throw Error("offline");}}});
     assert.equal(out.summary,d.summary);assert.equal(B.anzeige(out)[0].stand,"unbekannt");
   });
-  await test("Gemeinsame Rohbelege halten den bisherigen DIP-Deckel je Ansicht ein", async () => {
+  await test("Gemeinsame Rohbelege: mehr als zwölf Vorgänge werden in Gruppen vollständig gelesen", async () => {
     const ids = Array.from({ length: 14 }, (_, i) => String(490100 + i));
     const staende = new Map(await Promise.all(ids.map(async id => [id, await F.lese({ vorgangId: id, tag: "2026-09-20" }, {
       env, now, deadlineMs: now() + 30000, fetch: async url => new URL(url).pathname.endsWith("/vorgangsposition")
@@ -190,8 +192,8 @@ async function main() {
     try {
       const rohbelege = Object.fromEntries(docs.map((d, i) => ["vg-" + i, [d]]));
       const briefing = await S.bereitePruefquellenAuf(rohbelege, async () => []);
-      assert.deepEqual(abrufe, [ids.slice(0, 12)]);
-      assert.deepEqual(briefing["vg-6"][0].dipBeratungsstaende, [null, null]);
+      assert.deepEqual(abrufe, [ids.slice(0, 12), ids.slice(12)]);
+      assert.deepEqual(briefing["vg-6"][0].dipBeratungsstaende, ids.slice(12).map(id => staende.get(id)));
       abrufe.length = 0;
       const lage = await Promise.all(Object.values(rohbelege).map(belege => S.bereiteVorgangsquellenAuf(belege)));
       assert.equal(abrufe.flat().length, 14);
@@ -241,7 +243,8 @@ async function main() {
     const ui=client();for(const [render,serverDto] of [[ui.lageSourceRow,L.mapSource(d)],
       [ui.vsheetSourceRow,C.buildSources(ko,[d])[0]],[ui.renderRadarArticleRow,radar]]){
       const html=render(serverDto);assert(html.includes("data-dip-beratungsstand"));assert(html.includes("Spätere Änderungen sind nicht bestätigt"));
-      assert(html.includes("2026-09-08"));assert(html.includes("mit Federführung"));assert(html.includes("ohne Federführung"));
+      assert(html.includes("08.09.2026"));
+      assert(!/\d{4}-\d{2}-\d{2}/.test(html.replace(/<[^>]+>/g," ")),"Kein Datum in Rohform im sichtbaren Text");assert(html.includes("mit Federführung"));assert(html.includes("ohne Federführung"));
       assert(html.includes("Beschluss: Überweisung"));assert(html.includes("Originalbeleg"));
       assert(html.includes("Deutscher Bundestag · Plenarprotokoll"));
       assert(html.includes("Deutscher Bundestag/Bundesrat – DIP"));assert(html.includes("Originaldaten kostenlos"));
@@ -250,10 +253,37 @@ async function main() {
     }
     const bad=copy(dto);bad.dipBeratungsstaende[0].originalUrl="https://fremd.example/";assert.equal(ui.renderDipBeratungsstand(bad,d.url),"");
   });
+  await test("Echte Bundesratsadressen gelten beim Lesen, Speichern und Anzeigen; fremde und erfundene nicht", async () => {
+    const drucksache = require("./fixtures/dip-originale-20261127/292778.json").fundstelle;
+    const setze = (url, art) => { const p = list.documents[0]; p.zuordnung = p.fundstelle.herausgeber = "BR";
+      p.dokumentart = p.fundstelle.dokumentart = art; p.fundstelle.pdf_url = url; };
+    assert.equal(drucksache.pdf_url, "https://dserver.bundestag.de/brd/2026/0684-26.pdf");
+    for (const [url, art] of [[drucksache.pdf_url, "Drucksache"], ["https://dserver.bundestag.de/brp/1067.pdf", "Plenarprotokoll"]]) {
+      setze(url, art);
+      const s = await store().speichern(await read()), d = { ...doc(), dipBeratungsstaende: [s] };
+      assert.equal(s.positionenVollstaendig, true);
+      const html = client().renderDipBeratungsstand({ ...d, ...H.quellenhinweisFelder(d, d.url) }, d.url);
+      assert(html.includes("Beratungsstand laut DIP: Überwiesen") && html.includes(`href="${url}"`), url);
+    }
+    for (const url of ["https://fremd.example/brp/1067.pdf", "https://dserver.bundestag.de/brp/26/0000-26.pdf", "https://dserver.bundestag.de/brd/26/0684.pdf"]) {
+      setze(url, "Drucksache");
+      const s = await read();
+      assert.deepEqual([s.positionenVollstaendig, s.positionen], [false, []], url);
+    }
+  });
+  await test("Ein Schritt ohne PDF oder aus der Europakammer nimmt dem Vorgang nicht den Stand", async () => {
+    for (const aendere of [p => delete p.fundstelle.pdf_url, p => { p.zuordnung = "EK"; }]) {
+      list = { numFound: 2, cursor: "", documents: [copy(originalPosition), { ...copy(originalPosition), id: "777" }] };
+      aendere(list.documents[1]);
+      const s = await store().speichern(await read()), d = { ...doc(), dipBeratungsstaende: [s] };
+      assert.deepEqual([s.vorgang.beratungsstand, s.positionenVollstaendig, s.positionen], ["Überwiesen", false, []]);
+      assert(client().renderDipBeratungsstand({ ...d, ...H.quellenhinweisFelder(d, d.url) }, d.url).includes("Verfahrensverlauf ist nicht vollständig belegt"));
+    }
+  });
   await test("Bundesratsbeschluss, Fortsetzung und Nachtrag verlieren ihre Institution und Einschraenkung nicht",async()=>{
     // Deklarierter synthetischer Gegenfall, kein neuer amtlicher Bundesratsbeleg.
     const p=list.documents[0];p.zuordnung="BR";p.fundstelle.herausgeber="BR";
-    p.fundstelle.pdf_url="https://dserver.bundestag.de/brp/26/0000-26.pdf";
+    p.fundstelle.pdf_url="https://dserver.bundestag.de/brp/1067.pdf";
     p.fortsetzung=true;p.nachtrag=true;
     const s=await read(),d={...doc(),dipBeratungsstaende:[s]}, dto={...d,...H.quellenhinweisFelder(d,d.url)};
     const html=client().lageSourceRow(dto);

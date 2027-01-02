@@ -7,6 +7,7 @@ const A = require("node:assert/strict"), http = require("node:http");
 Object.assign(process.env, { SUPABASE_URL: "http://127.0.0.1:9", SUPABASE_SERVICE_ROLE_KEY: "nur-lokale-attrappe",
   HELMUT_V3_STORE: "1", HELMUT_STORAGE_BACKEND: "supabase", HELMUT_STORE_CACHE_MS: "0", HELMUT_SUPABASE_TIMEOUT_MS: "3000",
   HELMUT_QUELLEN_ARBEITSFENSTER: "on", HELMUT_SCALABLE_PIPELINE: "on" });
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const S = require("../lib/helmut/storage"), D = require("../lib/helmut/dedup"), R = require("../lib/helmut/roh-quellenstaende");
 const P = require("../lib/helmut/scalable-pipeline"), U = require("../lib/helmut/understanding"), B = require("../lib/helmut/briefing-sachbelege");
 const { neuereBundestagsseite } = require("../lib/helmut/quellenstand-bindung");
@@ -138,7 +139,7 @@ test("Der Quellenabruf reiht genau das Ergebnis zur Auswertung ein", async () =>
   leere(); await speichere(ankuendigung());
   const auftraege = [], items = [ergebnis()];
   const out = await P.HANDLER.source_fetch({ id: "abruf", freshnessWindow: "2026-12-19T00Z", payload: { art: "geteilt", quelle: { id: "fixture-bundestag" } } }, {
-    env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" }, now: () => JETZT, hardeningConfig: () => ({ enabled: false }),
+    env: { HELMUT_SCALABLE_PIPELINE: "on", HELMUT_QUELLEN_ARBEITSFENSTER: "on" }, now: () => JETZT, 
     crawlAllSources: async () => ({ rawItems: structuredClone(items), results: [{ ok: true, items: structuredClone(items) }] }),
     persistRohdokumente: rohitems => S.persistiereRohdokumenteWarteschlange(rohitems, { tagesauswahl: true }),
     ladeRohdokumentStaende: (ids, staende) => S.ladeRohdokumentStaende(ids, staende), klassen: { belege: async () => ({ erlaubt: true, slot: "t" }), gebeFrei: async () => {} },

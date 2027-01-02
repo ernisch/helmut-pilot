@@ -71,8 +71,7 @@ function grundAttrappen(u, w) {
     env: AN,
     klassen: { aktiv: true, belege: async () => ({ erlaubt: true, slot: "isolierter-anbieter-slot" }), gebeFrei: async () => {} },
     now: u.jetzt,
-    hardeningConfig: () => ({ enabled: false, sharedPathDedup: false, sharedPathWindowMs: 0 }),
-    createGate: () => null, sharedLedger: () => null,
+    sharedLedger: () => null,
     // Option B (2026-08-19): der Handler persistiert relational — die Attrappe liefert
     // deterministische rd-Kennungen als NEU eingefuegte Zeilen.
     persistRohdokumente: async items => {

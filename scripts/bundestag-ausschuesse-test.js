@@ -18,6 +18,7 @@
 //
 // Reiner Offline-Test: kein Netz, keine KI, kein DB-Zugriff, kein Datei-Schreiben.
 
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
 const {
   WAHLPERIODE, EINSETZUNGSBESCHLUSS, STAENDIGE_AUSSCHUESSE, VERALTETE_AUSSCHUSSNAMEN,
   AUSSCHUSS_KEYS, AUSSCHUSS_NAMEN, validateSollmenge, ausschussByKey, vergleicheMitSollmenge,

@@ -1444,7 +1444,7 @@ function bindeTeststand(f) {
         A.match(alsKunde(aktuell), /Stand: heute, 14:00 Uhr/);
         paketAusfall = true;
         const ausfall = await leseNormal();
-        A.equal(ausgespielte503, 1, "POSTgREST-503 muss genau beim Kunden-Paketread ankommen");
+        A.equal(ausgespielte503, 5, "POSTgREST-503 muss genau beim Kunden-Paketread ankommen: ein Versuch, vier begrenzte Wiederholungen");
         A.equal(ausfall.body.available, false);
         A.equal(ausfall.body.reason, "tagespaket-nicht-bestaetigt");
         A.equal(ausfall.body.generatedAt, null);

@@ -63,7 +63,7 @@ function attrappe(mode){
     }
     throw Error("unerwarteter Zugriff "+url);
   };
-  const context={require:req,process:{env:{HELMUT_SCALABLE_PIPELINE:"on"}},Buffer,Map,Set,Date,console,
+  const context={require:req,...require("../lib/helmut/redact"),process:{env:{HELMUT_SCALABLE_PIPELINE:"on"}},Buffer,Map,Set,Date,console,
     v3StoreReady:()=>true,v3SkipReason:()=>"offline",supabaseStoreId:"main",supabaseRequest:request,
     RAW_DOCUMENT_BULK_CHUNK:100,RAW_DOC_ID_CHUNK:100,
     V3_RAW_DOCUMENT_COLUMNS:Object.keys(normalized[0]),pickColumns:(row,cols)=>Object.fromEntries(cols.filter(k=>Object.hasOwn(row,k)).map(k=>[k,row[k]]))};
@@ -102,7 +102,7 @@ async function scenario(mode){
     await A.rejects(P.HANDLER.source_fetch({id:"synthetischer-quellenjob",freshnessWindow:"2026-11-13T00Z",payload:{quelle:{id:"quelle-test"}}},{
       env:{HELMUT_SCALABLE_PIPELINE:"on"},now:()=>Date.parse("2026-11-13T04:00:00Z"),
       klassen:{belege:async()=>({erlaubt:true,slot:"synthetisch"}),gebeFrei:async()=>{}},
-      hardeningConfig:()=>({enabled:false}),crawlAllSources:async()=>({rawItems:items,results:[{ok:true}]}),
+      crawlAllSources:async()=>({rawItems:items,results:[{ok:true}]}),
       ladeRohdokumentStaende:async(ids,staende)=>[...archive.values()].map(r=>r.data)
         .filter(r=>ids.includes(r.dokument.id)&&staende[r.dokument.id]===r.quellenHash).map(r=>r.dokument),
       persistRohdokumente:async()=>result,enqueue:async job=>{children.push(job);return {verfuegbar:true,id:"synthetisches-kind",neu:true};}
@@ -121,7 +121,7 @@ async function pruefeArchivTransport(mode) {
     payload: { quelle: { id: "quelle-test" } } }, {
     env: { HELMUT_SCALABLE_PIPELINE: "on" }, now: () => Date.parse("2026-11-13T04:00:00Z"),
     klassen: { belege: async () => ({ erlaubt: true, slot: "synthetisch" }), gebeFrei: async () => {} },
-    hardeningConfig: () => ({ enabled: false }), crawlAllSources: async () => ({ rawItems: items, results: [{ ok: true }] }),
+    crawlAllSources: async () => ({ rawItems: items, results: [{ ok: true }] }),
     ladeRohdokumentStaende: async (ids, staende) => [...archive.values()].map(r => r.data)
       .filter(r => ids.includes(r.dokument.id) && staende[r.dokument.id] === r.quellenHash).map(r => r.dokument),
     persistRohdokumente: persist, enqueue: async job => {
@@ -186,7 +186,7 @@ async function pruefeHibFund() {
   const aktuelleZeile = () => [rows.get(row.id)];
   const run = (input, lesen = request, ladeAktuell = aktuelleZeile, jobLeser = leseAbschluss) => P.HANDLER.source_fetch({
     id: "synthetische-quelle", freshnessWindow: "2026-11-13T00Z", payload: { art: "geteilt", quelle: { id: "fixture" } } }, {
-    env: { HELMUT_SCALABLE_PIPELINE: "on" }, now, hardeningConfig: () => ({ enabled: false }),
+    env: { HELMUT_SCALABLE_PIPELINE: "on" }, now, 
     request: jobLeser, crawlAllSources: async () => ({ rawItems: [input].flat(), results: [{ ok: true, items: [input].flat() }] }),
     persistRohdokumente: persist, ladeRohdokumentStaende: (ids, hashes) => req("./storage").ladeRohdokumentStaende(ids, hashes, {
       ladeAktuell, request: lesen

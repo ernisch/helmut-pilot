@@ -24,6 +24,9 @@ module.exports = function storeResponse(rows, input, options = {}) {
       const current = rows.get(id)[field] ?? null;
       if (expected === "is.null" ? current !== null : expected !== `eq.${current}`) return { status: 200, body: [] };
     }
+  } else if (method === "DELETE") {
+    rows.delete(id);
+    return { status: 204, body: null };
   } else throw new Error(`Nicht implementierter Speichertestaufruf: ${method}`);
   rows.set(id, JSON.parse(JSON.stringify(body.data)));
   return prefer.includes("return=minimal") ? { status: 204, body: null } : { status: 200, body: [{ id }] };

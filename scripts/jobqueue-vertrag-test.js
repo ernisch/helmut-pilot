@@ -577,8 +577,7 @@ async function main() {
   {
     // Der Abrufhandler meldet Erfolg NUR, wenn die Ablage ihn traegt (CLAUDE.md §4.10).
     const d = {
-      hardeningConfig: () => ({ enabled: false, sharedPathDedup: false, sharedPathWindowMs: 0 }),
-      createGate: () => null, sharedLedger: () => null,
+      sharedLedger: () => null,
       crawlAllSources: async () => ({ results: [{ ok: true, sourceId: "q1" }], rawItems: [{ hash: "h1" }] }),
       // Option B: die NEU-Erkennung liegt in der relationalen Ablage (neuIds).
       persistRohdokumente: async () => ({ ok: true, neuIds: ["rd-x"], vorhandene: 0 })
@@ -730,7 +729,6 @@ async function main() {
     const erwarteteKennung = dedup.toRawDocumentRow(rawItem).id;
     let eingereiht = null;
     const basisDeps = {
-      hardeningConfig: () => ({ enabled: false }),
       crawlAllSources: async () => ({ results: [{ ok: true }], rawItems: [rawItem] }),
       // Option B: wie Production — die relationale Persistenz liefert die rd-Kennungen der
       // NEU eingefuegten Zeilen (dieselbe Ableitung wie dedup.toRawDocumentRow).
@@ -836,10 +834,7 @@ async function main() {
       ["eagerUnderstanding", "understanding", "runUnderstandingShadow"],
       ["matching", "matching", "runMatchingShadow"],
       ["decisions", "decisions", "runDecisionShadow"],
-      ["getActiveProfile", "scheduler", "getActiveProfile"],
-      ["hardeningConfig", "google-news-hardening", "googleHardeningConfig"],
-      ["createGate", "google-news-hardening", "createGoogleNewsGate"],
-      ["sharedLedger", "google-news-hardening", "sharedFetchLedger"]
+      ["getActiveProfile", "scheduler", "getActiveProfile"]
     ];
     const fehlende = modulPaare.filter(([, modul, fn]) =>
       typeof require(path.join(ROOT, "lib", "helmut", `${modul}.js`))[fn] !== "function");

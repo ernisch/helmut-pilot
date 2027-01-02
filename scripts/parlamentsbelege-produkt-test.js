@@ -65,9 +65,6 @@ function brandenburgStandAusOriginal(html = fs.readFileSync(WOCHENMELDUNG_DATEI,
   const befund = require("../lib/helmut/brandenburg-landtag-presseartikelstand")
     .standAusRssItem(doc, item, { url, finalUrl:url, http:200, html });
   A.equal(befund.ok, true, befund.reason);
-  const { source_id, source_type, source_name } = doc;
-  A.deepEqual(require("../lib/helmut/brandenburg-landtag-presse-kette").pruefeKettenrohzeile(
-    { source_id, source_type, source_name }, befund.stand, befund.row), { ok:true });
   return D.toRawDocumentRow(befund.row);
 }
 
@@ -216,7 +213,7 @@ async function main(){
     const position = require("./fixtures/dip-vorgangsfakten-amtlich.json").documents[0];
     const verfahrensstand = { vorgangId: position.vorgang_id, titel: position.titel, stand: {
       titel: position.titel, stand: "Überwiesen", dokumentdatum: position.datum,
-      aktualisiert: "2026-09-20T09:00:00+02:00", gelesenAm: "2026-09-20T12:00:00.000Z",
+      aktualisiert: "2026-09-20T09:00:00+02:00", gelesenAm: new Date(Date.now() - 3600000).toISOString(),
       verkuendungen: [{ verkuendungsdatum: "2026-07-29", jahrgang: "2026", heftnummer: "228",
         originalUrl: "https://www.recht.bund.de/eli/bund/BGBl_1/2026/228" }],
       positionenVollstaendig: true, schritte: [{ id: position.id, datum: position.datum, phase: position.vorgangsposition,
@@ -260,7 +257,7 @@ async function main(){
       A(html.includes("BT-Drs. 21/8119") && html.includes("Originaldaten kostenlos bei DIP"));
       A(html.includes("Beratungsstand laut DIP: Überwiesen"));
       A(html.includes(position.fundstelle.pdf_url));
-      A(html.includes("Verkündet am 2026-07-29") && html.includes("BGBl. I 2026 Nr. 228"));
+      A(html.includes("Verkündet am 29.07.2026") && html.includes("BGBl. I 2026 Nr. 228"));
       A(html.includes("https://www.recht.bund.de/eli/bund/BGBl_1/2026/228") && !html.includes("Inkrafttreten"));
       const falsch = structuredClone(shown);
       falsch.dipBeratungsstaende[0].verkuendungen[0].originalUrl += "?fremd";
@@ -710,7 +707,9 @@ async function main(){
       A.equal(M.ergaenze(widerspruch, [], zeit, mandat), widerspruch);
       A.equal(M.ergaenze(ausgang, [], new Date("2026-11-11T12:00:00Z"), mandat), ausgang);
       A.equal(M.ergaenze(ausgang, [], new Date(+zeit + 25 * 3600000), mandat), ausgang);
-      const ergaenzung = text.replace("Mitteilung", "1. Ergänzungsmitteilung\nDie Tagesordnung wird um folgende Tagesordnungspunkte ergänzt.");
+      const ergaenzung = `21. Wahlperiode\n1. Ergänzungsmitteilung\tBerlin, den 5. November 2026\nDie Tagesordnung der 59. Sitzung des Ausschusses für Wirtschaft und Energie am
+Mittwoch, dem 11. November 2026, 10:30 Uhr\nwird um folgenden Tagesordnungspunkt ergänzt\nund wie folgt geändert:\nTagesordnungspunkt 2
+Unterrichtung durch die Bundesregierung\nSynthetischer Testgegenstand\nBT-Drucksache 21/8119`;
       const spaeter = E.tagesordnung(q, { url: dokument.url.replace("fixture.pdf", "ergaenzung.pdf"),
         listedDay: "2026-11-07", listedMeeting: "59", revision: 1, visibility: "nichtoeffentlich" },
       Buffer.from(ergaenzung), [ergaenzung]);
@@ -740,6 +739,77 @@ async function main(){
       A.match(karte.evidence, /02\.12\.26, 10:30 Uhr als geplanten Sitzungsbeginn/);
       A.deepEqual(await karten("2026-11-28T08:00:00Z", fremd), []);
       A.deepEqual(await karten("2026-12-02T12:00:00Z", profile), []);
+    });
+    // Eine Absage zählt nur aus der amtlichen Liste. Freier Text im Original lässt den Termin stehen.
+    const sitzungsradar = async ({ zusatz = "", zeile = "", kopf = "", fuss = "", jetzt = "2026-11-10T08:00:00Z", beginn = "11. November", meldungen = [] } = {}) => {
+      const M = require("../lib/helmut/radar-veroeffentlichungen"), zeit = new Date(jetzt);
+      const html = `<tr><td>6. November 2026</td><td>${zeile}</td><td><a href="${pd().url}">59. Sitzung am Mittwoch, den ${beginn} 2026, 10:30 Uhr – nicht öffentlich${zusatz}</a></td></tr>`;
+      const inhalt = text.replace("11. November", beginn).split("\nVoten angefordert")[0]
+        .replace("\nTagesordnungspunkt 1", () => `${kopf && "\n" + kopf}\nTagesordnungspunkt 1`) + (fuss && "\n" + fuss);
+      const [link] = E.dokumentLinks(q, html);
+      stored = [row(E.baueStand(q, [E.tagesordnung(q, link, Buffer.from(inhalt), [inhalt])], zeit.toISOString(), "a".repeat(64)))];
+      const kontext = await T.leseKontext(profile, { ...deps(), now: () => +zeit });
+      const radar = M.ergaenze({ currentRadarState: { status: "stale", lastUpdated: null }, lageBriefing: { parlamentsKontext: kontext } },
+        meldungen, zeit, profile).currentRadarState;
+      return { sitzung: kontext.belege[0].sitzungen[0], karten: radar.anzeige?.environment.committees || [] };
+    };
+    await test("Eine abgesagte Sitzung erscheint nicht als Termin, wenn die amtliche Liste die Absage nennt", async () => {
+      A.equal((await sitzungsradar()).karten.length, 1);
+      for (const fall of [{ zusatz: " – abgesagt" }, { zusatz: " (entfällt)" }, { zusatz: " - aufgehoben PDF | 91 KB | Tagesordnung" },
+        { zusatz: ", abgesagt." }, { zeile: "Entfällt" }, { zeile: "abgesagt" },
+        // Früher als "bleibt geplant" erwartet. Falsch: Ein verschobener Termin trägt den alten nicht.
+        { zusatz: " – verschoben auf Mittwoch, den 18. November 2026" }, { kopf: "Die Sitzung wurde auf den 11. November 2026 verschoben." }]) {
+        const { sitzung, karten } = await sitzungsradar(fall);
+        A.deepEqual(karten, [], JSON.stringify(fall));
+        A.equal(sitzung.stand, "ungeklaert"); A.equal(sitzung.beginn, null);
+      }
+    });
+    await test("Ein entfallender Tagesordnungspunkt oder eine andere abgesagte Sitzung entfernt den Termin nicht", async () => {
+      for (const fall of [{ zusatz: " – TOP 3 entfällt" }, { zusatz: " (Tagesordnungspunkt 2 abgesetzt, entfällt)" },
+        { kopf: "TOP 3 entfällt." }, { kopf: "In der Sitzung entfällt Tagesordnungspunkt 3." }, { fuss: "Tagesordnungspunkt 2\nentfällt" },
+        { kopf: "Der öffentliche Teil der Sitzung entfällt." }, { zeile: "Die 58. Sitzung wurde abgesagt." }, { kopf: "Die Sitzung am 4. November 2026 entfällt." },
+        { kopf: "Die Sitzung findet statt. Die Anhörung wurde abgesagt." }, { kopf: "Die Sitzung wird nicht abgesagt." }, { kopf: "Die Sitzung entfällt,\nfalls keine Vorlagen eingehen." },
+        { zusatz: " (Ersatz für die entfallene 58. Sitzung)" }, { zusatz: " – nicht öffentlich, eine Anmeldung entfällt" }, { kopf: "Eine Anmeldung\nentfällt" },
+        // Gegenproben der Abnahme vom 01.01.2027, im Titel eines Tagesordnungspunkts und an fester Stelle im Kopf.
+        ...["Absage der Sitzung des Rates der EU und Folgen", "„Die Sitzung des Beirats wurde abgesagt“", "Die Sitzung des Beirats wurde abgesagt.", "Die Sitzung des Ausschusses für Gesundheit entfällt.",
+          "Die Sitzung ist nicht öffentlich, eine Anmeldung entfällt."].flatMap(satz => [{ kopf: satz }, { fuss: satz }]),
+        { fuss: "Die Sitzung entfällt." },
+        // Zweite Abnahme: Teilabsagen und umbrochene Zeilen.
+        { kopf: "Der öffentliche Teil der\nSitzung entfällt." }, { kopf: "Die gemeinsame\nSitzung entfällt." },
+        { zusatz: " – Anhörung: entfällt" }, { zusatz: " – öffentlicher Teil: abgesagt" }, { zusatz: " – gemeinsame Sitzung entfällt" }, { zusatz: " – nicht abgesagt" },
+        { zeile: "Anhörung entfällt" }
+        ]) {
+        const { sitzung, karten } = await sitzungsradar(fall);
+        A.equal(karten.length, 1, JSON.stringify(fall));
+        A.equal(sitzung.stand, "geplant");
+      }
+    });
+    await test("Ein Satz im Kopf des Originals zur ganzen Sitzung entfernt den Termin", async () => {
+      for (const fall of [{ kopf: "Die Sitzung entfällt." }, { kopf: "– ABGESAGT –" }]) {
+        const { sitzung, karten } = await sitzungsradar(fall);
+        A.deepEqual(karten, [], JSON.stringify(fall));
+        A.equal(sitzung.beginn, null);
+      }
+    });
+    await test("Kurz vor Beginn bleibt die Sitzung vor neueren Fachoriginalen, weit vorher steht sie dahinter", async () => {
+      const meldungen = Array.from({ length: 4 }, (_, i) => ({ segment: "committees", sourceUrl: `https://example.invalid/fachoriginal-${i}`,
+        publishedAt: "2026-11-10T07:00:00.000Z" }));
+      const istSitzung = k => k.beobachtungsBeleg?.art === "geplanter-ausschusstermin";
+      for (const jetzt of ["2026-11-10T08:00:00Z", "2026-11-25T10:00:00Z"]) {
+        const beginn = jetzt < "2026-11-20" ? "11. November" : "2. Dezember";
+        const { karten } = await sitzungsradar({ jetzt, beginn, meldungen });
+        A.equal(karten.length, 3); A.deepEqual(karten.map(istSitzung), [true, false, false], jetzt);
+      }
+      const fern = { jetzt: "2026-11-20T08:00:00Z", beginn: "2. Dezember" };
+      A.equal((await sitzungsradar({ ...fern, meldungen })).karten.some(istSitzung), false);
+      // Auch bei drei nahen Sitzungen bleibt ein Platz für das neueste Fachoriginal. Ohne Fachoriginal erscheinen alle drei.
+      const M = require("../lib/helmut/radar-veroeffentlichungen"), jetzt = new Date("2026-11-10T08:00:00Z");
+      const nahe = [11, 12, 16].map(tag => ({ segment: "committees", sourceUrl: `https://www.bundestag.de/resource/blob/${tag}/to.pdf`, publishedAt: "2026-10-20",
+        beobachtungsBeleg: { art: "geplanter-ausschusstermin", beginn: `2026-11-${tag}T09:30:00.000Z` } }));
+      const radar = liste => M.ergaenze({ currentRadarState: { status: "stale", lastUpdated: null } }, liste, jetzt).currentRadarState.anzeige.environment.committees;
+      A.deepEqual(radar([...nahe, ...meldungen]), [nahe[0], nahe[1], meldungen[0]]); A.deepEqual(radar(nahe), nahe);
+      const alt = [{ ...meldungen[0], publishedAt: "2026-11-01T07:00:00.000Z" }];
+      A.deepEqual((await sitzungsradar({ ...fern, meldungen: alt })).karten.map(istSitzung), [false, true]);
     });
     await test("Falscher Namespace, geaenderter Hash, Zukunft und Zeitkonflikt werden unbekannt",async()=>{
       for(const change of [r=>r.id="fremd",r=>r.data.documents[0].meetings[0].day="2026-11-12",r=>{
@@ -1140,8 +1210,43 @@ async function main(){
         const ctx=await T.leseKontext(profile,options),p=ctx.belege.find(b=>b.art==="plenum"),cal=ctx.belege.find(b=>b.art==="kalender");
         A.equal(p.sitzungen.length,4);A(p.sitzungen.every(m=>m.tops.length===0));A.equal(p.sitzungszuordnung,"unbekannt");
         A.equal(cal.termine[0].von,"2026-11-23");A.equal(cal.termine[0].bisExklusiv,"2026-11-28");A.equal(cal.termine[0].ganztags,true);
-        const h=client().renderParlamentsKontext(ctx);A(h.includes("Ende exklusiv"));A(h.includes("Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt"));
+        const h=client().renderParlamentsKontext(ctx);A(h.includes("Sitzungswoche 23.11.2026 bis 27.11.2026; geplant."));A(!/exklusiv|\d{4}-\d\d-\d\d[T<\s]/.test(h));A(h.includes("Zuordnung dieser Drucksache zu einem einzelnen Sitzungstag oder TOP nicht bestätigt"));
         const raw=(await T.mitGespeichertenStaenden([doc()],options))[0];A(!raw.parlamentsOriginalbelege.some(b=>b.art==="kalender"));
+      }finally{require.cache[seedPath].exports=currentSeed;}
+    });
+    await test("Komplettdatei und Einzeltag: Jede Plenarsitzung trägt ihre eigene Nummer, im Zweifel keine",async()=>{
+      const pq=E.QUELLEN[3],currentSeed=require.cache[seedPath].exports,basis="https://www.bundestag.de/resource/blob/";
+      require.cache[seedPath].exports={...currentSeed,BUNDESTAG_TERMINE_NUTZUNGSBELEGE:[approval,{...approval,id:pq.id,url:pq.url}]};
+      try{
+        const sitzung=(n,tag,uhr=9)=>`${n}. Sitzung des Deutschen Bundestages\nam Dienstag, dem ${tag}. November 2026, ${uhr} Uhr`;
+        const lies=(liste)=>{
+          const html=liste.map(d=>`<a href="${basis}${d.pfad}">${d.text}</a>`).join(""),links=E.dokumentLinks(pq,html);
+          const docs=links.map((l,i)=>{const seite="Tagesordnung Stand: 12. November 2026\n"+liste[i].sitzungen.join("\n")+"\nDrucksache 21/8119";
+            return E.tagesordnung(pq,l,Buffer.from("%PDF-"+i),[seite]);});
+          return E.baueStand(pq,docs,new Date(now()).toISOString(),"a".repeat(64));
+        };
+        const zeige=async liste=>{
+          const s=lies(liste);
+          const ctx=await T.leseKontext(profile,{...deps(),katalog:()=>katalog([q,pq]),request:async(endpoint)=>
+            new URL(endpoint,"https://offline.invalid").searchParams.get("p_quellen").slice(1,-1).split(",").filter(id=>id===pq.id).map(id=>({...row(s),source_id:id,rang:1}))});
+          const b=ctx.belege.find(b=>b.art==="plenum");
+          return {b,html:client().renderParlamentsKontext(ctx),kurz:b.sitzungen.map(m=>[m.kennung,m.stand,m.beginn])};
+        };
+        const komplett={pfad:"1/Tagesordnung-komplett.pdf",text:"Tagesordnung komplett (110. - 112. Sitzung)",sitzungen:[sitzung(110,24,13),sitzung(111,25),sitzung(112,26)]};
+        const einzel={pfad:"2/Tagesordnung-tagesaktuell-Mi-.pdf",text:"Tagesordnung Mittwoch (110. Sitzung)",sitzungen:[sitzung(110,24,13)]};
+        const soll=[["110|2026-11-24","geplant","2026-11-24T12:00:00.000Z"],["111|2026-11-25","geplant","2026-11-25T08:00:00.000Z"],["112|2026-11-26","geplant","2026-11-26T08:00:00.000Z"]];
+        for(const liste of [[komplett],[komplett,einzel],[einzel,komplett]]){
+          const {kurz,html}=await zeige(liste);A.deepEqual(kurz.sort(),soll,liste.length+" Dateien");
+          A.equal((html.match(/Sitzung 112;/g)||[]).length,1);A.equal((html.match(/Sitzung 110;/g)||[]).length,1);
+        }
+        // Der Linktext nennt Sitzungen, die im Dokument nicht stehen: keine Nummer, kein Termin.
+        const fremd=await zeige([{...komplett,text:"Tagesordnung komplett (114. - 116. Sitzung)"}]);
+        A(fremd.kurz.every(([kennung,stand,beginn])=>!/^\d/.test(kennung)&&stand==="ungeklaert"&&beginn===null));A(!/Sitzung 11\d;/.test(fremd.html));
+        // Komplettdatei und Einzeltag nennen für denselben Tag verschiedene Nummern oder Zeiten.
+        const nummer=await zeige([komplett,{...einzel,text:"Tagesordnung Mittwoch (109. Sitzung)",sitzungen:[sitzung(109,24,13)]}]);
+        A.deepEqual(nummer.kurz.filter(k=>k[0].endsWith("2026-11-24")),[["offen|2026-11-24","ungeklaert",null]]);
+        const uhrzeit=await zeige([komplett,{...einzel,sitzungen:[sitzung(110,24,10)]}]);
+        A.deepEqual(uhrzeit.kurz.filter(k=>k[0].endsWith("2026-11-24")),[["110|2026-11-24","ungeklaert",null]]);
       }finally{require.cache[seedPath].exports=currentSeed;}
     });
     await test("Nummern-/Fassungskonflikt zeigt Originalangaben, aber keine aktuelle Frist",async()=>{
@@ -1344,7 +1449,7 @@ async function main(){
         A(state.text.includes("Einbringende Fraktionen: CDU/CSU, SPD"));
         A(state.text.includes("Originaldaten kostenlos bei DIP"));
         A(state.text.includes("Beratungsstand laut DIP: Überwiesen"));
-        A(state.text.includes("Verkündet am 2026-07-29") && state.text.includes("BGBl. I 2026 Nr. 228"));
+        A(state.text.includes("Verkündet am 29.07.2026") && state.text.includes("BGBl. I 2026 Nr. 228"));
         A(state.originalLinks.includes("https://www.recht.bund.de/eli/bund/BGBl_1/2026/228"));
         A(state.text.includes("Beschluss 207/2026") && state.originalLinks.includes(havel.url));
         A(state.text.includes("PARDOK-Datensatz") && state.originalLinks.includes(pardokBeleg.pardok.lizenzUrl));

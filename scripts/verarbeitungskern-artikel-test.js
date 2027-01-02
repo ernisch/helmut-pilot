@@ -36,7 +36,7 @@ async function test(name, fn) {
   await test("Quellenabruf reiht je Artikelversion einen globalen Einzelauftrag ein", async () => {
     const jobs = [];
     const r = await P.HANDLER.source_fetch({ id: "quelle", freshnessWindow: "2026-11-13T00Z", payload: { quelle: { id: "synthetisch" } } }, deps({
-      hardeningConfig: () => ({ enabled: false }), crawlAllSources: async () => ({ rawItems: docs, results: [{ ok: true }] }),
+      crawlAllSources: async () => ({ rawItems: docs, results: [{ ok: true }] }),
       persistRohdokumente: async () => ({ ok: true, neuIds: docs.map(d => d.id), bestaetigteIds: docs.map(d => d.id), quellenstaende: hashes }),
       enqueue: async j => { jobs.push(j); return { verfuegbar: true, id: "kind", neu: true }; }
     }));
@@ -48,7 +48,7 @@ async function test(name, fn) {
   await test("Teilpersistenz trennt ersten defekten Artikel von bestaetigten Nachbarn und spaeterer Erholung", async () => {
     const q = erzeugeSpeicherWarteschlange({ now: () => now }); let broken = true;
     const source = { id: "quelle-teilweise", freshnessWindow: "2026-11-13T00Z", payload: { quelle: { id: "synthetisch" } } };
-    const d = deps({ hardeningConfig: () => ({ enabled: false }),
+    const d = deps({ 
       crawlAllSources: async () => ({ rawItems: docs, results: [{ ok: true }] }), enqueue: q.enqueue,
       persistRohdokumente: async () => {
         const good = broken ? docs.slice(1) : docs;
@@ -77,7 +77,7 @@ async function test(name, fn) {
   await test("Teilpersistenz verliert bei einzelner unklarer Einreihung keine weiteren Kinder", async () => {
     const tried = [];
     await assert.rejects(P.HANDLER.source_fetch({ id: "quelle", freshnessWindow: "2026-11-13T00Z", payload: { quelle: { id: "synthetisch" } } }, deps({
-      hardeningConfig: () => ({ enabled: false }), crawlAllSources: async () => ({ rawItems: docs, results: [{ ok: true }] }),
+      crawlAllSources: async () => ({ rawItems: docs, results: [{ ok: true }] }),
       persistRohdokumente: async () => ({ ok: true, neuIds: docs.map(d => d.id), bestaetigteIds: docs.map(d => d.id), quellenstaende: hashes }),
       enqueue: async j => { tried.push(j); if (tried.length === 1) throw Error("Unklarer Schreibausgang");
         return { verfuegbar: true, id: "kind", neu: true }; }

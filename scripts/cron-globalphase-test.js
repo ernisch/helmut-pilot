@@ -36,9 +36,9 @@ const ROOT = path.join(__dirname, "..");
 process.env.HELMUT_OEFFENTLICHE_AUFTRAEGE = "on";
 const G = require(path.join(ROOT, "lib", "helmut", "cron-globalphase.js"));
 const F = require(path.join(ROOT, "lib", "helmut", "cron-fairness.js"));
-const GN = require(path.join(ROOT, "lib", "helmut", "google-news-hardening.js"));
+const GN = require(path.join(ROOT, "lib", "helmut", "quellen-abrufgrenze.js"));
 const { istGdeltQuelle } = require(path.join(ROOT, "lib", "helmut", "gdelt-suche.js"));
-const suchweg = (s) => GN.isGoogleNewsSource(s) || istGdeltQuelle(s);
+const suchweg = istGdeltQuelle;
 
 let pass = 0;
 let fail = 0;
@@ -273,8 +273,8 @@ function baueWelt({ profile, uhr, dokumenteJeQuelle = 2, defekteQuellen = [], de
         return {
           results, rawItems,
           checkedSources: checked, successfulSources: ok, failedSources: failed,
-          newCandidateItems: rawItems.length, skippedSources: 0, circuitOpenSources: 0,
-          sharedSkippedSources: sharedSkipped, retriesTotal: 0, googleGate: null, googleUrlResolution: null
+          newCandidateItems: rawItems.length, skippedSources: 0,
+          sharedSkippedSources: sharedSkipped, retriesTotal: 0
         };
       }
     },
@@ -353,7 +353,6 @@ function baueWelt({ profile, uhr, dokumenteJeQuelle = 2, defekteQuellen = [], de
       },
       persistRawDocumentsDeduped: async () => ({ skipped: true }),
       v3StoreEnabled: () => true,
-      listCrawlRuns: async () => welt.crawlRuns.slice(0, 20),
       saveCrawlRun: async (run) => {
         uhr.vor(K.telemetrieMs);
         const gespeichert = { ...run, createdAt: new Date(uhr.jetzt()).toISOString() };
@@ -593,6 +592,7 @@ function sechsProfile() {
     // Ausfuehrung garantiert jedoch keinen vollstaendigen Abruf. Die echte
     // Deadline muss unabhaengig von der Planreihenfolge vor dem Netz stoppen.
     let netzaufrufe = 0;
+require("./fixtures/abbau-e-altbestand").imKatalog(); // Testdaten: Quellen, die Schritt E aus dem Katalog nahm.
     const gestoppt = await require(path.join(ROOT, "lib/helmut/crawler.js")).crawlAllSources([
       { id: "fixture-frist", name: "Deklarierte Offlinequelle", active: true,
         crawlMethod: "rss", url: "https://example.test/feed.xml" }
@@ -666,9 +666,9 @@ function sechsProfile() {
       const name = "Beispiel Mandat " + String.fromCharCode(65 + index);
       relational.packages.push({ id: paket, key: "profil-" + mandat.id, status: "active" });
       relational.packagePaths.push({ package_id: paket, retrieval_path_id: weg });
-      relational.retrievalPaths.push({ id: weg, legacy_source_id: id, method: "googlenews_search",
-        activation_mode: "auto", status: "healthy", publisher_id: "aggregator-google-news",
-        url: "https://news.google.com/rss/search?q=" + encodeURIComponent('"' + name + '"') });
+      relational.retrievalPaths.push({ id: weg, legacy_source_id: id, method: "rss",
+        activation_mode: "auto", status: "healthy", publisher_id: "aggregator-gdelt",
+        url: require("../lib/helmut/gdelt-suche").suchadresse('"' + name + '"') });
     }
     const welt = baueWelt({ profile, uhr, relationaleQuellen: relational });
     const scheduler = ladeScheduler(welt.doubles);

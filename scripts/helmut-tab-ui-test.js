@@ -468,7 +468,20 @@ check("Lage Detail behauptet kein „Neu“ ohne belegten Zeitpunkt; ein belegte
     && ["data-dip-beratungsstand", "Kein gespeicherter Abrufbeleg vorhanden", "Verfahrensverlauf ist nicht vollständig belegt", "DIP-Vorgang 342265"].every(t => zu.includes(t)));
   check("Lage Detail: bekannter und fehlender Beratungsstand werden offen benannt",
     blatt([stand("Überwiesen")])[0].includes("Beratungsstand: Überwiesen. Spätere Änderungen sind nicht bestätigt.")
+    && blatt([{ ...stand("Überwiesen"), gelesenAm: "2027-01-02T05:00:00.000Z" }])[0].includes("Beratungsstand: Überwiesen (gelesen am 02.01.2027, 06:00 Uhr). Spätere")
     && blatt([])[0].includes("Spätere Änderungen") === false);
+
+  // Briefing 01.01.2027: Vorbehalte und Profilblock standen mehrfach auf einer Seite.
+  const hauptvorgang = { id: "vg-dip", vorgangId: "vg-dip", title: "Testvorgang", sourceName: "DIP Bundestag", sourceUrl: url, sourceCount: 1,
+    dipBeratungsstaende: [stand("unbekannt")] };
+  api.setBriefing({ currentHelmutState: { status: "fresh", primaryItem: hauptvorgang, items: [hauptvorgang] } });
+  const seite = api.render(), wieOft = text => seite.split(text).length - 1;
+  check("Briefing: allgemeine DIP-Vorbehalte stehen einmal am Seitenende, der eigene Stand einmal am Vorgang",
+    wieOft("Spätere Änderungen sind nicht bestätigt.") === 1 && wieOft("data-dip-seitenhinweis") === 1
+    && wieOft("Beratungsstand laut DIP: unbekannt. Verlauf unvollständig.") === 1 && wieOft("DIP-Vorgang 342265") === 1);
+  check("Briefing: das Mandatsprofil steht genau einmal", wieOft("ui-mandate-context") === 1);
+  api.setBriefing({ currentHelmutState: { status: "fresh", primaryItem: { ...hauptvorgang, dipBeratungsstaende: undefined }, items: [] } });
+  check("Briefing ohne DIP-Angaben trägt keinen DIP-Hinweis", !api.render().includes("data-dip-seitenhinweis"));
 }
 
 const profilbezug = require("../lib/helmut/lage-profilbezug");
@@ -748,6 +761,25 @@ api.setBriefing({ currentHelmutState: { ...fullState, versorgung: { version: 1, 
   abrufabdeckung: { geplant: 70, bestaetigt: 45, geliefert: 60 }, informationsluecken: ["Synthetischer Bereich"] } } });
 check("Briefing nennt weder Quellenzahlen noch Namen fehlender Bereiche",
   !/fälligen|von 70|Synthetischer Bereich/.test(api.render()));
+// Amtlicher Termin: am wichtigsten Vorgang und an jeder weiteren Karte, nur künftig, aktuell belegt und mit amtlichem Link.
+{
+  const in2Tagen = new Date(Date.now() + 2 * 864e5).toISOString(), ebenGelesen = new Date(Date.now() - 36e5).toISOString();
+  const termin = { beginn: in2Tagen, gelesenAm: ebenGelesen, url: "https://www.bundestag.de/resource/blob/9048/TO-48.pdf",
+    text: "Mittwoch, 13.01., 9:30 Uhr: Ausschuss für Arbeit und Soziales berät Drucksache 21/1234 (TOP 3)", beleg: "laut amtlicher Tagesordnung, gelesen am 12.01." };
+  const html = mehr => api.hero({ ...fullState, primaryItem: { ...fullState.primaryItem, naechsterTermin: { ...termin, ...mehr } } });
+  check("Hauptvorgang: Termin steht sichtbar vor dem Aufklapper, mit Link zur Tagesordnung",
+    html().indexOf(termin.text) > 0 && html().indexOf(termin.text) < html().indexOf("<details") && html().includes(`href="${termin.url}"`));
+  check("Der Termin nennt Grundlage und Lesetag", html().includes(`${termin.text}, laut amtlicher Tagesordnung, gelesen am 12.01. <a`));
+  for (const [name, mehr] of [["ohne Angabe der Grundlage", { beleg: null }], ["Lesezeit in der Zukunft", { gelesenAm: in2Tagen }], ["begonnene Sitzung", { beginn: new Date(Date.now() - 1000).toISOString() }], ["Stand älter als ein Tag", { gelesenAm: new Date(Date.now() - 25 * 36e5).toISOString() }],
+    ["fremde Adresse", { url: "https://www.bundestag.de.example.test/resource/blob/9048/TO-48.pdf" }], ["ohne Lesezeit", { gelesenAm: null }], ["fremde Adresse zum neuen Beginn", { beginnUrl: "https://example.test/a.pdf" }]])
+    check(`Kein Termin auf der Karte: ${name}`, !html(mehr).includes("data-naechster-termin"));
+  const mitteilung = "https://www.bundestag.de/resource/blob/9049/TO-48-1.pdf";
+  check("Ein geänderter Beginn verlinkt Tagesordnung und Mitteilung", [termin.url, mitteilung].every(u => html({ beginnUrl: mitteilung }).includes(`href="${u}"`)) && !html().includes("neuen Beginn"));
+  const quelle = { name: "DIP Bundestag", url: "https://dserver.bundestag.de/btd/21/012/2101234.pdf", publishedAt: ebenGelesen };
+  api.setBriefing({ currentHelmutState: { ...fullState, items: [] }, items: [{ id: "item-vg-t", vorgangId: "vg-t", decision: "Beobachten", finalScore: 50, title: "Beispielrente stärken",
+    summary: "Die Fraktion fordert eine Stärkung der Beispielrente.", url: quelle.url, linkType: "direct", sources: [quelle], primarySource: quelle, naechsterTermin: termin }] });
+  check("Weitere Karte nennt den Termin genau einmal", api.render().split(termin.text).length === 2);
+}
 console.log(`\n${passed}/${passed + failed} Helmut-Tab-UI-Assertions erfolgreich.`);
 if (failed > 0) { console.error(`FEHLGESCHLAGEN: ${failed}`); process.exit(1); }
 

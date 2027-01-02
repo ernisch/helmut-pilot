@@ -511,8 +511,8 @@ abschnitt("B5 · Externe Blocker bleiben ehrlich ausgewiesen");
 check("B5.1 OP-15 (Google-Drosselung) ist in der Belegdatei als offener Blocker benannt",
   fs.readFileSync(path.join(ROOT, "docs/betrieb/op30-zielarchitektur-2026-08-13.md"), "utf8")
     .includes("OP-15"));
-check("B5.2 Die Anbietersteuerung setzt fuer Google eine konservative Rate ohne Anbieterzusage",
-  require(path.join(ROOT, "lib/helmut/anbieter-steuerung")).STANDARD_GRENZEN.google.minute > 0);
+check("B5.2 Die Anbietersteuerung setzt je Quellenhost eine konservative Rate ohne Anbieterzusage",
+  require(path.join(ROOT, "lib/helmut/anbieter-steuerung")).STANDARD_GRENZEN.quelle.minute > 0);
 
 console.log(`\n== ERGEBNIS ==\nPASS ${pass}  FAIL ${fail}  (gesamt ${pass + fail})`);
 console.log("EINORDNUNG: Rechenmodell aus Production-Messwerten (P) — KEIN Production-Beweis");
