@@ -205,6 +205,25 @@ function setup(profile, pool, { matches = null, docs = null } = {}) {
       A(P.bewerte(F.positive.find(k => k.id === "ko-region"), { constituency: "Testkreis Nord" }).gewicht
         > P.bewerte(regional, { state: "Niedersachsen" }).gewicht);
     });
+    await test("Vorlagen aus dem Kern des eigenen Ausschusses haben einen Fachbezug, fremde nicht", () => {
+      const faelle = {
+        "Arbeit und Soziales": ["Wartezeiten in den Jobcentern", "Gesetz zur Stärkung der Betriebsrenten", "Erwerbsminderung und Zurechnungszeit",
+          "Alterssicherung der Selbstständigen", "Modernisierung der gesetzlichen Unfallversicherung", "Änderung des Betriebsverfassungsgesetzes",
+          "Ausgleichsabgabe für schwerbehinderte Menschen", "Änderung des Behindertengleichstellungsgesetzes"],
+        "Digitales und Staatsmodernisierung": ["Bericht zum Stand der Registermodernisierung", "Rechenzentren in kommunaler Hand", "Mobilfunkausbau auf dem Land",
+          "Änderung des Telekommunikationsgesetzes", "Änderung des Onlinezugangsgesetzes", "Viertes Bürokratieentlastungsgesetz",
+          "Einsatz von Künstlicher Intelligenz in Behörden", "Marktüberwachung von Systemen der Künstlichen Intelligenz"],
+        "Finanzausschuss": ["Entwurf eines Jahressteuergesetzes 2027", "Anhebung des Grundfreibetrags", "Bekämpfung der Geldwäsche", "Personal der Zollverwaltung"]
+      };
+      for (const [ausschuss, titel] of Object.entries(faelle)) for (const headline of titel) {
+        A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).belege[0]?.art, "haupt", headline);
+        for (const fremd of Object.keys(faelle)) if (fremd !== ausschuss)
+          A.equal(P.bewerte({ headline }, { committees: [fremd] }).passt, false, `${fremd}: ${headline}`);
+      }
+      for (const [ausschuss, headline] of [["Arbeit und Soziales", "Behinderung der Justiz bei Ermittlungen"],
+        ["Finanzausschuss", "Neue Zölle auf Stahl aus Drittstaaten"], ["Digitales und Staatsmodernisierung", "Handelsregister in Kiel geschlossen"]])
+        A.equal(P.bewerte({ headline }, { committees: [ausschuss] }).passt, false, headline);
+    });
     await test("Industrieenergie wird als indirekter Bezug erhalten, private Heizkosten bleiben ohne Fachbezug", () => {
       const p = { focusTopics: ["Industriearbeitsplätze"] };
       const indirect = P.bewerte(F.positive.find(k => k.id === "ko-indirekt"), p);
