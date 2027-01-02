@@ -278,6 +278,39 @@ test("Im Zweifel das ganze Dokument als Auszug: zitierte Frage, Satz aus der Anf
 });
 const VORBEMERKUNG_SATZ = "Aus Sicht der Fragesteller ist der Zustand in Fallgruppe 1 seit Jahren unbefriedigend und nicht hinreichend untersucht.";
 
+test("Anlagen gehören nie zu einer Antwort; leere Antworten, fremde Ansagen, Zusatzfragen und Zitate ergeben den Auszug", () => {
+  const SATZ = "Nach Zählung der Verbände gelten 5 000 öffentliche Anlagen als gesperrt.", FRAGEN = ["1. Wie viele Brunnen sind defekt?", "2. Welche Mittel stellt der Bund für Brunnen bereit?"];
+  const bau = (r1, r2, nach = []) => { const d = F.antwortAus(NUMMER, [{ f: FRAGEN[0] }, { r: r1 }, { f: FRAGEN[1] }, { r: r2 }, ...nach.map(r => ({ r }))], { vorbemerkung: SATZ }); return gliederung("Antwort", d.text, d.anfrage); };
+  const A1 = "Gemeldet sind 86 defekte Brunnen in allen Ländern.", A2 = "Es stehen 20 Millionen Euro bereit.", ROT = { ok: false, grund: "fragen-und-antworten-nicht-eindeutig" };
+  for (const kopf of ["Anlage", "Anlagen", "A n l a g e", "A n l a g e n", "Anlage 1", "Anlage 1: Gesperrte Brunnen", "Anlage 1 (zu Frage 1)", "Anlage zu Frage 1", "Anlage zur Kleinen Anfrage 21/8800", "Anlage 1 zur Antwort auf Frage 1", "Anlagen 1 bis 3", "Anlage Brunnen je Land", "Anhang", "Übersicht zu Frage 1"]) {
+    const g = bau(A1, A2, [kopf, "Gemeldet wurden insgesamt 900 gesperrte Brunnen in Bayern."]);
+    assert.equal(g.ok, true, kopf); assert.ok(!g.teile.some(t => /900/u.test(t.text)), kopf); assert.match(g.teile.at(-1).text, /20 Millionen/u);
+    if (kopf !== "Übersicht zu Frage 1") assert.deepEqual(bau(`${A1}\n${kopf}\nGemeldet wurden insgesamt 900 gesperrte Brunnen in Bayern.`, A2), ROT, `${kopf} zwischen zwei Antworten`);
+  }
+  assert.deepEqual(bau(`${A1}\nÜbersicht zu Frage 2\nGemeldet wurden 900 Brunnen.`, A2), ROT); assert.deepEqual(bau(A1, "Es stehen 20 Millionen Euro\nAnlage 1\nbereit."), ROT, "Anlage mitten im Satz");
+  for (const r of ["Gefördert werden auch die technischen\nAnlagen zur Aufbereitung in 86 Gemeinden.", "Die Zahlen sind der beigefügten\nAnlage zu entnehmen.", "Das Programm läuft.\nAnlagen werden nicht gesondert erfasst."]) assert.equal(bau(r, A2).ok, true, r);
+  for (const [r1, name] of [["–", "leere Antwort"], ["Die Beantwortung erfolgt gemeinsam mit Frage 2.", "fremde Ansage"], [`Die Fragesteller schreiben: „${SATZ}“ ${A1}`, "Zitat mit Einleitung"], [`${SATZ}\n${A1}`, "erster Satz nach dem Titel"],
+    ["Gemeldet sind 86\n* Angabe der Verbände: 5 000.\nBrunnen.", "Fußnote mit Stern"], ["Gemeldet sind 86¹\n¹ Angabe der Verbände: 5 000.\nBrunnen.", "hochgestellte Fußnote"], ["Gemeldet sind 86\n1 vgl. Angabe der Verbände: 5 000.\nBrunnen.", "Fußnote mit vgl."]])
+    assert.deepEqual(bau(r1, A2), ROT, name);
+  assert.deepEqual(bau(A1, A2, ["3. Bitte die 9 000 Beschwerden je Land auflisten.", "Eine Liste liegt nicht vor."]), ROT, "Zusatzfrage ohne Fragezeichen");
+  const d = F.antwortAus(NUMMER, [{ f: FRAGEN[0] }, { f: FRAGEN[1] }, { r: "Aufgrund des Sachzusammenhangs werden die Fragen 1 und 2 gemeinsam beantwortet." }, { r: A2 }]);
+  assert.deepEqual(zuordnung(gliederung("Antwort", d.text, d.anfrage)), ["1 und 2"]);
+});
+
+test("Ministerien und Kabinett zählen als Regierung; eine Verneinung gilt nur für ihren eigenen Satzteil", () => {
+  const A = "BT-Drs. 21/9001, ", texte = ["Die Bundesregierung plant nicht, Mittel für Brunnen in Gemeinden zu kürzen.", "Auf Großstädte entfallen keine Mittel, 54 Prozent der Bewilligungen entfallen auf kleine Gemeinden.",
+    "Die Förderung wurde verlängert, da die Mittel bisher nicht ausgeschöpft wurden.", "Es ist nicht vorgesehen, 20 Millionen Euro für Brunnen in Gemeinden einzusparen.", "Die Fragesteller gehen von 7 000 gesperrten Brunnen aus. Das trifft nicht zu.",
+    "Die Bundesregierung setzt sich dafür ein, Haushalte mit geringem Einkommen bei der Sanierung zu entlasten.", "Der Abschlussbericht liegt noch nicht vor."];
+  const absaetze = [{ sprecher: "Fragesteller", text: "Nach Angaben der Verbände sind 5 000 Anlagen gesperrt.", fundstelle: A + "Vorbemerkung der Fragesteller" }, ...texte.map((text, i) => ({ sprecher: "Bundesregierung", text, fundstelle: `${A}Antwort auf Frage ${i + 1}` }))];
+  const ok = (text, nr) => Boolean(P.pruefe({ kanal: "rede", text: `${text}${nr ? ` (${A}Antwort auf Frage ${nr})` : ""}.`, belege: [{ title: "Brunnen", excerpt: "x", absaetze }] }));
+  for (const wer of ["Laut Kabinett sind", "Laut Bundesministerium für Umwelt sind", "Nach Angaben des Finanzministeriums sind", "Das BMAS zählt", "Das Ministerium nennt", "Die Bundesumweltministerin nennt", "Der Bundeskanzler nennt", "Die Staatssekretärin nennt", "Der Bund zählt"])
+    assert.equal(ok(`${wer} 5 000 Anlagen gesperrt`), false, wer);
+  for (const [text, nr] of [["Die Bundesregierung plant, Mittel für Brunnen in Gemeinden zu kürzen", 1], ["54 Prozent der Bewilligungen entfallen nicht auf kleine Gemeinden", 2], ["54 Prozent der Mittel entfallen auf Großstädte", 2], ["Die Mittel wurden bisher ausgeschöpft", 3], ["Die Förderung wurde nicht verlängert", 3],
+    ["20 Millionen Euro für Brunnen in Gemeinden werden eingespart", 4], ["Es sind 7 000 Brunnen gesperrt", 5], ["Die Bundesregierung setzt sich nicht dafür ein, Haushalte mit geringem Einkommen bei der Sanierung zu entlasten"]]) assert.equal(ok(text, nr), false, text);
+  for (const [text, nr] of [["Die Bundesregierung plant nicht, Mittel für Brunnen in Gemeinden zu kürzen", 1], ["54 Prozent der Bewilligungen entfallen auf kleine Gemeinden", 2], ["Die Förderung wurde verlängert", 3], ["Der Abschlussbericht fehlt", 7], ["Nach Angaben der Verbände sind 5 000 Anlagen gesperrt"],
+    ["Die Bundesregierung darf die Gemeinden bei der Sanierung nicht allein lassen"]]) assert.equal(ok(text, nr), true, text);
+});
+
 test("Urheber, Verneinung und beide Zitierweisen: Was der Entwurf zuschreibt, muss genau dort stehen", () => {
   const A = "BT-Drs. 21/9001, ", absaetze = [["Fragesteller", "Nach Angaben der Verbände sind 5 000 Brunnen gesperrt.", "Vorbemerkung der Fragesteller"], ["Fragesteller", "Wie viele Brunnen sind defekt?", "Frage 1"],
     ["Bundesregierung", "Der Bundesregierung liegen keine Zahlen vor. Sie plant keine Kürzung der Mittel.", "Antwort auf Frage 1"], ["Bundesregierung", "Der Bund stellt 20 Millionen Euro bereit.", "Antwort auf Frage 2"]]
@@ -305,6 +338,10 @@ test("Zweiter Abruf, Frist und Speicher: fehlende Anfrage ergibt den Auszug, ein
     u.deps.reserviere = o => o.schluessel === schluessel ? new Promise(() => {}) : vorher(o);
     assert.deepEqual(await hole(u), { ok: false, grund: "abruf-zeit" }); assert.ok(performance.now() - ab < 1500); assert.equal(u.abrufe.length, 0);
   }
+  V.leere();
+  const langsam = dip(treffer(LANG.text)), sofort = langsam.fetch;
+  langsam.fetch = async (...a) => { await new Promise(r => setTimeout(r, 130)); return sofort(...a); };
+  assert.deepEqual(await hole(langsam), { ok: false, grund: "abruf-zeit" }, "Die Frist gilt für beide Abrufe zusammen");
   // Große Dokumente: Der Speicher behält nur die neuesten.
   V.leere();
   const lang = F.kurzerAntrag(NUMMER).text.replace("Im Sommer 2026", `${"Die Kommunen melden Bedarf an Brunnen. ".repeat(36000)}Im Sommer 2026`), gross = dokument("Antrag", lang);

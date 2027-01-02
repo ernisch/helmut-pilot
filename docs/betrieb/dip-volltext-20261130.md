@@ -179,7 +179,8 @@ von 6.000 Zeichen. Jeder trägt eine Fundstelle, etwa „BT-Drs. 21/9203, Antwor
 **Frage oder Antwort.** Im Text einer Regierungsantwort ist das Ende einer Frage nicht sicher erkennbar. Deshalb holt Helmut zusätzlich
 die beantwortete Anfrage. Jede Frage und Unterfrage muss lückenlos ab 1 und wortgleich genau einmal in der Antwort stehen, jede Ansage
 („1 bis 8 sowie 16“) muss passen, und im Regierungstext darf weder eine Frage noch ein Satz aus der Anfrage noch eine Fußnote stehen. Sonst
-gilt für das ganze Dokument der Auszug; eine Teilübernahme gibt es nicht. Eine Seite nennt die Fundstelle nur, wenn jeder Seitenkopf
+gilt für das ganze Dokument der Auszug; eine Teilübernahme gibt es nicht. Auch leere Antworten, unklare Ansagen („gemeinsam mit Frage 3“)
+und Zusatzfragen führen zum Auszug. Anlagen gehören zu keiner Antwort: Am Ende werden sie abgeschnitten, zwischen zwei Antworten gilt der Auszug. Eine Seite nennt die Fundstelle nur, wenn jeder Seitenkopf
 eindeutig am Seitenanfang steht und die Stelle nur einmal vorkommt. In den echten Texten liegen die Köpfe meist gemischt, dann fehlt die Seite.
 
 | Erfundenes Dokument | Zeichen | wichtige Angaben hinter Zeichen 3.000, gefunden bisher | jetzt (Rede) |
@@ -191,7 +192,8 @@ eindeutig am Seitenanfang steht und die Stelle nur einmal vorkommt. In den echte
 
 **Prüfung.** Die Belegprüfung läuft gegen Auszug und alle gelieferten Abschnitte. Nennt der Entwurf eine Fundstelle, müssen Zahlen und
 Daten des Satzes genau dort stehen. Seiten- und Fragennummern belegen keine Mengen. Schreibt ein Satz etwas der Bundesregierung oder den
-Fragestellern zu, muss es in deren Text stehen. Verneinungen dürfen sich nicht umkehren. Das ist eine Wortregel, keine Sinnprüfung.
+Fragestellern zu, muss es in deren Text stehen. Kabinett, Ministerien, Ministerinnen und Kanzleramt zählen als Bundesregierung. Gibt die
+Regierung nur die Fragesteller wieder, belegt dieser Satz keine eigene Angabe. Verneinungen dürfen sich nicht umkehren. Das ist eine Wortregel, keine Sinnprüfung.
 
 **Nachweis an echten Texten (02.01.2027, lokal vorliegende PDF-Texte, kein Abruf).** 14 von 17 Dokumenten gegliedert, 3 Auszug (zwei Listen
 Schriftlicher Fragen, eine Beschlussempfehlung). Bei vier Antworten stimmen alle 73 Zuordnungen mit dem von Hand gelesenen Text überein. Für
